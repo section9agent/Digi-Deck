@@ -243,7 +243,7 @@ class Providers {
       return list[n] || null;
     };
     const out = { front: pick('front'), back: pick('back'), jcard: pick('jcard') };
-    const n = mode === 'cd' || mode === 'md' || mode === 'dat' ? Math.max(1, Math.min(8, sides)) : mode === 'vinyl' || mode === 'cassette' || mode === 'micro' || mode === 'reel' ? Math.max(2, Math.min(8, sides)) : 2;
+    const n = mode === 'cd' || mode === 'md' || mode === 'dat' || mode === 'floppy' ? Math.max(1, Math.min(8, sides)) : mode === 'vinyl' || mode === 'cassette' || mode === 'micro' || mode === 'reel' ? Math.max(2, Math.min(8, sides)) : 2;
     for (let i = 0; i < n; i++) out['label_' + 'abcdefgh'[i]] = pick('label', i);
     return out;
   }

@@ -219,7 +219,10 @@
       };
       lidB.style.transform = `translateZ(${-lt}px) rotateY(180deg)`;
       const lid = el('div', { class: 'tr-lid' }, lidB, wall('l', -lt, lt, 'hinge'), wall('r', -lt, lt), wall('t', -lt, lt), wall('b', -lt, lt), lidF); lid.style.transform = `translateZ(${th}px)`;
-      const base = el('div', { class: 'tr-cbase' }, face(T.trayCanvas(), 'tray'), wall('l', 0, th - lt, 'hinge'), wall('r', 0, th - lt), wall('t', 0, th - lt), wall('b', 0, th - lt));
+      // the spine (the right-hand strip of the tray card) shows through the case's hinge side
+      const hingeWall = wall('l', 0, th - lt, 'hinge'), sp = S.cdTraySpine ? await S.cdTraySpine(album).catch(() => null) : null;
+      if (sp) { sp.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:.92'; hingeWall.append(sp); }
+      const base = el('div', { class: 'tr-cbase' }, face(T.trayCanvas(), 'tray'), hingeWall, wall('r', 0, th - lt), wall('t', 0, th - lt), wall('b', 0, th - lt));
       const disc = el('div', { class: 'tr-cdisc' });
       const d = T.CASE.disc / w * W; Object.assign(disc.style, { width: d + 'px', height: d + 'px', left: (T.CASE.cx / w * W - d / 2) + 'px', top: (T.CASE.cy / h * H - d / 2) + 'px', transform: 'translateZ(3px)' });
       disc.dataset.mm = mm;
@@ -344,9 +347,9 @@
     // case 109 x 70 x 17 mm, cassette 100.4 x 63.8 x 12 mm (art 1600 x 1020)
     // case / tape sizes in mm (case modelled lying on its side: W = long side). Microcassette: case 2 3/16 x 1 1/2 x 1/2 in, tape 2 x 1 5/16 x 5/16 in
     SPEC: {
-      cassette: { W: 109, H: 70, D: 17, dd: 12.5, tw: 100.4, ar: 1600 / 1020, tt: 12, face: (a, s) => S.cassetteFace(a, s), edge: a => S.cassetteEdge(a) },
+      cassette: { W: 109, H: 70, D: 17, dd: 12.5, tw: 100.4, ar: 1600 / 1020, tt: 12, noEdges: true, slice: a => S.cassetteSlice(a), face: (a, s) => S.cassetteFace(a, s), edge: a => S.cassetteEdge(a) },
       md: { W: 79.4, H: 71.4, D: 7.9, dd: 5.6, tw: 71.4, ar: 71.4 / 68.3, tt: 4.8, turned: true, face: (a, s, w, h, back) => T.mdFace(a, s, w, h, back), edge: a => T.mdEdge(a) },
-      micro: { W: 55.6, H: 38.1, D: 12.7, dd: 9, tw: 50.8, ar: 1461 / 959, tt: 7.9, noEdges: true, face: (a, s) => S.microFace(a, s), edge: a => S.microEdge(a) },
+      micro: { W: 55.6, H: 38.1, D: 12.7, dd: 9, tw: 50.8, ar: 1461 / 959, tt: 7.9, noEdges: true, slice: a => S.microSlice(a), face: (a, s) => S.microFace(a, s), edge: a => S.microEdge(a) },
       // DAT: a small clamshell case about 81 x 60 x 14 mm (portrait J-card cover 638 x 860), tape 73 x 54 x 10.5 mm
       dat: { W: 81, H: 60, D: 14, dd: 11.5, tw: 73, ar: 73 / 54, tt: 10.5, turned: true, face: (a, s) => S.datTapeFace(a, s), edge: a => S.colorOf(S.DAT_COLORS, (a && a.color) || 'black').hex }
     },
@@ -378,7 +381,10 @@
       faceA.append(await P.face(album, side, cw, ch, false)); faceB.append(await P.face(album, P.turned ? side : other, cw, ch, P.turned));
       const edge = P.edge(album), te = k => { const w = wall(k, -ct / 2, ct, 'tape', cw, ch); w.style.background = edge; return w; };
       // (the microcassette shell has rounded corners and notches, so square edge walls would show as a box around it - it gets none, like in the deck)
-      tape.append(faceB, ...(P.noEdges ? [] : [te('l'), te('r'), te('t'), te('b')]), faceA);
+      // ... instead it gets thickness from slices of its outline stacked between the faces
+      let slices = [];
+      if (P.noEdges && P.slice) { const src = await P.slice(album), n = 14; if (src) slices = Array.from({ length: n }, (_, i) => { const c = S.newCanvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); if (i === 0 || i === n - 1) { const g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#0004'; g.fillRect(0, 0, c.width, c.height); } c.className = 'tr-slice'; c.style.transform = `translateZ(${-ct / 2 + ct * (i + 0.5) / n}px)`; return c; }); }
+      tape.append(faceB, ...(P.noEdges ? slices : [te('l'), te('r'), te('t'), te('b')]), faceA);
       faceA.style.transform = `translateZ(${ct / 2}px)`; faceB.style.transform = `translateZ(${-ct / 2}px) rotateY(180deg)`;
       Object.assign(tape.style, { width: cw + 'px', height: ch + 'px', left: (Wc - cw) / 2 + 'px', top: (Hc - ch) / 2 + 'px' });
       // the tape stays in the case (under the back flap) when the pocket tips open, then slides out from under the flap
@@ -792,7 +798,75 @@
     microBack(a) { return T.tapeBack(a); },
     cassetteBack(a) { return T.tapeBack(a); },
     datOut(a, f, l) { return T.tapeOut(a, f, l); },
-    datBack(a) { return T.tapeBack(a); }
+    datBack(a) { return T.tapeBack(a); },
+    // ---- the floppy disk: no packaging. It is lifted off the shelf (standing upright, shutter down), turned round so the
+    // shutter faces the drive and tipped to the drive's angle, carried to the slot and handed in; the drive takes it from there.
+    // Back: ejected, pulled out, turned upright again and carried away towards the Library button.
+    async floppyFree(album, rect) {
+      // one disk, turned as a whole: its label stays stuck to it (the right way up while it stands shutter-down on the shelf,
+      // upside down once it is turned round to go into the drive)
+      const img = album.label_a ? await S.loadImage(album.label_a).catch(() => null) : null;
+      const c = S.floppyArt.disk(album, { q: 8, label: img }), d = el('div', { class: 'tr-holder tr-floppy' });
+      Object.assign(d.style, { width: rect.width + 'px', height: rect.width * 94 / 90 + 'px' });
+      c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 18px 22px #000a)';
+      d.append(c); d.ins = c; return d;
+    },
+    async floppyOut(album, from, load) {
+      const run = T.begin(0.75);
+      try {
+        const vw = innerWidth, vh = innerHeight, W = Math.min(vw * 0.3, vh * 0.42), H = W * 94 / 90;
+        const free = await T.floppyFree(album, { width: W }); run.ov.append(free);
+        const at = (x, y, s, rot, tilt = '') => `translate(${x - W / 2}px,${y - H / 2}px) ${tilt} scale(${s}) rotate(${rot}deg)`;
+        const fx = from.left + from.width / 2, fy = from.top + from.height / 2, fs = from.width / W;
+        run.anim(run.shade, [{ opacity: 0 }, { opacity: 0.85 }], 800, 'ease');
+        // lifted up off the shelf, then brought forward while it is turned round (shutter to the top, towards the drive)
+        await run.anim(free, [{ transform: at(fx, fy, fs, 180) }, { transform: at(fx, fy - from.height * 0.35, fs * 1.05, 180) }], 600);
+        await run.anim(free, [{ transform: at(fx, fy - from.height * 0.35, fs * 1.05, 180) }, { transform: at(vw / 2, vh * 0.48, 1, 90, 'rotateX(10deg)'), offset: 0.5 }, { transform: at(vw / 2, vh * 0.5, 1, 0, 'rotateX(24deg)') }], 1700);
+        await run.wait(250);
+        // the drive is set up with the disk in front of its slot (hidden), and the disk is carried there
+        if (S.app.stage) S.app.stage.quiet = true;
+        await load();
+        const st = S.app.stage;
+        if (st && st.recordRect) {
+          const r = st.recordRect(), tx = r.left + r.width / 2, ty = r.top + r.height / 2, ts = r.width / W;
+          run.anim(run.shade, [{ opacity: 0.85 }, { opacity: 0 }], 1300, 'ease');
+          await run.anim(free, [{ transform: at(vw / 2, vh * 0.5, 1, 0, 'rotateX(24deg)') }, { transform: at(tx, ty, ts, 0, 'rotateX(31deg)') }], 1300);
+        }
+        free.remove(); run.end();
+        if (st && st.finishArrive) await st.finishArrive();
+      } finally { run.end(); }
+    },
+    async floppyBack(album) {
+      const st = S.app.stage; if (!st || !st.pullOut) return;
+      if (st.inserted) await st.eject();
+      await st.pullOut(650);
+      const r = st.recordRect(), run = T.begin(0.75);
+      try {
+        const vw = innerWidth, vh = innerHeight, W = r.width, H = W * 94 / 90, mid = Math.min(vw * 0.3, vh * 0.42) / W;
+        const free = await T.floppyFree(album, { width: W }); run.ov.append(free); st.hideDisk();
+        const at = (x, y, s, rot, tilt = '') => `translate(${x - W / 2}px,${y - H / 2}px) ${tilt} scale(${s}) rotate(${rot}deg)`;
+        const lib = document.querySelector('#btnLibrary'), lr = lib ? lib.getBoundingClientRect() : { left: vw - 80, top: 10, width: 60, height: 30 };
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        run.anim(run.shade, [{ opacity: 0 }, { opacity: 0.6 }, { opacity: 0 }], 2200, 'ease');
+        await run.anim(free, [{ transform: at(cx, cy, 1, 0, 'rotateX(31deg)') }, { transform: at(vw / 2, vh * 0.5, mid, 0, 'rotateX(10deg)') }], 900);
+        await run.anim(free, [{ transform: at(vw / 2, vh * 0.5, mid, 0, 'rotateX(10deg)') }, { transform: at(vw / 2, vh * 0.47, mid, 90) , offset: 0.5 }, { transform: at(vw / 2, vh * 0.45, mid, 180) }], 1100);
+        await run.anim(free, [{ transform: at(vw / 2, vh * 0.45, mid, 180), opacity: 1 }, { transform: at(lr.left + lr.width / 2, lr.top + lr.height / 2, 0.08, 180), opacity: 0.2 }], 1000, 'cubic-bezier(.5,0,.75,.4)');
+      } finally { run.end(); }
+    }
   };
   S.transit = T;
+  // With Library animations off, the players' own moves (a cassette going into its deck, a MiniDisc sliding in, a cartridge flying
+  // from the shelf to the board…) jump to where they end as well: any animation on the page that runs longer than a moment is
+  // given no time - the dialogs, menus and messages excepted
+  const animate0 = Element.prototype.animate;
+  Element.prototype.animate = function (frames, opts) {
+    if (!T.enabled()) {
+      const ms = typeof opts === 'number' ? opts : (opts && +opts.duration) || 0;
+      if (ms >= 250 && !(this.closest && this.closest('#modal, .dlg, .crop-ov, .wi-back, #toast, #picker'))) {
+        opts = typeof opts === 'number' ? { duration: 0, fill: 'forwards' } : { ...opts, duration: 0, delay: 0, iterations: (opts && opts.iterations === Infinity) ? Infinity : 1 };
+        if (opts.iterations === Infinity) return animate0.call(this, frames, { ...opts, duration: ms });
+      }
+    }
+    return animate0.call(this, frames, opts);
+  };
 })();

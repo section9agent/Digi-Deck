@@ -64,10 +64,33 @@
     stipple(x, 0, 0, TW, TH, 5, 1.2);
     // side rails and the raised panels (lid, label bed, window frame)
     const panel = (X, Y, W, H, k, r = 0.6) => { const pg = x.createLinearGradient(0, Y * K, 0, (Y + H) * K); pg.addColorStop(0, shade(base, k + 0.1)); pg.addColorStop(1, shade(base, k - 0.12)); rr(x, X * K, Y * K, W * K, H * K, r * K); x.fillStyle = pg; x.fill(); x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = 0.18 * K; x.stroke(); x.strokeStyle = 'rgba(255,255,255,.09)'; x.lineWidth = 0.12 * K; rr(x, (X + 0.1) * K, (Y + 0.1) * K, (W - 0.2) * K, (H - 0.2) * K, r * K); x.stroke(); };
-    panel(6.4, 2.2, 60.2, 11.4, 0.06);                                    // lid
+    // the hinged protective lid: a separate moulding across the whole top edge (the edge that goes into the deck first), with arms
+    // down both sides to its pivots; it swings up in the deck to expose the tape. Drawn with a dark gap all round so it reads as its own part.
+    {
+      const LH = 13.4, AW = 4.3, AY = 18.2, lg = x.createLinearGradient(0, 0, 0, LH * K);
+      lg.addColorStop(0, shade(base, 0.2)); lg.addColorStop(0.12, shade(base, 0.08)); lg.addColorStop(1, shade(base, -0.1));
+      const lidPath = () => { x.beginPath(); x.moveTo(1.2 * K, 0); x.lineTo((TW / K - 1.2) * K, 0); x.quadraticCurveTo(TW, 0, TW, 1.2 * K);
+        x.lineTo(TW, (AY - 1.6) * K); x.quadraticCurveTo(TW, AY * K, TW - 1.6 * K, AY * K); x.lineTo(TW - (AW - 1.4) * K, AY * K); x.quadraticCurveTo(TW - AW * K, AY * K, TW - AW * K, (AY - 1.4) * K);
+        x.lineTo(TW - AW * K, (LH + 1) * K); x.quadraticCurveTo(TW - AW * K, LH * K, TW - (AW + 1) * K, LH * K); x.lineTo((AW + 1) * K, LH * K); x.quadraticCurveTo(AW * K, LH * K, AW * K, (LH + 1) * K);
+        x.lineTo(AW * K, (AY - 1.4) * K); x.quadraticCurveTo(AW * K, AY * K, (AW - 1.4) * K, AY * K); x.lineTo(1.6 * K, AY * K); x.quadraticCurveTo(0, AY * K, 0, (AY - 1.6) * K); x.lineTo(0, 1.2 * K); x.quadraticCurveTo(0, 0, 1.2 * K, 0); x.closePath(); };
+      // the gap between lid and shell
+      x.save(); lidPath(); x.strokeStyle = 'rgba(0,0,0,.85)'; x.lineWidth = 0.7 * K; x.stroke(); x.restore();
+      x.save(); lidPath(); x.fillStyle = lg; x.fill(); x.clip(); stipple(x, 0, 0, TW, AY * K, 7, 0.6);
+      // the front lip catching the light, and the lid's rounded lower edge
+      x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(0, 0, TW, 0.35 * K); x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(0, 0.35 * K, TW, 1.1 * K);
+      const sh = x.createLinearGradient(0, (LH - 1.2) * K, 0, LH * K); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)'); x.fillStyle = sh; x.fillRect(AW * K, (LH - 1.2) * K, TW - 2 * AW * K, 1.2 * K);
+      // the arms: a soft edge highlight and the pivot boss near the end of each
+      for (const ax of [AW / 2, TW / K - AW / 2]) {
+        const bg = x.createRadialGradient((ax - 0.4) * K, (AY - 2.6) * K, 0.2 * K, ax * K, (AY - 2.2) * K, 1.5 * K); bg.addColorStop(0, shade(base, 0.3)); bg.addColorStop(1, shade(base, -0.25));
+        x.beginPath(); x.arc(ax * K, (AY - 2.2) * K, 1.35 * K, 0, Math.PI * 2); x.fillStyle = bg; x.fill(); x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 0.15 * K; x.stroke();
+        x.beginPath(); x.arc(ax * K, (AY - 2.2) * K, 0.45 * K, 0, Math.PI * 2); x.fillStyle = 'rgba(0,0,0,.55)'; x.fill();
+        for (let k = 0; k < 4; k++) { x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect((ax - 1.2) * K, (4.2 + k * 1.5) * K, 2.4 * K, 0.25 * K); x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect((ax - 1.2) * K, (4.45 + k * 1.5) * K, 2.4 * K, 0.12 * K); }
+      }
+      x.restore();
+      x.save(); lidPath(); x.strokeStyle = 'rgba(255,255,255,.14)'; x.lineWidth = 0.14 * K; x.stroke(); x.restore();
+    }
     panel(6.8, 14.1, 59.4, 8.3, -0.08, 0.3);                               // label bed
     panel(6.8, 23.2, 59.4, 25.3, -0.02, 1);                                // window frame
-    stipple(x, 6.4 * K, 2.2 * K, 60.2 * K, 11.4 * K, 9, 0.8);
     // lid printing: brand, arrow, lock slot, length
     x.fillStyle = '#d9dcdf'; x.font = `700 ${2.6 * K}px "Times New Roman", Georgia, serif`; x.textBaseline = 'alphabetic'; x.textAlign = 'left';
     x.save(); x.scale(1.18, 1); x.fillText('DIGI-DECK', 10.2 * K / 1.18, 10.2 * K); x.restore();
@@ -252,7 +275,7 @@
       this.keys = [
         key('■', 'Stop', () => S.app.stop(), 'stop'), key('▶', 'Play', () => S.app.togglePlay(), 'play'), key('‖', 'Pause', () => S.app.togglePlay(), 'pause'),
         key('⏮', 'AMS - previous', () => S.app.prev(), 'ams'), key('⏭', 'AMS - next', () => S.app.next(), 'ams'),
-        key('◀◀', 'Review (back 10 s)', () => this.nudge(-10), 'srch'), key('▶▶', 'Cue (forward 10 s)', () => this.nudge(10), 'srch')];
+        key('◀◀', 'Rewind (again to stop; Play plays from there)', () => S.app.startWind(-1), 'srch'), key('▶▶', 'Fast forward (again to stop; Play plays from there)', () => S.app.startWind(1), 'srch')];
       this.power = key('POWER', 'Power', () => {}, 'power');
       this.ejectKey = key('⏏', 'Open / close - put in the next tape', () => this.openClose(), 'eject');
       this.knob = e('div', { class: 'dat-knob', title: 'Volume (drag or scroll)' }, e('i'));
@@ -355,7 +378,8 @@
       this.led.style.opacity = this.glow.toFixed(3);
       if (this.cur) {
         const sec = st.sideTime || 0, f = S.clamp(sec / (120 * 60), 0, 1);
-        if (this.searching) { const sp = this.searching * 14; this.cur.angL += dt * sp; this.cur.angR += dt * sp; }       // AMS search: the hubs race
+        const searching = st.winding || this.searching;
+        if (searching) { const sp = searching * 14; this.cur.angL += dt * sp; this.cur.angR += dt * sp; }       // AMS search: the hubs race
         else if (playing) {
           // 8.15 mm/s past the heads: each hub turns at tape speed / its pack radius (both clockwise, left to right)
           const A2 = HUB.full * HUB.full - HUB.hub * HUB.hub, rS = Math.sqrt(HUB.full * HUB.full - f * A2), rT = Math.sqrt(HUB.hub * HUB.hub + f * A2), v = 8.15 * 1.6;

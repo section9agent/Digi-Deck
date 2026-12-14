@@ -1,0 +1,6 @@
+{
+  "_about": "Digi-Deck's own ScreenScraper developer key. ScreenScraper gives one free to each app's developer (ask on the screenscraper.fr forum: 'Demande d'identifiants API'). With it filled in, Digi-Deck's users only need their normal ScreenScraper account - or nothing - like RetroDECK, LaunchBox and Skraper. Each app must use its own key.",
+  "devid": "",
+  "devpassword": "",
+  "softname": "DigiDeck"
+}

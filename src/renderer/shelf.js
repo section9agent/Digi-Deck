@@ -6,12 +6,13 @@
   const PX = { vinylFront: 13, spine: 36 };
   const KINDS = {
     lp: { label: '12″ records', w: 12 * PX.vinylFront }, shp: { label: 'Shaped records', w: 10 * PX.vinylFront }, ten: { label: '10″ records', w: 10 * PX.vinylFront }, sev: { label: '7″ records', w: 7 * PX.vinylFront },
-    cd5: { label: 'CDs', spineW: 3 / 8, spineH: 4.875 }, cd3: { label: '3″ CDs', spineW: 3 / 8, spineH: 3.375 },
+    cd5: { label: 'CDs', spineW: 3 / 8, spineH: 4.875 }, cd3: { label: '3″ CDs', spineW: 3 / 8, spineH: 3.375, w: 3.4 * PX.vinylFront * 2.2, front: true },   // 3" CDs: in their sleeves or snap cases, cover out, overlapping like the records
     cas: { label: 'Cassettes', spineW: 5 / 8, spineH: 4.25 }, cas1: { label: 'Cassette singles', spineW: 1 / 2, spineH: 4 },
     mc: { label: 'Microcassettes', spineW: 1 / 2, spineH: 2 + 3 / 16, sc: 1.5 },
     mdr: { label: 'MiniDiscs - retail cases', spineW: 5 / 8, spineH: 4 + 5 / 16 },                 // 3 1/3 x 4 5/16 x 5/8 in
     mds: { label: 'MiniDiscs - slim cases', spineW: 5 / 16, spineH: 3 + 1 / 8, sc: 1.25 },           // 2 13/16 x 3 1/8 x 5/16 in
     dat: { label: 'DAT tapes', spineW: 0.44, spineH: 3.13, sc: 1.25 },                              // case about 60 x 80 x 14 mm (tape 73 x 54 x 10.5 mm), stood spine-out
+    fd: { label: 'Floppy disks', w: 3.54 * PX.vinylFront * 2.6, hk: 94 / 90 },                     // 3.5" disk 90 x 94 mm, stood upright, shutter down
     rl: { label: 'Reels', spineW: 0.85, spineH: 7.5, sc: 0.8 }                     // retail box 7.25-7.75 in square, 5/8 - 1 in deep: stood spine-out       // case 1 1/2 x 2 3/16 x 1/2 in; drawn 1.5x so the little spines stay readable
   };
   const PXI = k => PX.spine * (KINDS[k].sc || 1);
@@ -19,13 +20,13 @@
     const n = a.track_count || 1, d = (a.total_sec || 0) / n;
     return S.releaseInfo({ release_type: a.release_type, kind: a.kind, disc_size: a.disc_size, shaped: a.shaped, sides: a.sides, md_disc: a.md_disc, md_case: a.md_case, is_generic: a.is_generic, front: a.front, tracks: Array.from({ length: n }, () => ({ duration: d })) }, mode);
   };
-  const kindOf = (a, mode) => { const i = infoOf(a, mode); return mode === 'vinyl' ? (i.shaped ? 'shp' : i.seven ? 'sev' : i.inch === 10 ? 'ten' : 'lp') : mode === 'cd' ? (i.small ? 'cd3' : 'cd5') : mode === 'micro' ? 'mc' : mode === 'reel' ? 'rl' : mode === 'md' ? (i.case === 'small' ? 'mds' : 'mdr') : mode === 'dat' ? 'dat' : (i.type === 'single' ? 'cas1' : 'cas'); };
+  const kindOf = (a, mode) => { const i = infoOf(a, mode); return mode === 'vinyl' ? (i.shaped ? 'shp' : i.seven ? 'sev' : i.inch === 10 ? 'ten' : 'lp') : mode === 'cd' ? (i.small ? 'cd3' : 'cd5') : mode === 'micro' ? 'mc' : mode === 'reel' ? 'rl' : mode === 'md' ? (i.case === 'small' ? 'mds' : 'mdr') : mode === 'dat' ? 'dat' : mode === 'floppy' ? 'fd' : (i.type === 'single' ? 'cas1' : 'cas'); };
   // ---- wrap-around artwork -------------------------------------------------------------------------------------
   // CD "back" = tray card: [spine | back panel | spine]; cassette "J-card" = [back flap | spine | cover]. Returns the pixel rectangles
   // ({x,w} of the full-height strips) or null when the picture is an ordinary single-panel image.
   // the J-card of a tape: its own art, or (microcassette, no info) the generic J-card layout carrying the playlist name
   const mdTray = a => S.app.mode === 'md' && infoOf(a, 'md').case !== 'small';          // MiniDisc retail case: tray card like a CD
-  const wrapOf = (a, small) => S.app.mode === 'cd' || mdTray(a) ? (a.back ? loadImg(a.back) : Promise.resolve(null)) : a.jcard ? loadImg(a.jcard).then(im => im && a.jcard_adj ? S.applyAdj(im, a.jcard_adj) : im).then(im => im && S.app.mode === 'cassette' && a.is_generic ? genericText(im, a, small) : im)
+  const wrapOf = (a, small) => S.app.mode === 'cd' || mdTray(a) ? (a.back ? loadImg(a.back) : Promise.resolve(null)) : a.jcard ? loadImg(a.jcard).then(im => im && a.jcard_adj ? S.applyAdj(im, a.jcard_adj) : im).then(im => im && S.app.mode === 'cassette' && a.is_generic && a.gen_text !== 'off' ? genericText(im, a, small) : im)
     : S.app.mode === 'micro' ? Promise.resolve(S.microJcard(a)) : S.app.mode === 'dat' ? S.datJcard(a) : Promise.resolve(null);
   // a generic cassette J-card has no album info of its own: write the artist and title on its spine and cover
   function genericText(im, a, small) {
@@ -61,6 +62,8 @@
     } catch (e) { /* tainted canvas: keep the defaults */ }
     return { W, H, left: { x: 0, w: l }, panel: { x: l, w: W - l - r }, right: { x: W - r, w: r }, spine: { x: W - r, w: r } };
   }
+  // a CD's spine, from its tray card (the right-hand strip, as it shows on the shelf): a canvas, or null with no tray card
+  S.cdTraySpine = async a => { if (!a || !a.back) return null; const im = await loadImg(a.back), g = im && trayCard(im); return g ? crop(im, g.spine, g.H) : null; };
   // the jewel case seen from the front: the supplied case picture, the cover sized into its window, then the lid's highlights over the top
   const caseImgs = {};
   const getCaseImg = n => caseImgs[n] || (caseImgs[n] = new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = '../../assets/cd/' + n; }));
@@ -179,18 +182,22 @@
       shelf.count.textContent = `${list.length} of ${shelf.items.length}`;
       shelf.body.replaceChildren();
       if (!list.length) { shelf.body.append(el('div', { class: 'shelf-empty' }, shelf.items.length ? 'Nothing matches your search.' : `Your ${mode} shelf is empty.\nOpen an album and it will be filed here automatically.`)); return; }
-      const order = mode === 'vinyl' ? ['lp', 'ten', 'sev', 'shp'] : mode === 'cd' ? ['cd5', 'cd3'] : mode === 'micro' ? ['mc'] : mode === 'reel' ? ['rl'] : mode === 'md' ? ['mdr', 'mds'] : mode === 'dat' ? ['dat'] : ['cas', 'cas1'];
+      const order = mode === 'vinyl' ? ['lp', 'ten', 'sev', 'shp'] : mode === 'cd' ? ['cd5', 'cd3'] : mode === 'micro' ? ['mc'] : mode === 'reel' ? ['rl'] : mode === 'md' ? ['mdr', 'mds'] : mode === 'dat' ? ['dat'] : mode === 'floppy' ? ['fd'] : ['cas', 'cas1'];
       const groups = Object.fromEntries(order.map(k => [k, []]));
       list.forEach(a => groups[kindOf(a, mode)].push(a));
       order.forEach((k, oi) => {
         if (oi > 0 && !groups[k].length) return;                // the extra shelves only show once something is on them
         shelf.body.append(el('div', { class: 'shelf-label' }, KINDS[k].label, el('small', {}, `${groups[k].length}`)));
         if (!groups[k].length) { shelf.body.append(el('div', { class: 'shelf-none' }, 'Nothing on this shelf yet')); return; }
-        const spine = mode !== 'vinyl', iw = spine ? KINDS[k].spineW * PXI(k) : KINDS[k].w, gap = spine ? 3 : 18;
-        const perRow = Math.max(1, Math.floor((shelf.body.clientWidth - 90) / (iw + gap)));
+        // records and 3" CDs face out, each overlapping the one before it by a third (hovered, one slides up to be seen whole);
+        // floppies stand side by side; everything else stands spine out
+        const spine = mode !== 'vinyl' && mode !== 'floppy' && !KINDS[k].front, overlap = !spine && mode !== 'floppy';
+        const iw = spine ? KINDS[k].spineW * PXI(k) : k === 'shp' ? 14 * PX.vinylFront : KINDS[k].w, gap = spine ? 3 : overlap ? 0 : 18, step = overlap ? iw * 2 / 3 : iw + gap;
+        const room = Math.max(iw, shelf.body.clientWidth - 90 - (overlap ? iw / 3 : 0));
+        const perRow = Math.max(1, Math.floor(room / step));
         for (let i = 0; i < groups[k].length; i += perRow) {
-          const row = el('div', { class: 'shelf-row ' + (spine ? 'spines' : 'fronts') });
-          groups[k].slice(i, i + perRow).forEach(a => row.append(spine ? shelf.spine(a, k) : shelf.item(a, mode, k)));
+          const row = el('div', { class: 'shelf-row ' + (spine ? 'spines' : 'fronts') + (overlap ? ' overlap' : ''), style: overlap ? { '--ov': -(iw / 3) + 'px' } : {} });
+          groups[k].slice(i, i + perRow).forEach((a, j) => { const it = spine ? shelf.spine(a, k) : shelf.item(a, mode, k); if (overlap) it.style.zIndex = String(1 + j); row.append(it); });
           shelf.body.append(row);
         }
       });
@@ -201,8 +208,16 @@
     },
     // a front-facing jacket, always the same footprint per shelf (art is cropped to the jacket shape)
     item(a, mode, k) {
-      const w = KINDS[k].w, h = w;
+      const w = KINDS[k].w, h = w * (KINDS[k].hk || 1);
       const cov = el('div', { class: 'cov' });
+      // floppy disks stand upright facing out, shutter down: the disk itself, in its colour, with its label
+      if (mode === 'floppy' && S.floppyArt) {
+        const draw = img => { const c = S.floppyArt.diskUpright(a, h * 2, img); c.className = 'fd-cv'; cov.replaceChildren(c); };
+        let lab = null; draw(null); if (a.label_a) S.loadImage(a.label_a).then(i => { lab = i; draw(i); }).catch(() => {});
+        S.floppyArt.whenModel && S.floppyArt.whenModel(a, () => draw(lab));      // (the 3D model's disk, once it's rendered)
+        return el('div', { class: 'item floppy' + (shelf.sel.has(a.id) ? ' sel' : ''), style: { '--w': w + 'px', '--h': h + 'px' }, title: `${a.artist || ''} – ${a.title}`, onclick: () => shelf.click(a) },
+          cov, el('div', { class: 'tag' }, el('b', {}, a.title || 'Untitled'), el('span', {}, a.artist || (a.kind === 'set' ? 'MIDI disk' : ''))));
+      }
       // shaped records: a clear PVC sleeve the size of the record (the record shows through it, or the cover art sits behind it)
       if (k === 'shp' && a.pic_a) {
         const box = el('div', { class: 'item ' + mode + ' pvc' + (shelf.sel.has(a.id) ? ' sel' : ''), style: { '--w': w + 'px', '--h': h + 'px' }, title: `${a.artist} – ${a.title}`, onclick: () => shelf.click(a) },
@@ -212,33 +227,36 @@
         return box;
       }
       if (a.front) { const im = el('img', { src: S.fileUrl(a.front), loading: 'lazy', onerror: e => e.target.replaceWith(S.generic.cover(a.title, a.artist, 300)) }); cov.append(im);
-        if (mode === 'vinyl') S.holeCover(a, 'front', 400).then(c => { if (c && im.isConnected) im.replaceWith(c); }); }
+        if (mode === 'vinyl') S.whenSeen(cov, () => S.holeCover(a, 'front', 400).then(c => { if (c && im.isConnected) im.replaceWith(c); })); }
       else cov.append(S.generic.cover(a.title, a.artist, 300));
       return el('div', { class: 'item ' + mode + (shelf.sel.has(a.id) ? ' sel' : ''), style: { '--w': w + 'px', '--h': h + 'px' }, title: `${a.artist} – ${a.title}`, onclick: () => shelf.click(a) },
         cov, el('div', { class: 'tag' }, el('b', {}, a.title || 'Untitled'), el('span', {}, a.artist || (a.kind === 'set' ? 'Playlist' : ''))));
     },
     // a case spine (CD 3/8 in, cassette 5/8 in wide): drawn at high resolution, enlarged on hover so the text is readable
     spine(a, k) {
-      const hpx = KINDS[k].spineH * PXI(k), wpx = KINDS[k].spineW * PXI(k), Q = 5;
+      const hpx = KINDS[k].spineH * PXI(k), wpx = KINDS[k].spineW * PXI(k), Q = 3;
       const cv = S.newCanvas(Math.round(wpx * Q), Math.round(hpx * Q)); cv.style.width = wpx + 'px'; cv.style.height = hpx + 'px';
       const paint = cols => { cv._cols = cols; shelf.paintSpine(cv, a, cols); };
       const fallback = () => { const h = hash((a.artist || '') + (a.title || '')) % 360; paint([`hsl(${h} 40% 26%)`, `hsl(${h} 40% 15%)`]); };
       const wrapSrc = mode_ => mode_ === 'cd' || k === 'mdr' ? a.back : a.jcard;
       const wrapped = wrapSrc(S.app.mode);
-      if (S.app.mode === 'reel') {                                  // the box spine: its own image, or a generated one carrying the artist and title
-        (a.spine ? loadImg(a.spine) : Promise.resolve(null)).then(im => {
-          const src = im || S.generic.spine(a), W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
-          cv._wrap = { im: src, r: { x: 0, w: W }, H };
-          cv.getContext('2d').drawImage(src, 0, 0, W, H, 0, 0, cv.width, cv.height);
-        });
-      } else if (wrapped || S.app.mode === 'micro' || S.app.mode === 'dat') {
-        wrapOf(a, k === 'cas1').then(im => {
-          const g = im && (S.app.mode === 'cd' || k === 'mdr' ? trayCard(im) : jCard(im, k === 'cas1', S.app.mode === 'micro'));
-          if (!g) return plain();
-          cv._wrap = { im, r: g.spine, H: g.H };
-          cv.getContext('2d').drawImage(im, g.spine.x, 0, g.spine.w, g.H, 0, 0, cv.width, cv.height);
-        });
-      } else plain();
+      // (painted when the spine comes into view, so the shelf opens at once)
+      const start = () => {
+        if (S.app.mode === 'reel') {                                  // the box spine: its own image, or a generated one carrying the artist and title
+          (a.spine ? loadImg(a.spine) : Promise.resolve(null)).then(im => {
+            const src = im || S.generic.spine(a), W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
+            cv._wrap = { im: src, r: { x: 0, w: W }, H };
+            cv.getContext('2d').drawImage(src, 0, 0, W, H, 0, 0, cv.width, cv.height);
+          });
+        } else if (wrapped || S.app.mode === 'micro' || S.app.mode === 'dat') {
+          wrapOf(a, k === 'cas1').then(im => {
+            const g = im && (S.app.mode === 'cd' || k === 'mdr' ? trayCard(im) : jCard(im, k === 'cas1', S.app.mode === 'micro'));
+            if (!g) return plain();
+            cv._wrap = { im, r: g.spine, H: g.H };
+            cv.getContext('2d').drawImage(im, g.spine.x, 0, g.spine.w, g.H, 0, 0, cv.width, cv.height);
+          });
+        } else plain();
+      };
       function plain() {
        if (a.front) {
         const im = new Image(); im.crossOrigin = 'anonymous';
@@ -256,8 +274,8 @@
         im.onerror = fallback; im.src = S.fileUrl(a.front);
        } else fallback();
       }
-      return el('div', { class: 'item cd-spine' + (shelf.sel.has(a.id) ? ' sel' : ''), style: { width: wpx + 'px', height: hpx + 'px' }, title: `${a.artist} – ${a.title}`, onclick: () => shelf.click(a),
-        onmouseenter: e => shelf.pop(a, k, e.currentTarget, cv), onmouseleave: () => shelf.unpop() }, cv);
+      return S.whenSeen(el('div', { class: 'item cd-spine' + (shelf.sel.has(a.id) ? ' sel' : ''), style: { width: wpx + 'px', height: hpx + 'px' }, title: `${a.artist} – ${a.title}`, onclick: () => shelf.click(a),
+        onmouseenter: e => shelf.pop(a, k, e.currentTarget, cv), onmouseleave: () => shelf.unpop() }, cv), start);
     },
     // hovering a spine pulls out a larger, easy-to-read copy of it (redrawn at the bigger size so the text stays crisp)
     pop(a, k, node, cv) {
@@ -305,6 +323,7 @@
       const draw = async () => {
         const tok = ++shelf._pvTok; let node, cls = '';
         if (kind === 'shp' && a.pic_a && !alt) { node = await S.shapedSleeve(a, 900); node.classList.add('pv-img'); }
+        else if (mode === 'floppy' && S.floppyArt) { const img = a.label_a ? await S.loadImage(a.label_a).catch(() => null) : null; node = S.floppyArt.diskUpright(a, 900, img); node.classList.add('pv-img'); cls = ' free'; Object.assign(node.style, { height: 'min(60vh, 520px)', width: 'auto' }); }
         else if (mode === 'dat') {                    // the J-card's cover (or the whole J-card), else the front picture
           const im = await wrapOf(a, false), g = im && jCard(im, false, false);
           if (g) { node = alt ? crop(im, { x: 0, w: g.W }, g.H) : crop(im, g.cover, g.H); node.classList.add('pv-img'); cls = ' free'; Object.assign(node.style, alt ? { width: 'min(52vw, 620px)', height: 'auto' } : { height: 'min(62vh, 520px)', width: 'auto' }); }
@@ -316,7 +335,7 @@
           if (node) { node.classList.add('pv-img'); cls = ' free'; }
         } else if (S.isTape(mode) && mode !== 'reel' && (a.jcard || mode === 'micro')) {
           const im = await wrapOf(a, kind === 'cas1'), g = im && jCard(im, kind === 'cas1', mode === 'micro');
-          if (g) { node = alt ? (a.jcard && !(mode === 'cassette' && a.is_generic) ? plainImg(a.jcard) : crop(im, { x: 0, w: g.W }, g.H)) : crop(im, g.cover, g.H); node.classList.add('pv-img'); cls = ' free'; }
+          if (g) { node = alt ? (a.jcard && !(mode === 'cassette' && a.is_generic && a.gen_text !== 'off') ? plainImg(a.jcard) : crop(im, { x: 0, w: g.W }, g.H)) : crop(im, g.cover, g.H); node.classList.add('pv-img'); cls = ' free'; }
         } else if (mode === 'cd' && alt && a.back) {
           const im = await loadImg(a.back), g = im && trayCard(im);
           node = g ? crop(im, g.panel, g.H) : plainImg(a.back); node.classList.add('pv-img'); cls = ' free';
@@ -345,6 +364,12 @@
               el('button', { class: 'primary', onclick: async () => { const from = art.getBoundingClientRect(); close(); await S.app.playFromLibrary(a.id, from, () => shelf.close()); } }, '▶  Play'),
               el('button', { onclick: async () => { const full = await window.api.libraryLoad(mode, a.id); if (!full) return S.toast('That entry no longer exists'); close(); S.editor.open(full, { onSaved: () => shelf.reload() }); } }, '✎  Edit info'),
               flip,
+              mode === 'cassette' && a.release_type === 'mixtape' && S.rec ? el('button', { onclick: async () => {
+                const full = await window.api.libraryLoad(mode, a.id); if (!full) return S.toast('That entry no longer exists');
+                if (!S.rec.hasSpace(full)) return S.toast('This mixtape is full - both sides are used up');
+                if (S.rec.open) return S.toast('Eject the tape in the recorder first');
+                close(); shelf.close(); S.rec.openDock(full);
+              } }, '●  Record more onto it') : null,
               el('button', { class: 'danger', onclick: async () => {
                 if (!confirm(`Remove "${a.title}" from the ${mode} library?\n(Your music files are not touched.)`)) return;
                 await window.api.libraryDelete(mode, a.id);

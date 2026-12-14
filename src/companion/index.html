@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c1118">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Digi-Deck">
+<title>Digi-Deck Remote</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-theme="original">
+  <!-- the theme's animated background, the same one Digi-Deck draws behind its decks -->
+  <div id="bgfx" class="stage-host" aria-hidden="true"></div>
+  <!-- pairing -->
+  <section id="pair" class="screen dlg" hidden>
+    <img class="logo" src="icon.png" alt="">
+    <h1>Digi-Deck Remote</h1>
+    <p class="dim">On the computer, open Digi-Deck and click <b>📱</b> in the top bar, turn on <b>Let phones connect</b>, then type the pairing code it shows.</p>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000">
+    <button id="pairBtn" class="primary">Pair</button>
+    <p id="pairMsg" class="msg"></p>
+  </section>
+
+  <!-- the remote -->
+  <section id="main" class="screen" hidden>
+    <header class="top">
+      <button id="deckBtn" class="deck"><span id="deckName">-</span> <i>▾</i></button>
+      <button id="fxBtn" class="fx" title="Animated background on / off">✦</button>
+      <span id="conn" class="conn" title="Connection"></span>
+    </header>
+
+    <div class="now">
+      <div class="art" id="art"><span>♪</span></div>
+      <div class="meta">
+        <div id="song" class="song">Nothing playing</div>
+        <div id="album" class="sub"></div>
+        <div id="artist" class="sub dim"></div>
+      </div>
+    </div>
+    <div class="bar"><span id="tCur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="tDur">0:00</span></div>
+    <div class="transport">
+      <button id="bPrev" title="Previous">⏮&#xFE0E;</button>
+      <button id="bRew" class="wind" title="Rewind">⏪&#xFE0E;</button>
+      <button id="bPlay" class="big" title="Play / Pause">▶&#xFE0E;</button>
+      <button id="bFf" class="wind" title="Fast forward">⏩&#xFE0E;</button>
+      <button id="bNext" title="Next">⏭&#xFE0E;</button>
+      <button id="bStop" title="Stop">■</button>
+    </div>
+    <div class="vol"><span>🔈</span><input id="vol" type="range" min="0" max="100" value="80"><span>🔊</span></div>
+
+    <nav class="tabs seg lib-box">
+      <button data-tab="playlist" class="on">Playlist</button>
+      <button data-tab="library">Library</button>
+      <button data-tab="queue">Up next <b id="qCount"></b></button>
+    </nav>
+    <div id="tab-playlist" class="tab"><ol id="tracks" class="tracks"></ol></div>
+    <div id="tab-library" class="tab" hidden>
+      <input id="q" type="search" placeholder="Search the library">
+      <div id="lib" class="lib"></div>
+    </div>
+    <div id="tab-queue" class="tab" hidden>
+      <div id="listInfo" class="dim"></div>
+      <ol id="queue" class="queue"></ol>
+      <span class="lib-box"><button id="clearQ" class="ghost" hidden>Clear the queue</button></span>
+      <p class="dim small">Add albums from the Library tab with <b>Play next</b>. When the album that's playing ends, the next one comes out of its packaging and plays.</p>
+    </div>
+  </section>
+
+  <!-- sheets -->
+  <div id="sheet" class="sheet" hidden><div class="sheet-card dlg" id="sheetCard"></div></div>
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -234,6 +234,351 @@ t('findAlbumDirs: one entry per album folder, multi-disc folded into the parent,
       pass++; console.log('ok   microcassette prebuilt import + image adjust save');
     })().catch(e => { console.error('FAIL prebuilt', e.message); process.exitCode = 1; });
   } catch (e) { if (!e || !e.skip) { console.error('FAIL prebuilt', e.message); process.exitCode = 1; } }
-  setTimeout(() => console.log(`\n${pass} passed${process.exitCode ? ' (with failures)' : ''}`), 500); return;
+  // arcade: the game list identifies ROM sets by name and sorts them onto their family's shelf
+  try {
+    const { Arcade } = require('../src/main/arcade');
+    const d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dd-arc-')), roms = path.join(d, 'roms'); fs.mkdirSync(roms);
+    for (const n of ['sf2', 'mslug', 'ssf2', 'neogeo', 'notagame']) fs.writeFileSync(path.join(roms, n + '.zip'), 'x');
+    const a = new Arcade({ userData: d, appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => ({}) });
+    (async () => {
+      const r = await a.scan([roms]);
+      const fam = Object.fromEntries(a.list().map(g => [g.name, g.family]));
+      assert.ok(r.added === 3 && fam.sf2 === 'cps1' && fam.mslug === 'neogeo' && fam.ssf2 === 'cps2' && r.unknown.includes('notagame.zip'), 'arcade sets identified: ' + JSON.stringify({ r, fam }));
+      pass++; console.log('ok   arcade ROM sets identified and shelved by board family');
+    })().catch(e => { console.error('FAIL arcade', e.message); process.exitCode = 1; });
+  } catch (e) { console.error('FAIL arcade', e.message); process.exitCode = 1; }
+  // arcade: M1's database names the tracks, and games it doesn't document are left off the shelves
+  try {
+    const { Arcade } = require('../src/main/arcade');
+    const d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dd-m1-')), roms = path.join(d, 'roms'); fs.mkdirSync(roms);
+    for (const n of ['mslug', 'sfa3', 'dkong']) fs.writeFileSync(path.join(roms, n + '.zip'), 'x');
+    const a = new Arcade({ userData: d, appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => ({}) });
+    (async () => {
+      const r = await a.scan([roms]), names = a.list().map(g => g.name).sort();
+      const ms = await a.readSoundRom('mslug'), sf = a.m1Sound('sfa3');
+      assert.ok(r.skipped === 1 && names.join() === 'mslug,sfa3', 'only M1 games shelved: ' + JSON.stringify({ r, names }));
+      assert.ok(ms.method === 'm1' && ms.tracks.some(t => t.code === 33 && /Mission 1/.test(t.title) && t.kind === 'music'), 'mslug tracks from M1');
+      assert.ok(sf.stop === 0xff00 && sf.tracks.find(t => t.code === 1).secs === 28, 'sfa3 stop code and track length');
+      pass++; console.log('ok   arcade track lists from M1 (named tracks, only documented games)');
+    })().catch(e => { console.error('FAIL m1', e.message); process.exitCode = 1; });
+  } catch (e) { console.error('FAIL m1', e.message); process.exitCode = 1; }
+  // floppy: a MIDI file's title, length and display data
+  try {
+    const { Midi } = require('../src/main/midi');
+    const d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dd-midi-')), f = path.join(d, 'scale.mid');
+    // a tiny type-0 file: tempo 120, C major scale of quarter notes on channel 1
+    const ev = [0x00, 0xff, 0x03, 5, ...Buffer.from('Scale'), 0x00, 0xff, 0x51, 3, 0x07, 0xa1, 0x20];
+    [60, 62, 64, 65, 67, 69, 71, 72].forEach(n => ev.push(0x00, 0x90, n, 100, 0x83, 0x60, 0x80, n, 0));
+    ev.push(0x00, 0xff, 0x2f, 0x00);
+    const trk = Buffer.from(ev), hdr = Buffer.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0]), th = Buffer.from([0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 0]); th.writeUInt32BE(trk.length, 4);
+    fs.writeFileSync(f, Buffer.concat([hdr, th, trk]));
+    const m = new Midi({ userData: d, appRoot: path.join(__dirname, '..') });
+    (async () => {
+      const t = await m.tags(f), dsp = await m.display(f);
+      assert.ok(t.title === 'Scale' && Math.abs(t.duration - 6.5) < 0.3, 'midi tags ' + JSON.stringify(t));
+      assert.ok(dsp.notes.length === 24 && dsp.tempos[0][1] === 120 && dsp.beats[1 * 3 + 2] === 2, 'midi display data');
+      pass++; console.log('ok   MIDI file title, length and display data');
+    })().catch(e => { console.error('FAIL midi', e.message); process.exitCode = 1; });
+  } catch (e) { console.error('FAIL midi', e.message); process.exitCode = 1; }
+  // the IGS PGM sound core: a tiny Z80 program sets up one looping voice of a 256-sample sine; it must come out at
+  // 33075 / 256 Hz, from both speakers, and a latch write must raise the NMI
+  (async () => {
+    const { PgmSound } = await import('../src/main/pgm-core.mjs');
+    const code = [], out = (port, v) => code.push(0x01, port & 0xff, port >> 8, 0x3e, v, 0xed, 0x79);
+    const reg = (r, hi, lo) => { out(0x8001, r); if (lo !== undefined) out(0x8002, lo); if (hi !== undefined) out(0x8003, hi); };
+    reg(0x4f, undefined, 0); reg(0x11, 0); reg(0x01, 0x04, 0x00); reg(0x0a, 0, 0); reg(0x0b, 0, 0); reg(0x02, 0, 0); reg(0x03, 0);
+    reg(0x04, 0x00, 0x10); reg(0x05, 0); reg(0x0c, 0x7f); reg(0x09, 0xff, 0xf0); reg(0x0d, 0x03); reg(0x00, 0x0c); reg(0x10, 0x00);
+    code.push(0x18, 0xfe);                                                     // JR $
+    const ram = Buffer.alloc(65536); Buffer.from(code).copy(ram, 0x100); ram[0] = 0xc3; ram[1] = 0x00; ram[2] = 0x01;     // JP 0100
+    ram[0x66] = 0x3e; ram[0x67] = 0x5a; ram[0x68] = 0x32; ram[0x69] = 0x00; ram[0x6a] = 0x70; ram[0x6b] = 0xed; ram[0x6c] = 0x45;   // NMI: (7000) = 5A, RETN
+    const rom = Buffer.alloc(1 << 20); for (let i = 0; i < 256; i++) rom[i] = Math.round(Math.sin(i / 256 * 2 * Math.PI) * 100) & 0xff;
+    const b = new PgmSound(ram, rom), f = b.render(33075);
+    let cross = 0, peakL = 0, peakR = 0;
+    for (let i = 2; i < f.length; i += 2) { if (f[i - 2] < 0 && f[i] >= 0) cross++; peakL = Math.max(peakL, Math.abs(f[i])); peakR = Math.max(peakR, Math.abs(f[i + 1])); }
+    assert.ok(Math.abs(cross - 33075 / 256) <= 2, 'pgm core pitch: ' + cross + ' Hz');
+    assert.ok(peakL > 0.05 && Math.abs(peakL - peakR) < 0.02 * peakL, 'pgm core level / pan: ' + peakL + ' ' + peakR);
+    b.send(1, 0x12); b.render(100);
+    assert.ok(b.ram[0x7000] === 0x5a && b.latch[1] === 0x12, 'pgm core NMI');
+    pass++; console.log('ok   IGS PGM sound core: Z80 program drives an ICS2115 voice (pitch, pan, NMI)');
+  })().catch(e => { console.error('FAIL pgm core', e.message); process.exitCode = 1; });
+  // the PGM capture: a log of what the 68000 sent becomes one event list per sound-test code
+  try {
+    const PG = require('../src/main/pgm');
+    const ev = PG.parseLog('S 1.0 6 4800 65535\nS 1.0000001 8 0100 65535\nM 1.0000002 1 1\nS 5.0 6 4900 65535\nM 5.0000002 1 1\n');
+    const sp = PG.splitByCode(ev, [{ t: 0.5 }, { code: 3, t: 0.9 }, { t: 4 }, { code: 4, t: 4.9 }]);
+    assert.ok(ev[0][1] === 'r' && ev[0][2] === 6 && ev[0][3] === '12c00064', 'capture blocks ' + JSON.stringify(ev[0]));
+    assert.ok(sp.tracks.length === 2 && sp.tracks[0].code === 3 && sp.tracks[0].ev.length === 2 && sp.tracks[0].ev[0][0] === 0, 'capture split ' + JSON.stringify(sp.tracks));
+    // a bank table in a program ROM: marker, [pointer, length] pairs, then the first piece's data (0081...)
+    const rom = Buffer.alloc(0x400), w16 = (a, v) => rom.writeUInt16BE(v, a), w32 = (a, v) => rom.writeUInt32BE(v, a);
+    w16(0x100, 0x0081); w16(0x102, 0x1111); w16(0x200, 0x0081); w16(0x202, 0x2222);
+    w16(0x300, 0x0086); w32(0x302, 0x100); w16(0x306, 2); w32(0x308, 0x200); w16(0x30c, 2); w16(0x30e, 0x0081);
+    const banks = PG.findBanks(rom);
+    assert.ok(banks.length === 1 && banks[0].ents.length === 2 && banks[0].ents[1][0] === 0x200, 'bank table ' + JSON.stringify(banks));
+    const cap = { banks: [banks[0].ents.map(([p, l]) => rom.subarray(p, p + l * 2).toString('hex'))], countHigh: false, tpl: [[-0.00004, 'm', 3, 0xf1], [0.000006, 'm', 1, 1]] };
+    const up = PG.eventsFor(cap, { bank: 0, slot: 1 }), r = up.filter(e => e[1] === 'r');
+    assert.ok(r[0][2] === 0x52 && r[0][3] === '0002' && r[1][2] === 0x70 && r[1][3] === '00800480' && r[2][2] === 0x8000 && r[3][2] === 0x8004 && r[4][3] === '10ff0100', 'bank upload ' + JSON.stringify(r));
+    // the later driver's song descriptors: [map length, rows, columns, -] [map ->] [lengths ->] [body ->] [size], instruments after
+    const r2 = Buffer.alloc(0x103000), W16 = (a, v) => r2.writeUInt16BE(v, a), W32 = (a, v) => r2.writeUInt32BE(v, a);
+    r2[0x101000] = 2; r2[0x101001] = 1; r2[0x101002] = 2; W32(0x101004, 0x100100); W32(0x101008, 0x100200); W32(0x10100c, 0x100300); W16(0x101010, 6);
+    r2[0x100100] = 7; r2[0x100101] = 8; W16(0x100200, 4); W16(0x100202, 2); r2.fill(0x55, 0x100300, 0x100306); r2.fill(0x99, 0x101012, 0x101012 + 0xdc0);
+    const sets = PG.findSongSets(r2);
+    assert.ok(sets.length === 1 && sets[0].songs.length === 1 && sets[0].songs[0].lens.join() === '4,2' && sets[0].inst.startsWith('9999'), 'song sets ' + JSON.stringify(sets.map(x => x.at)));
+    const u = PG.setUpload(sets[0], true), song = Buffer.from(u[1][1], 'hex');
+    // $a600: header 02 01 02 00, map 07 08, pointers to the body ($a60a) and 4 bytes on ($a60e), then the body
+    assert.ok(u[0][0] === 0x70 && u[0][1] === '00a6' && u[1][0] === 0xa600 && song.toString('hex') === '0201020007080aa60ea6555555555555' && u[2][1] === '0100' && u[3][0] === 0x6840, 'set upload ' + JSON.stringify(u.map(x => [x[0], x[1].slice(0, 40)])));
+    // watch mode: what the game had loaded when it said "play" (2 slots), and that message, for each slot
+    const wev = [[5, 'r', 0x52, '0002'], [5, 'r', 0x70, '00800480'], [5, 'r', 0x8000, '00810101'], [6, 'm', 1, 1], [6, 'r', 6, '10ff0000']];
+    const wt = PG.watchTracks(wev, 1, false);
+    assert.ok(wt.length === 2 && wt[1].ev.some(e => e[2] === 6 && e[3] === '10ff0100') && wt[1].ev.some(e => e[2] === 0x8000 && e[3] === '00810101'), 'watch ' + JSON.stringify(wt));
+    pass++; console.log('ok   IGS PGM capture split into codes; music banks, song sets and watched loads made into tracks as the game sends them');
+  } catch (e) { console.error('FAIL pgm capture', e.message); process.exitCode = 1; }
+  // .7z ROM sets read like .zip: names, by name, by CRC (7-Zip in WebAssembly, run as a child process)
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-7z-')), a = path.join(dir, 'a.rom'), b = path.join(dir, 'b.rom');
+    fs.writeFileSync(a, Buffer.from('digi-deck 7z test A')); fs.writeFileSync(b, Buffer.alloc(5000, 7));
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'main', 'sevenzip-run.js'), 'a', '-bd', path.join(dir, 'set.7z'), a, b]);
+    assert.ok(r.status === 0, '7z pack ' + r.stderr);
+    const z = require('../src/main/psf').openZip(path.join(dir, 'set.7z'));
+    assert.ok(z.names.sort().join() === 'a.rom,b.rom' && String(z.read('a.rom')) === 'digi-deck 7z test A', '7z names/read ' + z.names);
+    const crc = require('zlib').crc32 ? require('zlib').crc32(Buffer.alloc(5000, 7)) : null;
+    if (crc !== null) assert.ok(z.readCrc(crc) && z.readCrc(crc).length === 5000, '7z by CRC');
+    pass++; console.log('ok   .7z sets read like .zip (by name and by CRC)');
+  } catch (e) { console.error('FAIL 7z', e.message); process.exitCode = 1; }
+  // music sets: GENH audio decodes, and a set named for its game ("Rumble Fish, The.zip") is matched to the MAME set
+  try {
+    const PSF = require('../src/main/psf');
+    const h = Buffer.alloc(64); h.write('GENH', 0); h.writeUInt32LE(1, 4); h.writeUInt32LE(22050, 12); h.writeUInt32LE(5, 24); h.writeUInt32LE(64, 28);
+    const body = Buffer.alloc(2205); for (let i = 0; i < body.length; i++) body[i] = (Math.round(Math.sin(i / 10) * 100) & 0xff);
+    const g = PSF.decodeGenh(Buffer.concat([h, body]));
+    assert.ok(g.samples === 2205 && g.rate === 22050 && Math.abs(g.channelsData[0][15] - Math.round(Math.sin(1.5) * 100) / 128) < 1e-6, 'genh decode');
+    const { Arcade } = require('../src/main/arcade'), sniff = PSF.sniffSet; PSF.sniffSet = () => ({ files: 1, game: '' });
+    const a = new Arcade({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-ms-')), appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => ({}) });
+    const got = ['Rumble Fish, The.zip', 'Salary Man Kintarou.zip', 'Dolphin Blue.zip', 'My Holiday Photos.zip'].map(f => a.musicSetGame('/x/' + f)); PSF.sniffSet = sniff;
+    assert.deepStrictEqual(got, ['rumblef', 'salmankt', 'dolphin', null], 'music set matching ' + got);
+    pass++; console.log('ok   music sets (DSF / GENH) matched to their games, GENH audio decoded');
+  } catch (e) { console.error('FAIL music sets', e.message); process.exitCode = 1; }
+  // Sega NAOMI: MAME's boards with the AICA are a family of their own, play from DSF sets, and sets named for them are matched
+  try {
+    const { Arcade } = require('../src/main/arcade'), PSF = require('../src/main/psf'), sniff = PSF.sniffSet; PSF.sniffSet = () => ({ files: 1, game: '' });
+    const a = new Arcade({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-nm-')), appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => ({}) });
+    assert.deepStrictEqual(['ggx', 'mvsc2', 'cvs2', 'dolphin', 'sf2'].map(n => a.info(n).family), ['naomi', 'naomi', 'naomi', 'atomiswave', 'cps1'], 'families');
+    assert.ok(a.info('cvs2').gdrom && !a.info('ggx').gdrom && a.playable('ggx'), 'gd-rom / playable');
+    const got = ['Guilty Gear X.zip', 'Marvel vs. Capcom 2.zip', 'Ikaruga.zip'].map(f => a.musicSetGame('/x/' + f)); PSF.sniffSet = sniff;
+    assert.deepStrictEqual(got, ['ggx', 'mvsc2', 'ikaruga'], 'naomi music sets ' + got);
+    assert.deepStrictEqual(['vf', 'vf2', 'hotd', 'scud'].map(n => a.info(n).family), ['model1', 'model2', 'model2', 'model3'], 'model families');
+    assert.ok(/model2_serial_w/.test(a.luaScript('track', { code: 7, stop: 255 })) && /midich, 0x10/.test(a.luaScript('track', { code: 7 })) && /i8251_device::write/.test(a.luaScript('track', { code: 7 })) && /ymz774_device::write/.test(a.luaScript('track', { code: 7 })), 'model 2 midi drive');
+    pass++; console.log('ok   Sega NAOMI games on their own shelf, playing from DSF sets; Sega Model 1/2/3 shelves, Model 2/3 driven over the SCSP MIDI port');
+  } catch (e) { console.error('FAIL naomi', e.message); process.exitCode = 1; }
+  // the console library: rips sorted onto their consoles from their own tags (loose, folders, zip, 7z), and box art matched in
+  // LaunchBox's database (read as a stream out of Metadata.zip)
+  try {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-con-')); require('./console-fixtures').make(d);
+    const { Consoles } = require('../src/main/consoles'), { buildIndex } = require('../src/main/launchbox');
+    const C = new Consoles({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-conu-')) });
+    const r = C.scan([d]), L = C.list(), by = c => L.find(g => g.console === c) || {};
+    assert.strictEqual(r.added, 6, 'six games');
+    assert.deepStrictEqual(['nes', 'snes', 'gb', 'genesis', 'gamegear', 'ps1'].map(c => by(c).title), ['Mega Man 2', 'Super Mario World', 'Tetris', 'Streets of Rage 2', 'Sonic the Hedgehog', 'Final Fantasy VII'], 'consoles and titles');
+    assert.deepStrictEqual([by('nes').tracks.length, by('nes').year, by('nes').publisher, by('snes').tracks[1].length, by('ps1').tracks[0].length], [24, '1990', 'Capcom', 120, 165], 'tracks and tags');
+    C.lb.load(await buildIndex(path.join(d, 'Metadata.zip')));
+    const f = (t, p) => (C.lb.find(t, [p]) || {}).name;
+    assert.deepStrictEqual([f('Mega Man II', 'Nintendo Entertainment System'), f('Bare Knuckle 2', 'Sega Genesis'), f('Mega Man 2', 'Sega Genesis')], ['Mega Man 2', 'Streets of Rage 2', undefined], 'launchbox matching');
+    assert.ok(/mm2-us\.jpg$/.test(C.lb.find('Mega Man 2', ['Nintendo Entertainment System']).images.front), 'US box first');
+    pass++; console.log('ok   console library: rips sorted by console from their tags; LaunchBox box art matched');
+  } catch (e) { console.error('FAIL console library', e.stack); process.exitCode = 1; }
+  // NEZplug .m3u playlists name, time and order a GBS set's tracks, and leave out the ones they don't list
+  try {
+    const { gamesFromFiles } = require('../src/main/consoles');
+    const gbs = Buffer.alloc(0x70); gbs.write('GBS', 0, 'latin1'); gbs[4] = 40; gbs[5] = 1; gbs.write('Pokemon Blue', 0x10, 'latin1');
+    const F = { 'A.gbs': gbs, '01 Opening.m3u': Buffer.from('A.gbs::GBS,0,Opening - Junichi Masuda - Pokemon Blue - 1996 Game Freak\\, Nintendo,0:12,,1\n', 'latin1'),
+      '02 Town.m3u': Buffer.from('A.gbs::GBS,3,Pallet Town\\, Theme,1:04,,10\n', 'latin1') };
+    const [g] = gamesFromFiles('set.zip', Object.keys(F), n => F[n]);
+    assert.deepStrictEqual(g.tracks.map(t => [t.title, t.sub, t.length, t.fade]), [['Opening', 0, 12, 1], ['Pallet Town, Theme', 3, 64, 10]]);
+    assert.strictEqual(g.title, 'Pokemon Blue');
+    pass++; console.log('ok   m3u playlists: GBS tracks named, timed and ordered from the set\'s .m3u files');
+  } catch (e) { console.error('FAIL m3u playlists', e.stack); process.exitCode = 1; }
+  // 32X and Virtual Boy VGMs: told apart by their chips (PWM, VSU), and folders named for them; Windows paths don't become names
+  try {
+    const { vgmTags, folderConsole, gamesFromFiles } = require('../src/main/consoles');
+    const vgm = (ver, set) => { const b = Buffer.alloc(0x100); b.write('Vgm ', 0, 'latin1'); b.writeUInt32LE(ver, 8); for (const [o, v] of set) b.writeUInt32LE(v, o); return b; };
+    assert.strictEqual(vgmTags(vgm(0x171, [[0x2c, 7670454], [0x70, 23011361]])).console, '32x');
+    assert.strictEqual(vgmTags(vgm(0x171, [[0xc4, 5000000]])).console, 'virtualboy');
+    assert.strictEqual(vgmTags(vgm(0x171, [[0x2c, 7670454]])).console, 'genesis');
+    assert.strictEqual(folderConsole('C:\\Music\\Sega 32X\\Knuckles.zip'), '32x');
+    assert.strictEqual(folderConsole('C:\\Music\\Virtual Boy\\Wario.zip'), 'virtualboy');
+    const F = { 'a.vgm': vgm(0x171, [[0x2c, 7670454], [0x18, 44100]]) };
+    const [g] = gamesFromFiles('C:\\Users\\me\\Console player\\Genesis\\Sonic', Object.keys(F), n => F[n]);
+    assert.strictEqual(g.title, 'Sonic');
+    pass++; console.log('ok   32X / Virtual Boy: VGMs sorted by their chips and folders; folder names from Windows paths');
+  } catch (e) { console.error('FAIL 32X / Virtual Boy', e.stack); process.exitCode = 1; }
+  // formats only vgmstream or Game_Music_Emu know, the console from the folder: AFC (GameCube), SVAG (PS2), GENH, SGC (Game Gear)
+  try {
+    const { gamesFromFiles } = require('../src/main/consoles');
+    const one = (dir, names) => gamesFromFiles(dir, names, () => Buffer.alloc(64))[0];
+    assert.strictEqual(one('C:\\Music\\Gamecube\\Luigi.zip', ['TMansion.afc']).console, 'gamecube');
+    assert.strictEqual(one('/music/PS2/DDR.zip', ['BGM01.svag', 'BGM03.svag']).tracks.length, 2);
+    assert.strictEqual(one('/music/Dreamcast/Suzuki.zip', ['01.GENH']).console, 'dreamcast');
+    const sgc = Buffer.alloc(0xa0); sgc.write('SGC\x1a', 0, 'latin1'); sgc[0x25] = 5; sgc[0x28] = 1;
+    const g = gamesFromFiles('/music/x.zip', ['G-1.sgc'], () => sgc)[0]; assert.strictEqual(g.console, 'gamegear'); assert.strictEqual(g.tracks.length, 5);
+    pass++; console.log('ok   streams any console uses (AFC, SVAG, GENH...) and SGC sets are picked up');
+  } catch (e) { console.error('FAIL more formats', e.stack); process.exitCode = 1; }
+  // console playback: a track through its engine's render thread (GBA viogsf, PSG through Game_Music_Emu, DSP through vgmstream)
+  try {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-cons-')); require('./console-fixtures').makeSound(d);
+    const { Consoles } = require('../src/main/consoles'), C = new Consoles({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-consu-')) });
+    for (const f of fs.readdirSync(d)) C.scan([path.join(d, f)]);
+    const got = {};
+    for (const g of C.list()) got[g.console] = await new Promise(res => {
+      let n = 0, s2 = 0, err = null, r;
+      const fin = () => res({ err, secs: n / 88200, rms: Math.sqrt(s2 / Math.max(1, n)), engine: r && r.engine });
+      const sender = { isDestroyed: () => false, send: (_c, m) => { if (m.error) err = m.error; if (m.pcm) { const b = Buffer.from(m.pcm); for (let i = 0; i < b.length; i += 2) { const v = b.readInt16LE(i); s2 += v * v; } n += b.length / 2; } if (m.end || m.error) fin(); } };
+      r = C.play(g.id, 0, { sender });
+    });
+    for (const [c, eng, secs] of [['gba', 'viogsf (VBA-M)', 5], ['sms', 'libvgm', 3], ['gamecube', 'vgmstream', 3]]) {
+      const x = got[c]; assert.ok(x, 'no ' + c + ' game'); assert.ok(!x.err, c + ': ' + x.err);
+      assert.strictEqual(x.engine, eng, c + ' engine'); assert.ok(Math.abs(x.secs - secs) < 0.6, `${c} played ${x.secs.toFixed(1)} s`); assert.ok(x.rms > 300, c + ' silent');
+    }
+    pass++; console.log('ok   console playback: GSF, VGM and DSP rendered by their engines, lengths and fades from the tags');
+  } catch (e) { console.error('FAIL console playback', e.stack); process.exitCode = 1; }
+  // Dreamcast streams: ADX, and AHX (CRI's MPEG Layer II) through vgmstream's mpg123
+  try {
+    const { Consoles } = require('../src/main/consoles'), C = new Consoles({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-dcu-')) });
+    C.scan([path.join(__dirname, 'fixtures', 'dreamcast')]); const [g] = C.list();
+    assert.ok(g && g.console === 'dreamcast', 'not shelved as Dreamcast: ' + (g && g.console));
+    for (let i = 0; i < g.tracks.length; i++) {
+      const x = await new Promise(res => { let n = 0, s2 = 0, err = null; const sender = { isDestroyed: () => false, send: (_c, m) => { if (m.error) { err = m.error; res({ err }); } if (m.pcm) { const b = Buffer.from(m.pcm); for (let k = 0; k < b.length; k += 2) { const v = b.readInt16LE(k); s2 += v * v; } n += b.length / 2; } if (m.end) res({ n, rms: Math.sqrt(s2 / Math.max(1, n)) }); } }; C.play(g.id, i, { sender }); });
+      assert.ok(!x.err, g.tracks[i].file + ': ' + x.err); assert.ok(x.rms > 300, g.tracks[i].file + ' silent');
+    }
+    pass++; console.log('ok   Dreamcast streams: ADX and AHX play through vgmstream');
+  } catch (e) { console.error('FAIL Dreamcast streams', e.stack); process.exitCode = 1; }
+  // tracker modules and PC music (floppy deck): a hand-made ProTracker MOD through libopenmpt and an id Software IMF through
+  // AdPlug - title and length, the tracker screen's patterns and row timeline, and a rendered WAV with sound in it
+  try {
+    const { Tracker, isTracker } = require('../src/main/tracker'), T = new Tracker({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-trk-')) });
+    assert.ok(isTracker('a/b/song.xm') && isTracker('mod.tune') && isTracker('x.rad') && !isTracker('x.mid') && !isTracker('x.mp3'), 'tracker extensions');
+    for (const [f, eng, title] of [['digideck.mod', 'openmpt', 'DIGI-DECK TEST TUNE'], ['digideck.imf', 'adplug', 'digideck']]) {
+      const p = path.join(__dirname, 'fixtures', 'tracker', f), tg = await T.tags(p), d = await T.display(p);
+      assert.strictEqual(tg.title, title, f + ' title'); assert.ok(tg.duration > 3, f + ' length ' + tg.duration);
+      assert.strictEqual(d.engine, eng, f + ' engine'); assert.ok(d.timeline.t.length > 10, f + ' rows'); assert.ok(d.patterns[d.orders[0]].length, f + ' pattern');
+      const j = await T.open(p), wav = j.complete ? j.file : await j.done, b = fs.readFileSync(wav);
+      let s2 = 0, n = 0; for (let k = 44; k < b.length; k += 2) { const v = b.readInt16LE(k); s2 += v * v; n++; }
+      assert.ok(Math.sqrt(s2 / n) > 200, f + ' silent');
+    }
+    assert.ok(/C-5 01/.test((await T.display(path.join(__dirname, 'fixtures', 'tracker', 'digideck.mod'))).patterns[0][0][0]), 'MOD first note');
+    T.stop(); pass++; console.log('ok   tracker modules and PC music: MOD (libopenmpt) and IMF (AdPlug) read, shown and rendered');
+  } catch (e) { console.error('FAIL tracker modules', e.stack); process.exitCode = 1; }
+  // floppy deck extras: VGM / VGZ (libvgm, with the notes read from the log for the screen) and HMP (Descent's MIDI, converted)
+  try {
+    const { Tracker } = require('../src/main/tracker'), T = new Tracker({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-vgm-')) });
+    const rms = b => { let s2 = 0; for (let k = 44; k < b.length; k += 2) { const v = b.readInt16LE(k); s2 += v * v; } return Math.sqrt(s2 / ((b.length - 44) / 2)); };
+    for (const [f, opl, first] of [['adlib.vgz', true, 'C-4 3F'], ['tandy.vgm', false, 'A-4 0D']]) {
+      const p = path.join(__dirname, 'fixtures', 'tracker', f), d = await T.display(p);
+      assert.strictEqual(d.engine, 'vgm', f); assert.strictEqual(!!d.opl, opl, f + ' OPL'); assert.strictEqual(d.patterns[0][0][0], first, f + ' first note');
+      const j = await T.open(p), w = j.complete ? j.file : await j.done; assert.ok(rms(fs.readFileSync(w)) > 300, f + ' silent');
+    }
+    T.stop();
+    const { toSmf } = require('../src/main/hmp'), smf = toSmf(fs.readFileSync(path.join(__dirname, 'fixtures', 'tracker', 'descent-style.hmp')));
+    assert.strictEqual(smf.toString('latin1', 0, 4), 'MThd'); assert.ok(!smf.includes(Buffer.from([0xb0, 110, 0x80])), 'loop marker kept');
+    const { Midi } = require('../src/main/midi'), M = new Midi({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-hmp-')), appRoot: path.join(__dirname, '..') });
+    const hp = path.join(__dirname, 'fixtures', 'tracker', 'descent-style.hmp'), tg = await M.tags(hp); assert.ok(tg.duration > 3.5, 'HMP length ' + tg.duration);
+    const j = await M.open(hp), w = j.complete ? j.file : await j.done; assert.ok(rms(fs.readFileSync(w)) > 100, 'HMP silent'); M.stop();
+    pass++; console.log('ok   floppy extras: VGM / VGZ with OPL and SN76489 note views, HMP converted and played as MIDI');
+  } catch (e) { console.error('FAIL floppy extras', e.stack); process.exitCode = 1; }
+  // disk images and archives (floppy deck): an Amiga FFS disk (gzipped ADF) and an LHA, opened like folders - files with no
+  // extension or a format prefix told by their contents; Pouet queries made from disk names
+  try {
+    const D = require('../src/main/diskimage'), { isAudio } = require('../src/main/playlists');
+    D.setRoot(fs.mkdtempSync(path.join(os.tmpdir(), 'dd-disk-')));
+    const adf = D.expand(path.join(__dirname, 'fixtures', 'disks', 'amiga-ffs.adz')).files.filter(isAudio).map(f => path.relative(path.dirname(f), f) && f.split(/[\\/]/).slice(-2).join('/')).sort();
+    assert.deepStrictEqual(adf.map(f => f.replace(/^[^/]+-[0-9a-f]{10}\//, '')), ['Songs/intro.mod', 'Songs/karma.ahx', 'mod.digideck.mod'].sort(), 'ADF contents ' + adf);
+    const lha = D.expand(path.join(__dirname, 'fixtures', 'disks', 'songs.lha')).files.filter(isAudio).map(f => path.basename(f)).sort();
+    assert.deepStrictEqual(lha, ['karma.ahx', 'tune.mod'], 'LHA contents');
+    const dms = D.expand(path.join(__dirname, 'fixtures', 'disks', 'amiga-ffs.dms')).files.filter(isAudio).map(f => path.basename(f)).sort();
+    assert.deepStrictEqual(dms, ['intro.mod', 'karma.ahx', 'mod.digideck.mod'], 'DMS contents');
+    assert.deepStrictEqual(require('../src/main/pouet').queries('RetroCity2020_Fixed.adf').slice(0, 2), ['Retro City 2020', 'Retro City']);
+    pass++; console.log('ok   disk images and archives: ADF (FFS, gzipped), DMS and LHA opened, their music found; Pouet queries from disk names');
+  } catch (e) { console.error('FAIL disk images', e.stack); process.exitCode = 1; }
+  // moved music: picking one file maps its folder AND the folders above it that moved too, so another artist's album from the
+  // same library folder is found as well
+  try {
+    const { Library } = require('../src/main/library'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-relink-'));
+    for (const f of ['Music/A/Al1/01.mp3', 'Music/A/Al1/02.mp3', 'Music/B/Al2/01.mp3']) { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), 'x'); }
+    const moved = [], store = { trackPaths: () => ['/gone/Music/A/Al1/01.mp3', '/gone/Music/A/Al1/02.mp3', '/gone/Music/B/Al2/01.mp3', '/gone/Other/x.mp3'], movePath: (m, a, b) => { moved.push([a, b]); return 1; } };
+    const r = Library.prototype.relink.call({ store }, '/gone/Music/A/Al1/01.mp3', path.join(root, 'Music/A/Al1/01.mp3'));
+    assert.ok(moved.some(([a, b]) => a === '/gone/Music/B/Al2/01.mp3' && b === path.join(root, 'Music/B/Al2/01.mp3')), 'sibling album relinked');
+    assert.ok(!moved.some(([a]) => a === '/gone/Other/x.mp3'), 'unrelated file left alone');
+    pass++; console.log('ok   relinking moved files: the whole moved library folder, other albums included');
+  } catch (e) { console.error('FAIL relink', e.stack); process.exitCode = 1; }
+  // backups: the consoles' pictures filed in a folder per system, named after the game and the picture
+  try {
+    const B = require('../src/main/backup'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-bk-')), pic = path.join(dir, 'p.png'); fs.writeFileSync(pic, 'png');
+    fs.writeFileSync(path.join(dir, 'con.json'), JSON.stringify({ games: { a: { title: 'Sonic: The Hedgehog', console: 'genesis', art: { front: pic } } } }));
+    const r = await B.backup({}, [], path.join(dir, 'out'), '1', { consoles: { file: path.join(dir, 'con.json') } });
+    assert.ok(fs.existsSync(path.join(r.dir, 'files', 'consoles', 'Sega Genesis', 'Sonic The Hedgehog - Box front.png')), 'console picture by system');
+    pass++; console.log('ok   backups file console and arcade pictures by system');
+  } catch (e) { console.error('FAIL backup by system', e.stack); process.exitCode = 1; }
+  // gameplay videos: EmuMovies file names matched to the game, ScreenScraper systems known for each console
+  try {
+    const V = require('../src/main/videosearch');
+    assert.ok(V._score('Sonic The Hedgehog (USA, Europe)', 'Sonic the Hedgehog') > V._score('Sonic The Hedgehog 2 (World)', 'Sonic the Hedgehog'), 'exact name first');
+    assert.strictEqual(V._score('Streets of Rage (USA)', 'Sonic the Hedgehog'), 0);
+    for (const k of ['nes', 'snes', 'genesis', 'ps1', 'saturn', 'segacd', 'gba']) { assert.ok(V.SS_SYS[k], 'ScreenScraper ' + k); assert.ok(V.EM_SYS[k], 'EmuMovies ' + k); }
+    pass++; console.log('ok   gameplay video sources: names matched, systems mapped');
+  } catch (e) { console.error('FAIL video sources', e.stack); process.exitCode = 1; }
+  // the companion link: pairing (wrong code refused, the right one gives a token), the app's files, commands round the window and
+  // back, pictures only with a token and only those the window listed
+  try {
+    const { Remote } = require('../src/main/remote'), WS = require('ws');
+    let st = {}; const sent = [];
+    const R = new Remote({ getSettings: () => st, saveSettings: x => { st = { ...st, ...x }; }, version: 'test',
+      toWindow: (ch, d) => { sent.push(ch); if (ch === 'remote:cmd') setTimeout(() => R.answer(d.id, true, { echo: d.cmd, art: [__filename] }), 5); } });
+    const info = await R.start(), base = `http://127.0.0.1:${info.port}`;
+    assert.strictEqual((await (await fetch(base + '/api/hello')).json()).app, 'Digi-Deck');
+    assert.ok(/Digi-Deck Remote/.test(await (await fetch(base + '/')).text()), 'the app is served');
+    assert.strictEqual((await fetch(base + '/api/pair', { method: 'POST', body: JSON.stringify({ code: 'nope' }) })).status, 403);
+    const tok = (await (await fetch(base + '/api/pair', { method: 'POST', body: JSON.stringify({ code: R.code, name: 'T' }) })).json()).token;
+    assert.ok(tok && st.remoteDevices.length === 1, 'paired');
+    const ws = new WS(base.replace('http', 'ws') + '/ws'); await new Promise(r => ws.on('open', r));
+    const msgs = []; ws.on('message', d => msgs.push(JSON.parse(d)));
+    ws.send(JSON.stringify({ hello: tok })); await new Promise(r => setTimeout(r, 100));
+    assert.ok(msgs.some(m => m.welcome), 'welcomed');
+    ws.send(JSON.stringify({ id: 1, cmd: 'state' })); await new Promise(r => setTimeout(r, 120));
+    assert.deepStrictEqual(msgs.find(m => m.id === 1).result, { echo: 'state' });
+    assert.strictEqual((await fetch(`${base}/art?t=bad&p=${encodeURIComponent(__filename)}`)).status, 403, 'art needs a token');
+    assert.strictEqual((await fetch(`${base}/art?t=${tok}&p=${encodeURIComponent('/etc/hostname')}`)).status, 404, 'only listed pictures');
+    assert.strictEqual((await fetch(base + '/../../package.json')).status, 404, 'nothing outside the app');
+    const bad = new WS(base.replace('http', 'ws') + '/ws'); await new Promise(r => bad.on('open', r)); const closed = new Promise(r => bad.on('close', c => r(c)));
+    bad.send(JSON.stringify({ hello: 'wrong' })); assert.strictEqual(await closed, 4001, 'a wrong token is turned away');
+    ws.close(); R.stop();
+    pass++; console.log('ok   companion link: pairing, the app, commands, pictures and tokens');
+  } catch (e) { console.error('FAIL companion link', e.stack); process.exitCode = 1; }
+  // what Digi-Deck remembers about things taken off the shelf: a console game (its pictures, clip and edits) after the shelf is
+  // cleared and the game added again, or found from its files when there's no memory; a music album (cover, edits) after it's
+  // deleted, without looking it up online again
+  try {
+    const { Consoles } = require('../src/main/consoles');
+    const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-mem-')), roms = path.join(ud, 'roms', 'Sonic CD'); fs.mkdirSync(roms, { recursive: true });
+    const fx = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-cons-')); require('./console-fixtures').makeSound(fx);
+    const vgm = fs.readdirSync(fx).find(n => /\.vg[mz]$/i.test(n)); fs.copyFileSync(path.join(fx, vgm), path.join(roms, '01 ' + vgm));
+    const C = new Consoles({ userData: ud }); C.scan([path.join(ud, 'roms')]); const id = Object.keys(C.load().games)[0]; assert.ok(id);
+    const pic = path.join(ud, 'box.png'); fs.writeFileSync(pic, 'png'); C.setArt(id, 'front', pic);
+    const dl = fs.mkdtempSync(path.join(os.tmpdir(), 'digideck-video-')), clip = path.join(dl, 'clip.mp4'); fs.writeFileSync(clip, 'mp4');
+    const v = C.setArt(id, 'video', clip); assert.ok(v.startsWith(C.videoDir()), 'clip in the videos folder'); assert.ok(!fs.existsSync(dl), 'download cleaned up');
+    C.update(id, { title: 'Sonic the Hedgehog CD' }); C.removeAll();
+    let r = C.scan([path.join(ud, 'roms')]), g = C.load().games[id];
+    assert.equal(r.restored, 1); assert.ok(g.art.front && fs.existsSync(g.art.front)); assert.equal(g.art.video, v); assert.equal(g.edited.title, 'Sonic the Hedgehog CD');
+    const j = C.load(); delete j.games[id]; j.memory = {}; j.memoryKey = {}; C.save();
+    C.scan([path.join(ud, 'roms')]); g = C.load().games[id]; assert.ok(g.art.front && g.art.video, 'found again from the files');
+    const { Store } = require('../src/main/db'), { Library } = require('../src/main/library');
+    const store = new Store(path.join(ud, 'db')); let lookups = 0;
+    const prov = new Proxy({ getSettings: () => ({ unidentifiedSave: 'always' }), searchReleases: async () => { lookups++; return []; }, findArt: async () => ({ candidates: [] }), autoPick: () => ({}), cache: async u => u, cacheDir: ud }, { get: (o, k) => k in o ? o[k] : async () => null });
+    const lib = new Library({ store, providers: prov, artDir: path.join(ud, 'art'), onStatus: () => {} });
+    const scan = { kind: 'album', artist: 'Ohm-N-I', title: 'Neon Basement', source: path.join(ud, 'm'), tracks: [{ title: 'One', path: path.join(ud, 'm', '01.flac'), duration: 200 }] };
+    let a = await lib.resolve({ mode: 'cassette', scan }); a.front = pic; a.color = 'blue'; a.tracks[0].title = 'One (edited)'; a = store.save('cassette', a);
+    const n0 = lookups; store.remove('cassette', a.id);
+    const b = await lib.resolve({ mode: 'cassette', scan });
+    assert.equal(lookups, n0, 'not looked up again'); assert.equal(b.front, pic); assert.equal(b.color, 'blue'); assert.equal(b.tracks[0].title, 'One (edited)');
+    pass++; console.log('ok   remembered after removing: console pictures, clips and edits; album covers and edits');
+  } catch (e) { console.error('FAIL remembered after removing', e.stack); process.exitCode = 1; }
+  setTimeout(() => console.log(`\n${pass} passed${process.exitCode ? ' (with failures)' : ''}`), 1500); return;
   console.log(`\n${pass} passed${process.exitCode ? ' (with failures)' : ''}`);
 })();

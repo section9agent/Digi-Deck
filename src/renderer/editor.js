@@ -12,20 +12,24 @@
     }
     if (mode === 'cd') return [['front', 'Front'], ['back', 'Back (tray card, with spines)'], ...sides.map((x, i) => ['label_' + x.toLowerCase(), sides.length > 1 ? `CD label ${i + 1}` : 'CD label'])];
     if (mode === 'md') return [['front', 'Cover'], ['back', 'Tray card - retail case (spine · back · spine)'], ['jcard', 'J-card - slim case (back flap · spine · cover)'], ...sides.map((x, i) => ['label_' + x.toLowerCase(), sides.length > 1 ? `Disc label ${i + 1}` : 'Disc label'])];
+    if (mode === 'floppy') return [['label_a', 'Disk label']];
     if (mode === 'dat') return [['front', 'Front'], ['jcard', 'J-card (back flap · spine · cover)'], ...sides.map((x, i) => ['label_' + x.toLowerCase(), sides.length > 1 ? `Tape label ${i + 1}` : 'Tape label'])];
     if (mode === 'reel') return [['front', 'Cover (front of box)'], ['spine', 'Spine'], ['back', 'Back of box'], ...sides.map(x => ['label_' + x.toLowerCase(), 'Label ' + x])];
     return [['front', 'Front'], ['jcard', 'J-card (back flap · spine · cover)'], ...sides.map(x => ['label_' + x.toLowerCase(), 'Label ' + x])];
   };
 
-  S.modal = (title, body, foot, { narrow = false, onClose } = {}) => {
-    const root = $('#modal');
-    const close = () => { root.hidden = true; root.replaceChildren(); window.removeEventListener('keydown', esc); onClose && onClose(); };
-    const esc = e => { if (e.key === 'Escape') close(); };
+  // dialogs stack: one opened from another (Adjust… from Edit info, say) goes on top of it, and closing it leaves the one below
+  const stack = [];
+  S.modal = (title, body, foot, { narrow = false, onClose, noEsc = false } = {}) => {
+    const base = $('#modal'), root = base.hidden && !stack.length ? base : document.body.appendChild(el('div', { class: 'overlay modal', style: { zIndex: 1000 + stack.length } }));
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; stack.splice(stack.indexOf(root), 1); if (root === base) { root.hidden = true; root.replaceChildren(); } else root.remove(); window.removeEventListener('keydown', esc); onClose && onClose(); };
+    const esc = e => { if (e.key === 'Escape' && !noEsc && stack[stack.length - 1] === root) { e.stopImmediatePropagation(); close(); } };
     window.addEventListener('keydown', esc);
     root.replaceChildren(el('div', { class: 'dlg' + (narrow ? ' narrow' : '') },
       el('div', { class: 'dlg-head' }, el('h3', {}, title), el('button', { onclick: close }, '✕')),
       el('div', { class: 'dlg-body' }, body), foot ? el('div', { class: 'dlg-foot' }, foot) : null));
-    root.hidden = false;
+    root.hidden = false; stack.push(root);
     return { close };
   };
 
@@ -66,12 +70,22 @@
       const fmt = el('div', { class: 'fmt' });
       const renderFormat = () => {
         const info = S.releaseInfo(work, mode);
-        const typeSel = el('select', { onchange: e => { work.release_type = e.target.value; S.normalizeSides(work, mode); renderTracks(); renderFormat(); } },
+        // any size can be chosen; when the playlist won't really fit it, say so and let the user go ahead anyway
+        const typeSel = el('select', { onchange: async e => {
+          const v = e.target.value, n = work.tracks.length, prev = work.release_type || '';
+          if (mode === 'vinyl' && v !== 'album') {
+            const sevenIn = v === 'single' && !(work.disc_size === '10' || work.disc_size === '10s') && !work.shaped, perSide = Math.ceil(n / 2), most = sevenIn ? S.SEVEN_SIDE_MAX : 3;
+            const total = work.tracks.reduce((s2, t) => s2 + (t.duration || 0), 0), sideMax = sevenIn ? S.SEVEN_CAPACITY / 2 + 60 : 15 * 60;
+            const probs = []; if (perSide > most) probs.push(`${perSide} songs a side (a ${sevenIn ? '7"' : '12" at 45'} usually holds up to ${most})`); if (total / 2 > sideMax) probs.push(`about ${S.fmt(total / 2)} a side (more than ${S.fmt(sideMax)} fits)`);
+            if (probs.length) { const ok = await S.app.ask('That is more than fits', `This playlist would be ${probs.join(' and ')}. Make it a ${sevenIn ? '7" single' : 'maxi single'} anyway?`, [['Keep it as it was', false], ['Use it anyway', true, true]]); if (!ok) { e.target.value = S.releaseInfo(work, mode).type; return; } }
+          }
+          work.release_type = v; if (v === 'single' && mode === 'vinyl') work.tracks.forEach(t => { if (!/^[AB]$/.test(t.side || '')) t.side = ''; });
+          S.normalizeSides(work, mode); renderTracks(); renderFormat(); void prev; } },
           el('option', { value: 'album' }, mode === 'vinyl' ? (info.inch === 10 || info.shaped ? 'Album' : 'Album (12" LP)') : 'Album'),
           el('option', { value: 'single', disabled: !info.canSingle }, mode === 'vinyl' ? (info.inch === 10 || info.shaped ? 'Single (45)' : 'Single (7")') : 'Single'),
           el('option', { value: 'maxi', disabled: !info.canMaxi }, mode === 'vinyl' ? (info.inch === 10 || info.shaped ? 'Maxi single (45)' : 'Maxi single (12" at 45)') : 'Maxi single'));
         typeSel.value = info.type;
-        const hint = mode === 'vinyl' ? 'A single is a 7" 45 and holds at most 2 songs (two songs = one per side); a maxi single is a 12" at 45 rpm with up to 6 tracks.'
+        const hint = mode === 'vinyl' ? 'A single is a 7" 45: up to 4 songs a side (two songs = one per side); a maxi single is a 12" at 45 rpm with up to 6 tracks. Any size can be picked - if the playlist runs over you are asked first.'
           : 'Single and maxi single are available for releases with 6 tracks or fewer.';
         const rows = [el('label', {}, 'Release type', typeSel), el('div', { class: 'note' }, hint)];
         if (mode === 'vinyl' && !work.shaped) {
@@ -240,6 +254,8 @@
             rows.push(el('label', { class: 'chk' }, sh, ' Small centre hole (7" pressed with an LP-size hole - no 45 adapter)'));
           }
         }
+        if (mode === 'floppy' && S.floppyArt) rows.push(el('div', { class: 'sec' }, 'Disk colour'), swatches(S.floppyArt.COLORS, () => work.color || S.floppyArt.colorOf(work).id, v => { work.color = v; }),
+          el('div', { class: 'note' }, 'Floppy disks came in every colour. Without a label picture the disk gets a hand-written label with the title.'));
         if (mode === 'dat') rows.push(el('div', { class: 'sec' }, 'Tape colour'), swatches(S.DAT_COLORS, () => work.color || 'black', v => { work.color = v; }),
           el('div', { class: 'note' }, 'DAT tapes come in black or deep blue.'));
         if (mode === 'md') rows.push(el('div', { class: 'sec' }, 'Shell colour'), swatches(S.TAPE_COLORS, () => work.color || 'clear', v => { work.color = v; }),
@@ -306,14 +322,19 @@
       const urlIn = el('input', { placeholder: 'Image URL…', style: { flex: 1 } });
       const urlSlot = el('select');
       const candEl = el('div', { class: 'cands' });
-      const setSlot = (slot, val) => { work[slot] = val; if (slot === 'jcard') work.jcard_adj = ''; if (slot === 'pic_a' && work.shaped) renderFormat(); renderSlots(); };
-      const slotAspect = k => mode === 'md' && k === 'front' ? (S.releaseInfo(work, 'md').case === 'small' ? '0.9349' : '0.6888') : k === 'front' || k.startsWith('pic_') ? '1' : (k.startsWith('label_') ? (mode === 'md' ? ({ retail: '1.1752', standard: '0.6834', led: '1.0465' })[S.releaseInfo(work, 'md').disc] : mode === 'cassette' ? '2.1563' : mode === 'dat' ? String(S.DAT_LABEL_ASPECT || 7.95) : mode === 'micro' ? '1.7035' : mode === 'reel' ? (work.reel_full ? '1' : '2.1375') : '1') : (k === 'jcard' && mode === 'micro' ? '1.0151' : k === 'spine' ? '0.103' : 'orig'));
+      const setSlot = (slot, val) => {
+        // new art of the user's own for the cover: the generic J-card's written-on name goes (and a generic J-card gives way to
+        // one made from the new cover)
+        if (val && (slot === 'jcard' || slot === 'front') && mode === 'cassette') { if (slot === 'front' && work.is_generic && work.gen_text !== 'off' && work.jcard) work.jcard = ''; work.gen_text = 'off'; }
+        work[slot] = val; if (slot === 'jcard') work.jcard_adj = ''; if (slot === 'pic_a' && work.shaped) renderFormat(); renderSlots(); };
+      const slotAspect = k => mode === 'md' && k === 'front' ? (S.releaseInfo(work, 'md').case === 'small' ? '0.9349' : '0.6888') : k === 'front' || k.startsWith('pic_') ? '1' : (k.startsWith('label_') ? (mode === 'md' ? ({ retail: '1.1752', standard: '0.6834', led: '1.0465' })[S.releaseInfo(work, 'md').disc] : mode === 'cassette' ? '2.1563' : mode === 'dat' ? String(S.DAT_LABEL_ASPECT || 7.95) : mode === 'floppy' ? String(S.FLOPPY_LABEL_ASPECT || 1.3992) : mode === 'micro' ? '1.7035' : mode === 'reel' ? (work.reel_full ? '1' : '2.1375') : '1') : (k === 'jcard' && mode === 'micro' ? '1.0151' : k === 'spine' ? '0.103' : 'orig'));
       const guideFor = k => {                         // outline of what is actually visible on the finished label / disc
         if (k.startsWith('label_') || k.startsWith('pic_')) {
           if (mode === 'md') { const d = S.releaseInfo(work, 'md').disc; return { mask: `../../assets/md/guide-label-${d}.png`, boxes: d === 'led' ? [[0.585, 0.336, 1, 0.654, 'slider (moves)']] : null }; }
           if (mode === 'cassette') return { mask: '../../assets/cassette/label-clean.png' };
           if (mode === 'micro') return { mask: '../../assets/labels/micro.png' };
           if (mode === 'dat') return { boxes: [[0, 0, 1, 1, 'label strip (58 mm long)']] };
+          if (mode === 'floppy') return S.floppyLabelGuide ? { mask: S.floppyLabelGuide(), boxes: [[0.34, 0.925, 0.66, 0.988, '▼ shutter end']] } : null;
           if (mode === 'reel') return work.reel_full ? { circle: 0.985, hole: 0.058 } : { mask: '../../assets/labels/reel.png' };
           if (mode === 'cd') { const rad = S.releaseInfo(work, mode).small ? 40 : 60; return { circle: 0.995, hole: 7.5 / rad, hub: 17.5 / rad }; }
           const vi = S.releaseInfo(work, mode), seven = vi.seven, g = S.vinyl.GEO[vi.shaped ? 'lp' : S.vinyl.kindOfInfo(vi)];
@@ -348,7 +369,7 @@
               }
               const out = await S.cropImage(work[k], { title: 'Adjust – ' + name, aspect: slotAspect(k), guide: guideFor(k) });
               if (!out) return;
-              try { setSlot(k, await window.api.artSaveData(out, k)); S.toast('Adjusted image set - Save to keep it'); } catch (e) { S.toast('Could not save the image: ' + e.message); }
+              try { setSlot(k, await window.api.artSaveData(out, k, mode)); S.toast('Adjusted image set - Save to keep it'); } catch (e) { S.toast('Could not save the image: ' + e.message); }
             } }, 'Adjust…') : null,
             work[k] ? el('button', { onclick: () => setSlot(k, '') }, 'Clear') : null));
         }));
@@ -389,14 +410,54 @@
         const sideOpts = S.unitLetters(work, mode), word = S.isDisc(mode) ? (mode === 'dat' ? 'Tape' : 'Disc') : 'Side';
         tbody.replaceChildren(...work.tracks.map((t, i) => el('tr', {},
           el('td', {}, String(i + 1)),
-          el('td', {}, el('input', { value: t.title || '', oninput: e => { t.title = e.target.value; } })),
           el('td', {}, el('input', { value: t.artist || '', oninput: e => { t.artist = e.target.value; } })),
+          el('td', {}, el('input', { value: t.title || '', oninput: e => { t.title = e.target.value; } })),
           el('td', {}, (() => { const s = el('select', { onchange: e => { t.side = e.target.value; renderTracks(); } }, sideOpts.map(x => el('option', { value: x }, S.isDisc(mode) ? String(S.SIDE_LETTERS.indexOf(x) + 1) : x))); s.value = t.side || 'A'; return s; })()),
           el('td', {}, S.fmt(t.duration)))));
         renderCap();
       };
-      const tbl = el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, el('th', {}, '#'), el('th', {}, 'Title'), el('th', {}, 'Artist'), el('th', {}, S.isDisc(mode) ? (mode === 'dat' ? 'Tape' : 'Disc') : 'Side'), el('th', {}, 'Time'))), tbody);
+      const tbl = el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, el('th', {}, '#'), el('th', {}, 'Artist'), el('th', {}, 'Track name'), el('th', {}, S.isDisc(mode) ? (mode === 'dat' ? 'Tape' : 'Disc') : 'Side'), el('th', {}, 'Time'))), tbody);
 
+      // floppy disks: labels from pouet.net. When the songs came off a disk image or archive, its name is looked up straight away
+      // and the productions found are offered (their screenshots as the label); any name can be searched, or the web
+      const pouetPanel = () => {
+        const fromDisk = (work.tracks || []).map(t => /[\\/]disk-images[\\/]([^\\/]+)-[0-9a-f]{10}[\\/]/.exec(t.path || '')).find(Boolean);
+        const diskName = fromDisk ? fromDisk[1] : '';
+        const plat = /\.(adf|adz|lha|lzh|dms)$/i.test(diskName) ? 'Amiga' : /\.(img|ima|dsk)$/i.test(diskName) ? 'MS-Dos' : '';
+        const q = el('input', { placeholder: 'Production name (demo, music disk...)', value: (diskName || work.title || '').replace(/\.[a-z0-9]{1,4}$/i, ''), style: { flex: 1 } });
+        const msg = el('div', { class: 'note' }), grid = el('div', { class: 'cands pouet' });
+        const use = async r => {
+          msg.textContent = 'Fetching the picture from pouet.net…';
+          try {
+            const p = await window.api.webSaveImage(r.screenshot);
+            const out = await S.cropImage(p, { title: 'Disk label – ' + r.name, aspect: slotAspect('label_a'), guide: guideFor('label_a') });
+            setSlot('label_a', out ? await window.api.artSaveData(out, 'label_a', mode) : p);
+            msg.textContent = `Label set from "${r.name}" - Save to keep it.`;
+          } catch (e) { msg.textContent = 'Could not use that picture: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+        };
+        const run = async exact => {
+          const name = q.value.trim(); if (!name) return;
+          msg.textContent = 'Searching pouet.net…'; grid.replaceChildren();
+          try {
+            const r = await window.api.pouetSearch(name, { platform: plat, exact });
+            const withPic = r.results.filter(x => x.thumb);
+            if (!r.results.length) { msg.textContent = `Nothing on pouet.net called "${name}". Try a shorter name, or search the web.`; return; }
+            msg.textContent = (withPic.length ? `${r.results.length} production${r.results.length > 1 ? 's' : ''} on pouet.net for "${r.query}" - click a picture to use it as the disk label.` : `Found "${r.query}" on pouet.net, but without screenshots.`) + (r.more ? ` (${r.more} more - narrow the name to see them)` : '');
+            grid.replaceChildren(...r.results.map(x => el('div', { class: 'cand' + (x.thumb ? '' : ' nopic'), title: x.thumb ? 'Use this as the disk label' : 'No screenshot on pouet.net', onclick: () => x.thumb && use(x) },
+              x.thumb ? el('img', { src: x.thumb }) : el('div', { class: 'nopic-box' }, 'no picture'),
+              el('b', {}, x.name), el('small', {}, [x.group, x.platform, x.year].filter(Boolean).join(' · ')),
+              el('a', { href: '#', onclick: e => { e.preventDefault(); e.stopPropagation(); window.api.webOpenPage(x.page); } }, 'pouet.net page'))));
+          } catch (e) { msg.textContent = 'pouet.net could not be reached: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+        };
+        q.addEventListener('keydown', e => { if (e.key === 'Enter') run(true); });
+        if (diskName) setTimeout(() => run(false), 50);
+        return el('div', { class: 'pouet-box' },
+          el('div', { class: 'sec' }, 'Disk label from pouet.net'),
+          el('div', { class: 'rel-row' }, q,
+            el('button', { onclick: () => run(true) }, 'Search pouet.net'),
+            el('button', { onclick: async () => { const p = await S.webImage.pick(q.value.trim() + (plat ? ' ' + plat : '') + ' demo', { title: 'Disk label - from the web' }); if (!p) return; const out = await S.cropImage(p, { title: 'Disk label', aspect: slotAspect('label_a'), guide: guideFor('label_a') }); setSlot('label_a', out ? await window.api.artSaveData(out, 'label_a', mode) : p); } }, 'Search the web…')),
+          msg, grid);
+      };
       const refreshAll = () => { for (const k of Object.keys(fields)) fields[k].value = work[k] || ''; renderFormat(); renderSlots(); renderTracks(); };
 
       const body = [
@@ -404,9 +465,15 @@
         el('div', { class: 'sec' }, 'Format'), fmt,
         el('div', { class: 'sec' }, 'Release'), relRow, el('label', { class: 'note' }, useTitles, ' also take track titles from the release (only when the track count matches)'), hits,
         el('div', { class: 'sec' }, 'Artwork'), slotsEl,
+        mode === 'floppy' ? pouetPanel() : null,
         el('div', { class: 'rel-row' }, urlIn, urlSlot, el('button', { onclick: () => { if (urlIn.value.trim()) { setSlot(urlSlot.value, urlIn.value.trim()); urlIn.value = ''; } } }, 'Use URL'), el('button', { onclick: findArt }, 'Find art online')),
         candEl,
         el('div', { class: 'sec' }, 'Tracks', el('button', { onclick: async () => { work.tracks = await window.api.assignSides(mode, work.tracks, null, work.sides | 0, work.side_minutes | 0); const n = S.unitLetters(work, mode).length; work.sides = Math.max(work.sides | 0, n); S.normalizeSides(work, mode); renderTracks(); renderFormat(); renderSlots(); } }, mode === 'cd' ? 'Auto-split discs (80 min)' : mode === 'cassette' ? 'Auto-split tapes (90 min)' : 'Auto-split sides by time')),
+        (() => {
+          // one artist for every track (a compilation's tracks keep theirs until this is used)
+          const all = el('input', { placeholder: 'Artist for all tracks', value: work.artist || '', style: { flex: 1 } });
+          return el('div', { class: 'rel-row' }, all, el('button', { onclick: () => { const v = all.value.trim(); for (const t of work.tracks) t.artist = v; renderTracks(); } }, 'Set for all tracks'));
+        })(),
         tbl, capEl, status
       ];
       const save = el('button', { class: 'primary', onclick: async () => {
@@ -421,7 +488,7 @@
           S.toast('Saved');
         } catch (e) { status.textContent = 'Could not save: ' + e.message; }
       } }, 'Save');
-      const dlg = S.modal(`Edit info – ${mode==="micro"?"microcassette":mode==="reel"?"reel to reel":mode==="md"?"MiniDisc":mode==="dat"?"DAT":mode}`, body, [el('button', { onclick: () => dlg.close() }, 'Cancel'), save]);
+      const dlg = S.modal(`Edit info – ${mode==="micro"?"microcassette":mode==="reel"?"reel to reel":mode==="md"?"MiniDisc":mode==="dat"?"DAT":mode==="floppy"?"floppy disk":mode}`, body, [el('button', { onclick: () => dlg.close() }, 'Cancel'), save]);
       refreshAll();
     }
   };
@@ -458,7 +525,7 @@
     const us = el('select', {}, el('option', { value: 'ask' }, 'Ask me'), el('option', { value: 'always' }, 'Always save'), el('option', { value: 'never' }, 'Never save'));
     us.value = s.unidentifiedSave || 'ask';
     const [la, laRow] = cb(s.libraryAnim !== false, 'Library animations - the album comes out of its jacket / case when you press Play, and goes back when you clear the playlist (click to skip one)');
-    const th = el('select', { onchange: () => S.app.applyTheme(th.value) }, ...[['metal', 'Original (metal & blue)'], ['cyberpunk', 'Cyberpunk'], ['synthwave', 'Synthwave'], ['vaporwave', 'Vaporwave'], ['eighties', '80s'], ['nineties', '90s'], ['steampunk', 'Steampunk'], ['forest', 'Forest'], ['midnight', 'Midnight'], ['winamp', 'Winamp'], ['xp', 'Windows XP']].map(([v, n]) => el('option', { value: v }, n)));
+    const th = el('select', { onchange: () => S.app.applyTheme(th.value) }, ...[['metal', 'Original (metal & blue)'], ['cyberpunk', 'Cyberpunk'], ['synthwave', 'Synthwave'], ['vaporwave', 'Vaporwave'], ['eighties', '80s'], ['nineties', '90s'], ['steampunk', 'Steampunk'], ['forest', 'Forest'], ['midnight', 'Midnight'], ['retro70s', '70s Retro Futurism'], ['retro80s', '80s Retro Futurism'], ['sixteen', '16-bit'], ['liminal', 'The Backrooms'], ['surreal', 'Surrealism'], ['brutalist', 'Brutalist'], ['galaxy', 'Galaxy'], ['aurora', 'Northern Lights'], ['waterfall', 'Waterfall'], ['tropical', 'Tropical'], ['fire', 'Fire'], ['tiedye', 'Tie-Dye'], ['newyear', "New Year's"], ['valentine', "Valentine's Day"], ['stpatrick', "St. Patrick's Day"], ['easter', 'Easter'], ['july4', '4th of July'], ['halloween', 'Halloween'], ['thanksgiving', 'Thanksgiving'], ['christmas', 'Christmas'], ['winamp', 'Winamp'], ['xp', 'Windows XP']].map(([v, n]) => el('option', { value: v }, n)));
     th.value = s.theme || 'metal';
     f._gen = () => ({ theme: th.value, fullscreen: fs.checked, soundFx: sfx.checked, libraryAnim: la.checked, unidentifiedSave: us.value, usePrebuilt: pre.checked });
     const bk = el('button', { class: 'btn', onclick: async () => {
@@ -472,6 +539,42 @@
       el('label', { class: 'lib-fmts' }, 'Playlists / folders with no album info, when cleared or changed: ', us),
       el('div', { class: 'note' }, 'Sound effects only colour how the music is played back; turn them off for clean audio. Full screen can also be toggled any time with F11.'));
   }
+  // consoles: logins for the game sites the gameplay-video search uses (kept in this computer's settings file only), and yt-dlp
+  function consoleSection(s, f) {
+    const box = (key, label, pw) => el('label', { class: 'note', style: { display: 'flex', flexDirection: 'column', gap: '3px' } }, label, f[key] = el('input', { type: pw ? 'password' : 'text', value: s[key] || '', autocomplete: 'off' }));
+    // Test login: with what is in the boxes now (saved or not); says what happened, and for EmuMovies each way it tried
+    const test = (site, label) => {
+      const out = el('div', { class: 'note test-out' });
+      const btn = el('button', { onclick: async () => {
+        const cred = {}; for (const k of ['ssDevId', 'ssDevPassword', 'ssUser', 'ssPassword', 'emUser', 'emPassword', 'emHost']) if (f[k]) cred[k] = f[k].value.trim();
+        btn.disabled = true; out.className = 'note test-out'; out.replaceChildren('Trying…');
+        try {
+          const r = await window.api.webVideoTest(site, cred);
+          out.className = 'note test-out ' + (r.ok ? 'ok' : 'bad');
+          out.replaceChildren(el('b', {}, (r.ok ? '✔ ' : '✖ ') + r.message), ...(r.trace && r.trace.length ? [el('details', {}, el('summary', {}, 'What was tried'), ...r.trace.map(t => el('div', {}, t)))] : []));
+        } catch (e) { out.className = 'note test-out bad'; out.replaceChildren('✖ ' + e.message); }
+        btn.disabled = false;
+      } }, label);
+      return el('div', { class: 'test-row' }, btn, out);
+    };
+    // tells the user when this copy has no built-in ScreenScraper key (a build made without src/main/ss-dev.json filled in)
+    const ssKeyNote = el('div', { class: 'note', hidden: true });
+    window.api.ssBuiltIn && window.api.ssBuiltIn().then(has => { if (!has) { ssKeyNote.hidden = false; ssKeyNote.textContent = '⚠ This copy of Digi-Deck has no ScreenScraper developer key built in yet, so ScreenScraper is skipped unless a key is filled in below. (For whoever builds Digi-Deck: see the manual, "ScreenScraper key".)'; } }).catch(() => {});
+    const yt = el('span', { class: 'note' }, '');
+    const ytRow = el('div', { class: 'lib-fmts' }, el('span', { class: 'note' }, 'yt-dlp (YouTube clips): built in and kept up to date by itself. '),
+      el('button', { onclick: async () => { const p = await window.api.webLocateYtdlp(); if (p) yt.textContent = 'Using ' + p; } }, 'Use a different copy…'), yt);
+    return el('div', { class: 'lib-box' }, el('div', { class: 'lib-title' }, 'Consoles - gameplay videos'),
+      el('div', { class: 'note' }, 'Edit info > Gameplay video > Web… searches ScreenScraper, YouTube and the Internet Archive.'),
+      el('div', { class: 'lib-sub' }, 'ScreenScraper (screenscraper.fr)'),
+      el('div', { class: 'note' }, 'Your free screenscraper.fr account - the same one RetroDECK, LaunchBox or Skraper use. It\'s optional, but gives you more downloads a day and keeps working when the site is busy.'),
+      el('div', { class: 'con-row2', style: { gap: '8px' } }, box('ssUser', 'Your user name'), box('ssPassword', 'Your password', true)),
+      ssKeyNote,
+      test('screenscraper', 'Test the ScreenScraper login'),
+      el('details', { class: 'adv' }, el('summary', {}, 'Your own developer key (only if you have one)'),
+        el('div', { class: 'note' }, 'Not needed - Digi-Deck uses its own. Only for someone who has their own ScreenScraper developer key.'),
+        el('div', { class: 'con-row2', style: { gap: '8px' } }, box('ssDevId', 'Developer ID'), box('ssDevPassword', 'Developer password', true))),
+      ytRow);
+  }
   S.settingsDialog = async () => {
     const s = await window.api.getSettings();
     const f = {};
@@ -484,6 +587,9 @@
       generalSection(s, f),
       libSection(s, f),
       updSection(s, f),
+      consoleSection(s, f),
+      S.arcade ? el('div', { class: 'lib-box' }, el('div', { class: 'lib-title' }, 'Arcade'), S.arcade.settingsSection(s)) : '',
+      S.floppySettings ? el('div', { class: 'lib-box' }, el('div', { class: 'lib-title' }, 'Floppy (MIDI)'), S.floppySettings(s)) : '',
       el('div', { class: 'note' }, 'Without any keys the app still works: MusicBrainz + Cover Art Archive, TheAudioDB, iTunes and Deezer need no signup.')
     ];
     const collect = async () => { const o = {}; for (const k of Object.keys(f)) if (!k.startsWith('_')) o[k] = f[k].value.trim(); Object.assign(o, f._lib(), f._upd(), f._gen()); await window.api.setSettings(o); return o; };

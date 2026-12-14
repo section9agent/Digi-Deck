@@ -1,0 +1,31 @@
+# Builds the Digi-Deck Remote Android app (companion-android/) into an APK you can install on a phone.
+# Run it from the Actions tab (Run workflow), or it runs when the Android app's files change. The APK is attached to the run
+# as "digi-deck-remote-apk"; on a v* tag it is also added to that release.
+name: Companion app (Android)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['companion-android/**', '.github/workflows/companion-android.yml']
+    tags: ['v*']
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Build the APK
+        working-directory: companion-android
+        run: gradle --no-daemon assembleRelease
+      - name: Name it
+        run: cp companion-android/app/build/outputs/apk/release/app-release.apk Digi-Deck-Remote.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: digi-deck-remote-apk, path: Digi-Deck-Remote.apk }
+      - name: Add to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: Digi-Deck-Remote.apk }

@@ -23,6 +23,7 @@
       if (mode === 'md') return ({ retail: 1.1752, standard: 0.6834, led: 1.0465 })[S.releaseInfo(a, 'md').disc] || 1;
       if (mode === 'cassette') return 2.1563; if (mode === 'dat') return S.DAT_LABEL_ASPECT || 7.95; if (mode === 'micro') return 1.7035;
       if (mode === 'reel') return a.reel_full ? 1 : 2.1375;
+      if (mode === 'floppy') return S.FLOPPY_LABEL_ASPECT || 70.8 / 50.6;
       return 1;
     }
     if (k === 'jcard') return (JC[mode] || JC.cassette).r;
@@ -46,6 +47,7 @@
       else if (mode === 'micro') g.push({ mask: '../../assets/labels/micro.png' });
       else if (mode === 'reel') g.push({ mask: '../../assets/labels/reel.png' });
       else if (mode === 'md') g.push({ mask: `../../assets/md/guide-label-${S.releaseInfo(a, 'md').disc}.png` });
+      else if (mode === 'floppy' && S.floppyLabelGuide) g.push({ mask: S.floppyLabelGuide() });
     }
     return g;
   };
@@ -301,7 +303,7 @@
       async function save(close) {
         sel = null; drawOverlay();
         const out = S.newCanvas(P.w, P.h); await render(out.getContext('2d'), P, 1);
-        const path = await window.api.artSaveData(out.toDataURL('image/png'), `${mode}-${slot}`);
+        const path = await window.api.artSaveData(out.toDataURL('image/png'), `${mode}-${slot}`, mode);
         await saveProject(mode, album, slot, P);
         album[slot] = path; S.dropImageCache && S.dropImageCache();
         if (album.id) { try { await window.api.librarySave(mode, { ...album, tracks: album.tracks.map(({ missing, ...t }) => t) }); } catch (e) { S.toast('Saved the picture, but could not update the library: ' + e.message); } }

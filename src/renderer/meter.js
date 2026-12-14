@@ -11,6 +11,8 @@
       lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
       out.connect(lim); lim.connect(ctx.destination);
       S.fx.init(ctx, pin, out); S.fx.vol(S.app ? S.app.audio.volume : 0.8);
+      M.pin = pin;                   // the music before any deck effects
+      M.out = out;                   // what you hear: the music with the deck's effects, before the safety limiter (the mixtape records this)
       return true;
     } catch (e) { M.ok = false; return false; }
   };

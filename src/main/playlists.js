@@ -3,10 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
 
-const AUDIO_EXT = new Set(['.mp3', '.flac', '.wav', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.mp4', '.wma', '.aiff', '.aif', '.ape', '.wv', '.webm']);
+const AUDIO_EXT = new Set(['.mp3', '.flac', '.wav', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.mp4', '.wma', '.aiff', '.aif', '.ape', '.wv', '.webm', '.mid', '.midi', '.kar', '.rmi', '.hmp', '.hmq']);
 const PLAYLIST_EXT = new Set(['.m3u', '.m3u8', '.pls', '.xspf', '.wpl', '.zpl', '.asx', '.wax', '.wvx', '.b4s', '.cue', '.mpcpl', '.jspf', '.smil', '.vlc', '.txt']);
 
-const isAudio = p => AUDIO_EXT.has(path.extname(p).toLowerCase());
+// tracker modules and PC music (MOD, XM, S3M, IT, AHX, AdLib...) play on the floppy deck and are rendered for the others
+const isAudio = p => AUDIO_EXT.has(path.extname(p).toLowerCase()) || require('./tracker').isTracker(p);
 const isPlaylist = p => PLAYLIST_EXT.has(path.extname(p).toLowerCase());
 
 function decodeEntities(s) {
@@ -155,6 +156,8 @@ function scanFolder(dir, recursive = true) {
       const full = path.join(d, it.name);
       if (it.isDirectory()) { if (recursive) walk(full); }
       else if (isAudio(full)) out.push(full);
+      // disk images and LHA archives: opened like folders, their music listed (diskimage.js)
+      else if (require('./diskimage').isDiskImage(full)) { try { out.push(...require('./diskimage').expandForScan(full).files.filter(isAudio)); } catch {} }
     }
   };
   walk(dir);

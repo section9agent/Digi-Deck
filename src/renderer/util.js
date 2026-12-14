@@ -109,12 +109,18 @@ window.S = window.S || {};
   // type: album | single | maxi. Vinyl: single = 7" (max 2 songs), maxi = 12" at 45 rpm. CD/cassette: single/maxi need <= 6 tracks.
   S.CD3_MAX_SECONDS = 22 * 60;
   S.SEVEN_CAPACITY = 10 * 60;
+  S.SEVEN_SIDE_MAX = 4;                                                  // songs a 7" side normally holds
   S.releaseInfo = (a, mode) => {
     const tr = a.tracks || [], n = tr.length, total = tr.reduce((s, t) => s + (t.duration || 0), 0);
     let type = a.release_type || (a.kind === 'single' || (n >= 1 && n <= 2) ? 'single' : 'album'); // 1-2 tracks default to a single: 7" / 3" CD / cassette single
-    if (type === 'single' && n > (mode === 'vinyl' ? 2 : 6)) type = mode === 'vinyl' && n <= 6 ? 'maxi' : 'album';
-    if (type === 'maxi' && n > 6) type = 'album';
-    const info = { type, n, total, canSingle: n <= (mode === 'vinyl' ? 2 : 6), canMaxi: n <= 6, can3in: total <= S.CD3_MAX_SECONDS };
+    // vinyl: a 7" holds up to 4 songs a side; and a record size the user chose stands whatever the playlist (the editor warns)
+    const chosen = mode === 'vinyl' && !!a.release_type;
+    if (!chosen) {
+      if (type === 'single' && n > (mode === 'vinyl' ? 8 : 6)) type = mode === 'vinyl' && n <= 6 ? 'maxi' : 'album';
+      if (type === 'maxi' && n > 6) type = 'album';
+    }
+    const mixtape = type === 'mixtape'; if (mixtape) type = 'album';                                  // a recorded mixtape: a full C90 in a standard case
+    const info = { type, mixtape, n, total, canSingle: mode === 'vinyl' || n <= 6, canMaxi: mode === 'vinyl' || n <= 6, fitsSingle: n <= (mode === 'vinyl' ? 8 : 6), fitsMaxi: n <= 6, can3in: total <= S.CD3_MAX_SECONDS };
     if (mode === 'vinyl') {
       info.seven = type === 'single'; info.rpm = type === 'album' ? 100 / 3 : 45; info.inch = info.seven ? 7 : 12;
       if (a.disc_size === '10' || a.disc_size === '10s') { info.seven = false; info.inch = 10; }       // 10": standard (33⅓ / 45) or shellac (78)
@@ -137,6 +143,7 @@ window.S = window.S || {};
     if (mode === 'vinyl' && i.inch === 10) return `10" ${i.type === 'album' ? 'record' : nm.toLowerCase()} · ${i.rpm === 45 ? '45' : '33⅓'} rpm`;
     if (mode === 'vinyl') return i.seven ? '7" · 45 rpm' : i.type === 'maxi' ? '12" maxi single · 45 rpm' : '12" LP · 33⅓ rpm';
     if (mode === 'dat') return `DAT · ${S.colorOf(S.DAT_COLORS, a.color || 'black').name.toLowerCase()} tape`;
+    if (mode === 'floppy') return `3.5" HD floppy disk · ${S.floppyArt ? S.floppyArt.colorOf(a).name.toLowerCase() : ''} · MIDI`;
     if (mode === 'md') return `MiniDisc · ${{ retail: 'retail disc', led: 'printed disc', standard: 'recordable disc' }[i.disc]} · ${i.case === 'small' ? 'slim case' : 'retail case'}`;
     if (mode === 'cd') return `${i.small ? '3"' : '5"'} disc${nm ? ' · CD ' + nm.toLowerCase() : ''}`;
     if (mode === 'reel') return `7" reel to reel · ${S.reelType(a) === 'retail' ? 'retail reel, 1,200 ft' : 'generic reel, 1,800 ft'} · 7½ ips`;
@@ -148,6 +155,8 @@ window.S = window.S || {};
     const info = S.releaseInfo(a, mode);
     if (S.isDisc(mode)) a.tracks.forEach(t => { if (!/^[A-H]$/.test(t.side || '')) t.side = 'A'; });
     else if (info.type === 'single' && a.tracks.length <= 2) a.tracks.forEach((t, i) => { t.side = i === 0 ? 'A' : 'B'; });
+    // a 7" with more songs: up to four a side, the first half on A (or as the playing time splits), the rest on B
+    else if (mode === 'vinyl' && info.type === 'single' && info.seven && !a.tracks.every(t => t.side === 'A' || t.side === 'B')) { const h = Math.ceil(a.tracks.length / 2); a.tracks.forEach((t, i) => { t.side = i < h ? 'A' : 'B'; }); }
     return a;
   };
 
@@ -170,8 +179,8 @@ window.S = window.S || {};
   };
   // DAT tapes come in two shell colours
   S.DAT_COLORS = [{ id: 'black', name: 'Black', hex: '#18191b' }, { id: 'blue', name: 'Deep blue', hex: '#14246a' }];
-  S.isDisc = m => m === 'cd' || m === 'md' || m === 'dat';
-  S.unitNoun = m => m === 'dat' ? 'tape' : 'disc';                                                          // what one letter is called                                                                    // one letter per disc, no sides
+  S.isDisc = m => m === 'cd' || m === 'md' || m === 'dat' || m === 'floppy';
+  S.unitNoun = m => m === 'dat' ? 'tape' : m === 'floppy' ? 'disk' : 'disc';                                                          // what one letter is called                                                                    // one letter per disc, no sides
   S.isTape = m => m === 'cassette' || m === 'micro' || m === 'reel';                                         // the two-sided tape formats (flip + swap tape)
   S.MAX_SEC = { dat: 120 * 60, md: 80 * 60, cd: 80 * 60, cassette: 45 * 60, micro: 30 * 60, reel: 48 * 60 };      // microcassette: MC-60 = 30 min a side                                        // vinyl: 25 min a side unless the album says otherwise
   // a side's default length: 12" 25 min; 10" 15 min at 33⅓, 10 at 45; a 10" shellac 78 about 4 min
@@ -194,4 +203,23 @@ window.S = window.S || {};
     for (let i = 0; i < 1400; i++) { const l = rnd() > 0.5; x.fillStyle = l ? `rgba(255,255,255,${0.06 + rnd() * 0.14})` : `rgba(0,0,0,${0.04 + rnd() * 0.1})`; const X = rnd() * W, Y = Math.floor(rnd() * H), L = 40 + rnd() * 380; x.fillRect(X, Y, L, 1); if (X + L > W) x.fillRect(X - W, Y, L, 1); }
     document.documentElement.style.setProperty('--brush', `url(${c.toDataURL('image/png')})`);
   } catch (e) {}
+})();
+
+// Shelves draw their entries only as they come into view (then, in the background, the rest a few at a time), so a shelf opens
+// at once however many albums or games are on it. S.whenSeen(node, fn): fn runs once, when node is (nearly) on screen or its turn
+// in the background comes. S.lazyCanvas(w, h, make): a placeholder of that size, replaced by the canvas make() resolves to.
+(() => {
+  const S = window.S, jobs = new Map(); let timer = 0;
+  const run = node => { const fn = jobs.get(node); if (!fn) return; jobs.delete(node); io.unobserve(node); try { const r = fn(); if (r && r.catch) r.catch(e => console.error(e)); } catch (e) { console.error(e); } };
+  const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) run(e.target); }, { rootMargin: '400px 200px' });
+  const idle = () => {
+    timer = 0; let n = 0;
+    for (const node of jobs.keys()) { if (!node.isConnected) { if (!document.body.contains(node)) { jobs.delete(node); io.unobserve(node); } continue; } run(node); if (++n >= 4) break; }
+    if (jobs.size) timer = setTimeout(idle, 40);
+  };
+  S.whenSeen = (node, fn) => { jobs.set(node, fn); io.observe(node); if (!timer) timer = setTimeout(idle, 350); return node; };
+  S.lazyCanvas = (w, h, make, cls = '') => {
+    const ph = S.el('div', { class: 'lazy-ph ' + cls, style: { width: w + 'px', height: h + 'px' } });
+    return S.whenSeen(ph, async () => { const c = await make(); c.style.width = w + 'px'; c.style.height = h + 'px'; if (ph.isConnected) ph.replaceWith(c); else ph.append(c); });
+  };
 })();

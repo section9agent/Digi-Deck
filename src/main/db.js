@@ -22,7 +22,7 @@ class DB {
   }
 }
 
-const MODES = ['vinyl', 'cd', 'cassette', 'micro', 'reel', 'md', 'dat'];
+const MODES = ['vinyl', 'cd', 'cassette', 'micro', 'reel', 'md', 'dat', 'floppy'];
 // vinyl: one label (and, for picture discs, one full-disc image) per side, A-H = up to four records
 const SIDE_KEYS = 'abcdefgh'.split('');
 const ART_SLOTS = ['front', 'back', 'jcard', 'spine', ...SIDE_KEYS.map(k => 'label_' + k), ...SIDE_KEYS.map(k => 'pic_' + k)];
@@ -46,6 +46,7 @@ const EXTRA_COLUMNS = {
   md_disc: "TEXT DEFAULT ''",                      // MiniDisc: 'retail' | 'led' (printed all over) | 'standard' (recordable with a sticker)
   md_case: "TEXT DEFAULT ''",                      // MiniDisc: 'retail' (tall case with tray card) | 'small' (slim case with J-card)                    // reel to reel: 'generic' (7" plastic reel, 48 min a side) or 'retail' (1200 ft, 32 min a side)
   jcard_adj: "TEXT DEFAULT ''",                   // J-card: {z,ox,oy} pan/zoom used for the shelf spine + cover (the stored image itself stays whole)
+  gen_text: "TEXT DEFAULT ''",                    // cassette: 'off' = the J-card is the user's own (new art was added): no artist / title written over it
   side_minutes: 'INTEGER DEFAULT 0',            // vinyl: playing-time limit per side in minutes (0 = default 25)
   sides: 'INTEGER DEFAULT 0',                       // vinyl / cassette: number of sides (2 = one record or tape, 4 = double ...); CD: number of discs; 0 = from the tracks
   ...Object.fromEntries(SIDE_KEYS.slice(2).flatMap(k => [['label_' + k, "TEXT DEFAULT ''"], ['pic_' + k, "TEXT DEFAULT ''"]]))
@@ -84,6 +85,8 @@ class Store {
       db.exec(SCHEMA);
       const have = new Set(db.prepare('PRAGMA table_info(albums)').all().map(c => c.name));
       for (const [col, type] of Object.entries(EXTRA_COLUMNS)) if (!have.has(col)) db.exec(`ALTER TABLE albums ADD COLUMN ${col} ${type}`);
+      // albums taken off the shelf, kept by their key: adding the same album again brings back its art and edits (see Library.resolve)
+      db.exec('CREATE TABLE IF NOT EXISTS removed(key TEXT PRIMARY KEY, json TEXT, removed INTEGER)');
       this.dbs[m] = db;
     }
   }
@@ -104,7 +107,7 @@ class Store {
   }
   list(mode) {
     return this.db(mode).prepare(
-      `SELECT a.id,a.key,a.kind,a.artist,a.title,a.year,a.front,a.back,a.jcard,a.spine,a.reel_type,a.reel_full,a.md_disc,a.md_case,a.small_hole,a.shaped,a.shape_size,a.shape_fit,a.pic_a,a.pic_b,a.picture_disc,a.color_mix,a.jcard_adj,a.is_generic,a.last_played,a.release_type,a.disc_size,a.sides,
+      `SELECT a.id,a.key,a.kind,a.artist,a.title,a.year,a.front,a.back,a.jcard,a.spine,a.reel_type,a.reel_full,a.md_disc,a.md_case,a.small_hole,a.shaped,a.shape_size,a.shape_fit,a.pic_a,a.pic_b,a.picture_disc,a.color_mix,a.color,a.label_a,a.jcard_adj,a.gen_text,a.is_generic,a.last_played,a.release_type,a.disc_size,a.sides,
               (SELECT COUNT(*) FROM tracks t WHERE t.album_id=a.id) AS track_count,
               (SELECT COALESCE(SUM(t.duration),0) FROM tracks t WHERE t.album_id=a.id) AS total_sec
        FROM albums a ORDER BY lower(a.artist), lower(a.title)`).all();
@@ -112,7 +115,7 @@ class Store {
   save(mode, album) {
     const db = this.db(mode);
     const now = Date.now();
-    const f = ['kind', 'artist', 'title', 'year', 'label', 'catno', 'discogs_id', 'mbid', 'front', 'back', 'jcard', 'spine', 'reel_type', 'reel_full', 'md_disc', 'md_case', 'small_hole', 'shaped', 'shape_size', 'shape_fit', 'color_mix', 'jcard_adj', 'source_path', 'color', 'release_type', 'disc_size', ...SIDE_KEYS.map(k => 'label_' + k), ...SIDE_KEYS.map(k => 'pic_' + k)];
+    const f = ['kind', 'artist', 'title', 'year', 'label', 'catno', 'discogs_id', 'mbid', 'front', 'back', 'jcard', 'spine', 'reel_type', 'reel_full', 'md_disc', 'md_case', 'small_hole', 'shaped', 'shape_size', 'shape_fit', 'color_mix', 'jcard_adj', 'gen_text', 'source_path', 'color', 'release_type', 'disc_size', ...SIDE_KEYS.map(k => 'label_' + k), ...SIDE_KEYS.map(k => 'pic_' + k)];
     const tx = db.transaction(() => {
       let id = album.id;
       // an album opened from files (no id yet) that is already in the library under the same key: update that entry
@@ -136,8 +139,17 @@ class Store {
     this.db(mode).prepare('UPDATE albums SET last_played=? WHERE id=?').run(Date.now(), id);
   }
   remove(mode, id) {
+    const a = this.getById(mode, id);
+    if (a && a.key) this.db(mode).prepare('INSERT OR REPLACE INTO removed(key,json,removed) VALUES(?,?,?)').run(a.key, JSON.stringify(a), Date.now());
     this.db(mode).prepare('DELETE FROM albums WHERE id=?').run(id);
+    return a;
   }
+  // an album taken off the shelf earlier, by its key (or null); forgotten once it's back
+  recall(mode, key) { const r = this.db(mode).prepare('SELECT json FROM removed WHERE key=?').get(key); if (!r) return null; try { return JSON.parse(r.json); } catch { return null; } }
+  forgetRemoved(mode, key) { this.db(mode).prepare('DELETE FROM removed WHERE key=?').run(key); }
+  // every track path in a player's library (for relinking moved files), and a path changed everywhere it is used
+  trackPaths(mode) { return this.db(mode).prepare("SELECT DISTINCT path FROM tracks WHERE path<>''").all().map(r => r.path); }
+  movePath(mode, from, to) { return this.db(mode).prepare('UPDATE tracks SET path=? WHERE path=?').run(to, from).changes; }
 }
 
 module.exports = { Store, MODES, ART_SLOTS, EXTRA_COLUMNS };

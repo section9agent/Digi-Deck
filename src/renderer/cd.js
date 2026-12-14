@@ -168,5 +168,6 @@
     const small = S.releaseInfo(album, 'cd').small, label = await S.art.get(album, 'label_' + side.toLowerCase(), 'cd', side);
     return drawCD(900, { small, labelImg: label });
   };
+  S.drawCD = drawCD;
   S.cdRpm = f => RPM_START / Math.sqrt(1 + K * f);
 })(window.S);

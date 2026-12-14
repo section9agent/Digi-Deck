@@ -31,14 +31,27 @@
       else await A.openLibraryAlbum(id, { autoplay: true, confirmed: true });
       S.toast(`Album ${pos + 1} of ${R.order.length}${A.album ? ': ' + (A.album.title || '') : ''}`);
     },
-    // called when an album has played to its end; true when the list took over
+    // called when an album has played to its end; true when the list (or the queue) took over
     albumEnded() {
-      const R = S.app.albumList; if (!R) return false;
+      const R = S.app.albumList;
+      if (!R) { if ((S.app.upNext || []).length) { setTimeout(() => L.playNext(), 600); return true; } return false; }
       setTimeout(() => L.go(R.pos + 1), 600); return true;
     },
+    // ---- the queue ("up next", from the companion app): albums that play after this one, in turn, then it stops
+    enqueue(a) { const A = S.app; A.upNext = A.upNext || []; A.upNext.push({ id: a.id, title: a.title, artist: a.artist, front: a.front }); L.badge(); S.toast(`Up next: ${a.title}`); },
+    dequeue(i) { const A = S.app; if (i < 0) A.upNext = []; else (A.upNext || []).splice(i, 1); L.badge(); },
+    async playNext() {
+      const A = S.app, x = (A.upNext || []).shift(); L.badge(); if (!x) return;
+      const T = S.transit, anim = T && T.enabled();
+      if (A.album && A.album.id && anim && T[A.mode + 'Back']) { A.stop(); try { await T[A.mode + 'Back'](A.album); } catch (e) { console.error(e); } }
+      A.album = null;
+      const lb = document.getElementById('btnLibrary'), r = lb && lb.getBoundingClientRect();
+      if (anim && r) await A.playFromLibrary(x.id, { left: r.left, top: r.top, width: r.width, height: r.height }, () => {});
+      else await A.openLibraryAlbum(x.id, { autoplay: true, confirmed: true });
+    },
     badge() {
-      const b = document.getElementById('btnAlbums'), R = S.app.albumList; if (!b) return;
-      b.textContent = R ? `Album list ${R.pos + 1}/${R.order.length}` : 'Album list'; b.classList.toggle('on', !!R);
+      const b = document.getElementById('btnAlbums'), R = S.app.albumList, n = (S.app.upNext || []).length; if (!b) return;
+      b.textContent = R ? `Album list ${R.pos + 1}/${R.order.length}` : n ? `Album list · ${n} up next` : 'Album list'; b.classList.toggle('on', !!R || !!n);
     },
 
     // ---- the editor
