@@ -15,7 +15,7 @@ on:
   push:
     tags: ['v*']
     branches: [main]
-    paths: [package.json]
+    paths: [package.json, .github/workflows/build.yml]
   workflow_dispatch:
 
 permissions:
@@ -99,6 +99,18 @@ jobs:
         run: |
           node scripts/check-prebuilt.js | tee prebuilt.txt
           if grep -q 'missing - see' prebuilt.txt; then echo "::warning title=Microcassette art missing::$(head -1 prebuilt.txt) - commit the pictures to assets/micro/prebuilt"; fi
+
+      # ScreenScraper developer key: kept in the repository's secrets (SS_DEVID / SS_DEVPASSWORD), never in the code
+      - name: ScreenScraper developer key
+        shell: bash
+        env:
+          SS_DEVID: ${{ secrets.SS_DEVID }}
+          SS_DEVPASSWORD: ${{ secrets.SS_DEVPASSWORD }}
+        run: |
+          if [ -n "$SS_DEVID" ] && [ -n "$SS_DEVPASSWORD" ]; then
+            node -e "require('fs').writeFileSync('src/main/ss-dev.local.json', JSON.stringify({devid:process.env.SS_DEVID,devpassword:process.env.SS_DEVPASSWORD,softname:'DigiDeck'}))"
+            echo "ScreenScraper developer key added"
+          else echo "::warning title=No ScreenScraper key::Add SS_DEVID and SS_DEVPASSWORD in the repository's Settings > Secrets and variables > Actions"; fi
 
       - name: Package
         run: npx electron-builder ${{ matrix.args }} --publish never

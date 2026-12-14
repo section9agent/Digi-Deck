@@ -1533,3 +1533,7 @@ Measured with your own libraries (537 console games with 22,498 tracks; 973 arca
 - Choosing it opens a dialog listing the computer's inputs, with a live level meter. Set the **Level** (−18 to +18 dB) there before recording. **Hear it through Digi-Deck** plays the input out loud while it records; turn it off for a microphone near the speakers. The input and settings are remembered.
 - The sound goes onto the tape as it comes in, with no echo cancelling, noise suppression or automatic level. The deck's display reads IN LINE IN, and the track is named after the input.
 - macOS builds now include the note the system shows when it asks to allow the input.
+
+### ScreenScraper developer key built in
+- Digi-Deck now has its own ScreenScraper developer key, so gameplay video and art lookups work without anyone entering developer details. Your own ScreenScraper account in Settings is still used if you add one (it gives you more daily lookups).
+- The key lives in `src/main/ss-dev.local.json`, which git ignores, so it never lands in the public repository. GitHub builds write it from the repository secrets `SS_DEVID` and `SS_DEVPASSWORD`.
