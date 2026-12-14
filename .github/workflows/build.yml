@@ -1,5 +1,7 @@
 # Builds Digi-Deck for Windows, Linux and macOS, then puts everything in one draft GitHub release.
-# Runs when you push a version tag (git tag v2.0.0 && git push origin v2.0.0), or by hand from the Actions tab ("Run workflow").
+# Runs when you push a version tag (git tag v2.0.0 && git push origin v2.0.0), by hand from the Actions tab ("Run workflow"),
+# or when package.json changes on main with a version that has no tag yet: then the draft is made for v<version> (the tag
+# itself is made when you publish the draft). A version that's already tagged is skipped, so other pushes build nothing.
 #
 #   Windows : installer (.exe), portable .exe                                  - x64
 #   Linux   : AppImage (works on SteamOS / Steam Deck) and .deb                - x64
@@ -12,13 +14,36 @@ name: Build & draft release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: [package.json]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # which version this is (the tag pushed, or v + package.json's version) and whether to build it
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      go: ${{ steps.v.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then tag="${{ github.ref_name }}"; go=true
+          else
+            tag="v$(node -p "require('./package.json').version")"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then go=false; echo "$tag is already tagged - nothing to build"; else go=true; fi
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then go=true; fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "go=$go" >> "$GITHUB_OUTPUT"; echo "version: $tag, build: $go"
+
   build:
+    needs: version
+    if: needs.version.outputs.go == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -95,7 +120,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -124,6 +149,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
-          name: Digi-Deck ${{ github.ref_name }}
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Digi-Deck ${{ needs.version.outputs.tag }}
           body_path: RELEASE_NOTES.md
           files: out/*
