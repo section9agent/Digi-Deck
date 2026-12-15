@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Digi-Deck Remote</title>
+<style>
+  :root { --bg:#0c1118; --panel:#161e29; --panel2:#212b38; --line:#36475b; --ink:#e4ecf5; --dim:#8fa1b6; --accent:#4aa3ff; --accent-ink:#04182c; }
+  * { box-sizing:border-box; } html, body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui, Roboto, sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:28px 16px 40px; }
+  h1 { font-size:24px; margin:0 0 6px; } .dim { color:var(--dim); }
+  button { font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:14px; width:100%; text-align:left; margin:6px 0; }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; font-weight:700; text-align:center; }
+  input { width:100%; font:inherit; font-size:26px; letter-spacing:6px; text-align:center; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin:10px 0; }
+  input.addr { font-size:16px; letter-spacing:0; text-align:left; }
+  .pc b { display:block; font-size:17px; } .pc small { color:var(--dim); }
+  .bar { height:4px; background:var(--panel2); border-radius:4px; overflow:hidden; margin:14px 0; } .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
+  .msg { color:#ff7a7a; min-height:1.3em; }
+  details { margin-top:20px; } summary { color:var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Digi-Deck Remote</h1>
+  <p class="dim" id="hint">Looking for Digi-Deck on your network…</p>
+  <div class="bar"><i id="prog"></i></div>
+  <div id="found"></div>
+  <div id="pairBox" hidden>
+    <p>Pair with <b id="pairName"></b>: on the computer, click <b>📱</b> in Digi-Deck's top bar and type the code it shows.</p>
+    <input id="code" inputmode="numeric" maxlength="7" placeholder="000 000">
+    <button class="primary" id="pairBtn">Pair</button>
+    <p class="msg" id="msg"></p>
+  </div>
+  <button id="again">Look again</button>
+  <details>
+    <summary>Type the address instead</summary>
+    <p class="dim">The address is shown in Digi-Deck's 📱 window, like http://192.168.1.20:47800/</p>
+    <input class="addr" id="addr" placeholder="192.168.1.20:47800" inputmode="url">
+    <button id="addrBtn">Connect</button>
+  </details>
+  <p class="dim" style="margin-top:22px;font-size:13px">The phone and the computer need to be on the same network (Wi-Fi or cable, either way). In Digi-Deck, <b>Let phones connect</b> must be on.</p>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), A = window.DigiDeckAndroid;
+  const saved = () => { try { return JSON.parse(localStorage.getItem('dd-hosts') || '{}'); } catch { return {}; } };   // host -> { token, name }
+  const save = (host, v) => { const s = saved(); s[host] = { ...(s[host] || {}), ...v }; localStorage.setItem('dd-hosts', JSON.stringify(s)); localStorage.setItem('dd-last', host); };
+  let pairing = null;
+  const hello = (host, ms = 1500) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(`http://${host}/api/hello`, { signal: c.signal }).then(r => r.json()).then(j => j && j.app === 'Digi-Deck' ? { host, ...j } : null).catch(() => null).finally(() => clearTimeout(t)); };
+  function open(host) { const s = saved()[host]; if (!s || !s.token) return askCode(host); save(host, {}); location.href = `http://${host}/#t=${encodeURIComponent(s.token)}`; }
+  function askCode(host, name) { pairing = host; $('#pairBox').hidden = false; $('#pairName').textContent = name || host; $('#msg').textContent = ''; $('#code').value = ''; $('#code').focus(); }
+  $('#pairBtn').onclick = async () => {
+    const host = pairing; if (!host) return; $('#msg').textContent = '';
+    try {
+      const r = await fetch(`http://${host}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('#code').value.replace(/\D/g, ''), name: A ? A.deviceName() : 'Android phone' }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Pairing failed');
+      save(host, { token: j.token, name: j.name }); open(host);
+    } catch (e) { $('#msg').textContent = e.message === 'Failed to fetch' ? 'Could not reach Digi-Deck' : e.message; }
+  };
+  function card(d) {
+    const s = saved()[d.host], b = document.createElement('button'); b.className = 'pc';
+    b.innerHTML = `<b></b><small></small>`; b.querySelector('b').textContent = d.name || d.host; b.querySelector('small').textContent = `${d.host}${d.version ? ' · Digi-Deck ' + d.version : ''}${s && s.token ? ' · paired' : ''}`;
+    b.onclick = () => (s && s.token ? open(d.host) : askCode(d.host, d.name)); return b;
+  }
+  // look on this phone's network(s): every address .1-.254, on Digi-Deck's ports, a few dozen at a time
+  async function scan() {
+    $('#found').replaceChildren(); $('#hint').textContent = 'Looking for Digi-Deck on your network…'; $('#prog').style.width = '0%';
+    const found = new Map(), add = d => { if (!d || found.has(d.host)) return; found.set(d.host, d); $('#found').append(card(d)); $('#hint').textContent = 'Tap your computer:'; };
+    // the last one first, straight away
+    const last = localStorage.getItem('dd-last'); if (last) { const d = await hello(last, 1200); if (d) { add(d); if (!new URLSearchParams(location.search).get('back') && saved()[last] && saved()[last].token) return open(last); } }
+    const mine = (A ? A.addresses() : '').split(',').filter(a => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+    const nets = [...new Set(mine.map(a => a.split('.').slice(0, 3).join('.')))];
+    if (!nets.length) nets.push('192.168.1', '192.168.0', '10.0.0');
+    const hosts = []; for (const n of nets) for (let i = 1; i < 255; i++) for (const p of [47800, 47801]) hosts.push(`${n}.${i}:${p}`);
+    let done = 0; const q = hosts.slice();
+    await Promise.all(Array.from({ length: 48 }, async () => { while (q.length) { const h = q.shift(); add(await hello(h, 1200)); done++; if (done % 16 === 0) $('#prog').style.width = (done / hosts.length * 100).toFixed(0) + '%'; } }));
+    $('#prog').style.width = '100%';
+    if (!found.size) $('#hint').textContent = 'Digi-Deck was not found. Is it open, with Let phones connect on (📱 in its top bar), and is this phone on the same network?';
+    else if (found.size === 1) { const [d] = found.values(); if (saved()[d.host] && saved()[d.host].token && !new URLSearchParams(location.search).get('back')) open(d.host); }
+  }
+  $('#again').onclick = scan;
+  $('#addrBtn').onclick = async () => { let h = $('#addr').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!/:\d+$/.test(h)) h += ':47800'; const d = await hello(h, 3000); if (d) { $('#found').replaceChildren(card(d)); askCode(h, d.name); } else $('#hint').textContent = 'No Digi-Deck at ' + h; };
+  scan();
+})();
+</script>
+</body>
+</html>

@@ -47,6 +47,12 @@ class LibraryScanner {
     try { this.index = JSON.parse(fs.readFileSync(indexFile, 'utf8')); } catch { this.index = {}; }
   }
   _save() { try { fs.writeFileSync(this.indexFile, JSON.stringify(this.index)); } catch {} }
+  // an album taken off the shelf: its folders are looked at again next scan (they'd be skipped as unchanged otherwise)
+  forget(mode, album) {
+    if (!album) return; const dirs = new Set([album.source_path, ...(album.tracks || []).map(t => t.path && path.dirname(t.path))].filter(Boolean));
+    let n = 0; for (const k of Object.keys(this.index)) { const i = k.indexOf('|'); if (k.slice(0, i) === mode && [...dirs].some(d => k.slice(i + 1) === d || d.startsWith(k.slice(i + 1) + path.sep))) { delete this.index[k]; n++; } }
+    if (n) this._save();
+  }
   cancel() { this.cancelled = true; }
 
   // A normal album folder -> one scan. A folder that mixes songs from several albums is split by album tag.

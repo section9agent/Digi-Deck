@@ -36,7 +36,12 @@ class Library {
 
   async resolve({ mode, scan, force = false }) {
     const key = albumKey(scan);
-    const existing = this.store.getByKey(mode, key);
+    let existing = this.store.getByKey(mode, key);
+    // not on the shelf, but it was once (deleted, or the library cleared): what it had - its art, its edits, its tracks' names
+    // and sides - comes back as it was, rather than being looked up afresh
+    if (!existing) { const mem = this.store.recall(mode, key); if (mem) { delete mem.id; existing = mem;
+      for (const s of ART_SLOTS) if (existing[s] && !/^https?:/i.test(existing[s]) && !fs.existsSync(existing[s])) existing[s] = ''; } }
+    if (existing && !existing.id) this.store.forgetRemoved(mode, key);
     if (existing && !force) return this._refreshPaths(mode, existing, scan);
 
     this.status(`Building ${mode} entry…`);
@@ -53,7 +58,7 @@ class Library {
     }
 
     let tracklist = null, release = null, art = { candidates: [] };
-    if (scan.kind !== 'set') {
+    if (scan.kind !== 'set' && mode !== 'floppy') {          // MIDI disks have no releases to look up
       try {
         const want = scan.kind === 'single' ? { artist: scan.artist, title: scan.albumTag || scan.title } : { artist: scan.artist, title: scan.title };
         this.status('Searching MusicBrainz / Discogs…');
@@ -91,11 +96,11 @@ class Library {
     const picks = this.providers.autoPick(art.candidates || [], mode, base.sides || 2);
     for (const slot of ART_SLOTS) {
       if (base[slot]) continue;
-      if (scan.localArt?.[slot]) { base[slot] = await this._own(scan.localArt[slot]); continue; }
+      if (scan.localArt?.[slot]) { base[slot] = await this._own(scan.localArt[slot], mode); continue; }
       const pick = picks[slot];
       if (pick) { try { base[slot] = await this.providers.cache(pick.url); } catch {} }
     }
-    if (!base.front && scan.embedded) base.front = await this._own(scan.embedded);
+    if (!base.front && scan.embedded) base.front = await this._own(scan.embedded, mode);
 
     await this.applyGenerics(mode, base).catch(() => {});
     this.status('');
@@ -139,12 +144,12 @@ class Library {
     if (mode !== 'cassette' || !a.is_generic || a.jcard) return false;
     const js = this.genericFiles('jcards'); if (!js.length) return false;
     const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-    a.jcard = await this._own(pick(js));
+    a.jcard = await this._own(pick(js), mode);
     const ls = this.genericFiles('labels');
     for (let i = 0; i < Math.max(2, a.sides || 2); i++) {
       const slot = 'label_' + String.fromCharCode(97 + i); if (!ART_SLOTS.includes(slot) || a[slot]) continue;
       const n = Math.floor(Math.random() * (ls.length + 1));                       // the last option is the built-in label we already had
-      if (n < ls.length) a[slot] = await this._own(ls[n]);
+      if (n < ls.length) a[slot] = await this._own(ls[n], mode);
     }
     return true;
   }
@@ -161,7 +166,7 @@ class Library {
   prebuiltDirs() {
     const own = (this.providers.getSettings() || {}).prebuiltDir;
     const res = process.resourcesPath ? path.join(process.resourcesPath, 'prebuilt-micro') : '';   // installed copy (the installer can leave it out)
-    return [own, res, path.join(__dirname, '..', '..', 'assets', 'micro', 'prebuilt'), 'C:\\Users\\secti\\Desktop\\digi-deck MediaPlayer\\dont delete\\Microcassette pre built database'].filter(Boolean);
+    return [own, res, path.join(__dirname, '..', '..', 'assets', 'micro', 'prebuilt'), path.join(__dirname, '..', '..', 'dont delete', 'Microcassette pre built database'), 'C:\\Users\\secti\\Desktop\\digi-deck MediaPlayer\\dont delete\\Microcassette pre built database'].filter(Boolean);
   }
   prebuiltEnabled() {
     try { if (require('./build-flags.json').noPrebuilt) return false; } catch {}   // a build made without the pre-made database
@@ -198,7 +203,7 @@ class Library {
         if (!todo.length && !colorTodo && !adjTodo) continue;
         let a = this.store.getByKey(mode, k2);
         if (!a) { if (!tg.create) continue; a = { key: k2, kind: 'album', artist: e.artist, title: e.title, year: '', label: '', catno: '', discogs_id: '', mbid: '', source_path: '', front: '', back: '', jcard: '', color: '', release_type: 'album', disc_size: '', sides: Math.max(2, Math.ceil((e.labels || []).length / 2) * 2), side_minutes: 0, is_generic: false, picture_disc: false, tracks: [] }; }
-        for (const [slot, f] of todo) { try { if (!a[slot]) a[slot] = await this._own(find(f)); mine[slot] = 1; } catch {} }
+        for (const [slot, f] of todo) { try { if (!a[slot]) a[slot] = await this._own(find(f), mode); mine[slot] = 1; } catch {} }
         if (colorTodo) { if (!a.color) a.color = col; mine.color = 1; }
         if (adjTodo) { if (!a.jcard_adj) a.jcard_adj = typeof e.jcard_adj === 'string' ? e.jcard_adj : JSON.stringify(e.jcard_adj); mine.adj = 1; }
         this.store.save(mode, a); n++;
@@ -243,11 +248,13 @@ class Library {
     return { albums: changes.length, images, shelf: adjusted, dir: outDir };
   }
 
-  async _own(file) { // copy a user/local image into the app's art folder so the library survives file moves
+  // the app's own pictures are kept in one folder per player (art/vinyl, art/cd ... art/arcade)
+  playerDir(mode) { const d = path.join(this.artDir, String(mode || 'user').replace(/[^\w-]/g, '') || 'user'); fs.mkdirSync(d, { recursive: true }); return d; }
+  async _own(file, mode) { // copy a user/local image into the app's art folder (that player's) so the library survives file moves
     if (!file) return '';
     if (/^https?:/i.test(file)) return this.providers.cache(file);
     if (file.startsWith(this.artDir) || file.startsWith(this.providers.cacheDir)) return file;
-    const dest = path.join(this.artDir, 'user', `${Date.now().toString(36)}-${path.basename(file).replace(/[^\w.-]+/g, '_')}`);
+    const dest = path.join(this.playerDir(mode), `${Date.now().toString(36)}-${path.basename(file).replace(/[^\w.-]+/g, '_')}`);
     fs.copyFileSync(file, dest);
     return dest;
   }
@@ -260,17 +267,53 @@ class Library {
     const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png';
     return `data:${mime};base64,` + fs.readFileSync(p).toString('base64');
   }
-  async saveData(dataUrl, name = 'adjusted') {  // adjusted image from the editor -> a file in the app's art folder
+  async saveData(dataUrl, name = 'adjusted', mode) {  // adjusted image from the editor -> a file in that player's art folder
     const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl || ''); if (!m) throw new Error('Bad image data');
-    const dest = path.join(this.artDir, 'user', `${Date.now().toString(36)}-${name.replace(/[^\w.-]+/g, '_')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+    const dest = path.join(this.playerDir(mode), `${Date.now().toString(36)}-${name.replace(/[^\w.-]+/g, '_')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
     fs.writeFileSync(dest, Buffer.from(m[2], 'base64'));
     return dest;
   }
 
   async saveEdited(mode, album) {
     const a = { ...album };
-    for (const s of ART_SLOTS) { try { a[s] = a[s] ? await this._own(a[s]) : ''; } catch { a[s] = ''; } }
+    for (const s of ART_SLOTS) { try { a[s] = a[s] ? await this._own(a[s], mode) : ''; } catch { a[s] = ''; } }
     return this.store.save(mode, a);
+  }
+
+  // a missing file found again (picked by hand): the folder it was in maps to the folder it is in now, and every other missing
+  // file from that folder (and the folders under it) - in this album and in every other album, in every player - is looked
+  // for in the new place, and its path updated when it's there. Files that were simply renamed are matched by name in the new
+  // folder as well.
+  relink(oldPath, newPath) {
+    const { MODES } = require('./db');
+    // the folders that moved: the file's own folder, and each folder above it whose name is the same in the old and new places
+    // (D:\Music\Artist\Album -> E:\Old Music\Artist\Album also moves D:\Music -> E:\Old Music, so another artist's albums
+    // from D:\Music are found too). Deepest first; a file renamed in its folder is matched by name in the new folder as well.
+    const oSep = /\\/.test(oldPath) ? '\\' : '/', nSep = /\\/.test(newPath) ? '\\' : path.sep;
+    const O = String(oldPath).split(/[\\/]+/).slice(0, -1), N = String(newPath).split(/[\\/]+/).slice(0, -1);
+    const same = (a, b) => process.platform === 'win32' || /\\/.test(oldPath) ? a.toLowerCase() === b.toLowerCase() : a === b;
+    const pairs = [[O.join(oSep), N.join(nSep)]];
+    for (let i = O.length - 1, j = N.length - 1; i > 1 && j > 1 && same(O[i], N[j]); i--, j--) pairs.push([O.slice(0, i).join(oSep), N.slice(0, j).join(nSep)]);
+    const under = (p, dir) => { const a = p.toLowerCase(), d = dir.toLowerCase(); return (a.startsWith(d + '\\') || a.startsWith(d + '/')) ? p.slice(dir.length + 1) : null; };
+    const moved = p => {
+      for (const [from, to] of pairs) {
+        const rel = under(p, from); if (rel == null) continue;
+        const a = to + nSep + rel.split(/[\\/]+/).join(nSep); if (fs.existsSync(a)) return a;
+      }
+      const rel = under(p, pairs[0][0]);
+      if (rel != null) { const b = path.join(pairs[0][1], path.basename(p.replace(/\\/g, '/'))); if (fs.existsSync(b)) return b; }
+      return null;
+    };
+    let files = 0;
+    for (const mode of MODES) {
+      let paths = []; try { paths = this.store.trackPaths(mode); } catch { continue; }
+      for (const p of paths) {
+        if (fs.existsSync(p)) continue;
+        const to = p === oldPath ? newPath : moved(p); if (!to) continue;
+        if (this.store.movePath(mode, p, to)) files++;
+      }
+    }
+    return { files, oldDir: pairs[pairs.length - 1][0], newDir: pairs[pairs.length - 1][1] };
   }
 
   load(mode, id) {
@@ -289,7 +332,7 @@ class Library {
     }
     const art = await this.providers.findArt({ artist: full.meta.artist || artist, title: full.meta.title || title, mbid: full.meta.mbid, rgid: full.rgid, discogsImages: images, mode, format: full.meta.format });
     full.meta.mbid = full.meta.mbid || art.mbid;
-    const sides = mode === 'vinyl' && full.tracklist.length ? sidesCount(full.tracklist.map(t => sideLetter(t.position) || 'A')) : mode === 'cd' || mode === 'md' || mode === 'dat' ? 1 : 2;
+    const sides = mode === 'vinyl' && full.tracklist.length ? sidesCount(full.tracklist.map(t => sideLetter(t.position) || 'A')) : mode === 'cd' || mode === 'md' || mode === 'dat' || mode === 'floppy' ? 1 : 2;
     const picks = this.providers.autoPick(art.candidates, mode, sides);
     return { meta: full.meta, tracklist: full.tracklist, candidates: art.candidates, picks, sides };
   }

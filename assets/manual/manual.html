@@ -1,0 +1,1097 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Digi-Deck User Manual</title><style>
+:root{--bg:#0f141b;--panel:#161d27;--ink:#dfe6ee;--muted:#93a2b4;--line:#2a3545;--accent:#5fb0ff;--code:#1d2633}
+:root[data-theme=light]{--bg:#f6f7f9;--panel:#fff;--ink:#1b2430;--muted:#5b6777;--line:#d9dee6;--accent:#1a6fd1;--code:#eef1f5}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif}
+.wrap{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:22px 16px;background:var(--panel);border-right:1px solid var(--line)}
+nav .t{font-weight:700;font-size:16px;margin-bottom:12px}nav ul{list-style:none;margin:0;padding:0}nav li{margin:2px 0}
+nav a{color:var(--muted);text-decoration:none;display:block;padding:4px 8px;border-radius:6px}nav a:hover{color:var(--ink);background:var(--code)}
+main{max-width:860px;padding:28px 40px 80px}h1{font-size:28px;margin:0 0 18px}h2{font-size:22px;margin:42px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:24px 0 6px}a{color:var(--accent)}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:13px}
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:14px}th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--code)}li{margin:3px 0}
+@media (max-width:720px){.wrap{grid-template-columns:1fr}nav{position:static;height:auto}main{padding:18px 16px}}
+</style></head>
+<body><div class="wrap"><nav><div class="t">Digi-Deck Manual</div><div class="toc">
+<ul>
+<li><a href="#welcome">Welcome</a></li>
+<li><a href="#the-decks">The decks</a></li>
+<li><a href="#shelves-and-your-library">Shelves and your library</a></li>
+<li><a href="#editing-info-and-artwork">Editing info and artwork</a></li>
+<li><a href="#mixtapes">Mixtapes</a></li>
+<li><a href="#the-floppy-deck-midi-trackers-and-pc-music">The floppy deck (MIDI, trackers and PC music)</a></li>
+<li><a href="#the-arcade">The arcade</a></li>
+<li><a href="#the-companion-app-phone-remote">The companion app (phone remote)</a></li>
+<li><a href="#settings-reference">Settings reference</a></li>
+<li><a href="#troubleshooting-and-faq">Troubleshooting and FAQ</a></li>
+<li><a href="#credits-and-licences">Credits and licences</a></li>
+<li><a href="#console-player">Console player</a></li>
+</ul>
+</div>
+</nav><main><h1 id="digi-deck-user-manual">Digi-Deck User Manual</h1>
+<h2 id="welcome">Welcome</h2>
+<p>Digi-Deck plays your music on the physical format of your choice: a turntable, a CD player, a cassette deck and seven more decks, each with its own shelf of albums. It also plays the music of arcade boards through MAME and MIDI files on a floppy-drive MIDI player.</p>
+<table>
+<thead>
+<tr>
+<th>Deck</th>
+<th>What it plays</th>
+<th>Capacity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vinyl</td>
+<td>12", 10", 7", shellac and shaped records at 33⅓, 45 or 78 rpm</td>
+<td>about 25 min a side (12")</td>
+</tr>
+<tr>
+<td>CD</td>
+<td>5" and 3" discs, multi-disc albums</td>
+<td>80 min a disc</td>
+</tr>
+<tr>
+<td>Cassette</td>
+<td>C-90 tapes, cassette singles, mixtapes you record</td>
+<td>45 min a side</td>
+</tr>
+<tr>
+<td>Microcassette</td>
+<td>MC-60 tapes on a Sanyo-style deck</td>
+<td>30 min a side</td>
+</tr>
+<tr>
+<td>Reel to reel</td>
+<td>7" reels, generic (1,800 ft) or retail (1,200 ft)</td>
+<td>48 or 32 min a side</td>
+</tr>
+<tr>
+<td>MiniDisc</td>
+<td>Retail, LED-printed and recordable discs</td>
+<td>80 min a disc</td>
+</tr>
+<tr>
+<td>DAT</td>
+<td>DT-120 tapes, one way only</td>
+<td>120 min a tape</td>
+</tr>
+<tr>
+<td>Floppy (MIDI)</td>
+<td>.mid, .midi, .kar and .rmi files on 3.5" disks</td>
+<td>no limit</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>MAME ROM sets: boards, carts and CPS units</td>
+<td>one game per board</td>
+</tr>
+</tbody>
+</table>
+<h3 id="quick-start">Quick start</h3>
+<ol>
+<li>Start Digi-Deck and pick a deck on the start screen.</li>
+<li>Use <strong>Open files</strong>, <strong>Open folder</strong> or <strong>Open playlist</strong>, or drag music onto the window. Digi-Deck looks up the album and its artwork online.</li>
+<li>Press play on the deck, or Space on the keyboard.</li>
+<li>Open <strong>Library</strong> to see the deck's shelf. Albums you play are saved there with their artwork.</li>
+<li>Use <strong>Deck Selector</strong> to switch decks. The music carries on until you pick another deck.</li>
+</ol>
+<p>The arcade and floppy decks need a little setup first: see <a href="#the-arcade">The arcade</a> and <a href="#the-floppy-deck-midi">The floppy deck (MIDI)</a>.</p>
+<h2 id="the-decks">The decks</h2>
+<p>Every deck is played with its own keys, and the bar at the bottom and the keyboard work the same way on all of them.</p>
+<h3 id="the-top-bar">The top bar</h3>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deck Selector</td>
+<td>Back to the start screen to pick another deck. The deck you're on is outlined, and Esc returns to it.</td>
+</tr>
+<tr>
+<td>Open files / Open folder / Open playlist</td>
+<td>Loads music into the deck (dragging onto the window does the same).</td>
+</tr>
+<tr>
+<td>Library</td>
+<td>Opens this deck's shelves.</td>
+</tr>
+<tr>
+<td>Album list</td>
+<td>Lines up whole albums from the library to play one after another, in order or shuffled.</td>
+</tr>
+<tr>
+<td>Edit info</td>
+<td>Title, artist, songs, artwork and format options for the loaded album.</td>
+</tr>
+<tr>
+<td>View Art</td>
+<td>Shows the album's artwork full size.</td>
+</tr>
+<tr>
+<td>Create art</td>
+<td>Designs a cover, J-card, tray card or label at its exact shape.</td>
+</tr>
+<tr>
+<td>Clear</td>
+<td>Unloads the album. If it's in the library, it goes back to its shelf.</td>
+</tr>
+<tr>
+<td>● Record</td>
+<td>Records a mixtape onto the cassette deck.</td>
+</tr>
+<tr>
+<td>?</td>
+<td>This manual (F1).</td>
+</tr>
+<tr>
+<td>⚙</td>
+<td>Settings.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="keyboard">Keyboard</h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Space</td>
+<td>Play / pause</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Next song</td>
+</tr>
+<tr>
+<td>P</td>
+<td>Previous song</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>Skip an animation, close a window, or return to your deck from the start screen</td>
+</tr>
+<tr>
+<td>F1</td>
+<td>This manual</td>
+</tr>
+<tr>
+<td>F11</td>
+<td>Full screen</td>
+</tr>
+</tbody>
+</table>
+<h3 id="each-deck">Each deck</h3>
+<ul>
+<li><strong>Vinyl:</strong> the deck is a Technics SL-1210MK2 with its S-shaped tonearm. Drop the tonearm anywhere on the record to play from there, or lift it off to stop. START/STOP, 33 / 45 (both lit for 78, marked over the keys), and the pitch fader (−8 % at the top, +8 % at the bottom, as on the real deck; double-click to reset). Sides flip by themselves at the end, with the run-out groove; after the last side the needle stays in the locked groove until you press Stop.</li>
+<li><strong>CD:</strong> play/pause, stop, previous / next and volume around the disc. Multi-disc albums show an EJECT key that puts in the next disc.</li>
+<li><strong>Cassette:</strong> play, stop, previous / next and FLIP. Albums longer than 90 minutes fill more tapes, with CHANGE TAPE.</li>
+<li><strong>Microcassette:</strong> the same keys on a Sanyo-style deck, with a lo-fi sound.</li>
+<li><strong>Reel to reel:</strong> the reel is threaded onto the take-up reel; flip and change-reel work like the cassette.</li>
+<li><strong>MiniDisc:</strong> played from its stick remote. Number keys 1–10 play that track, DISPLAY switches elapsed / remaining / total time, EJECT puts in the next disc.</li>
+<li><strong>DAT:</strong> stop, play, pause, AMS previous / next, ◀◀ / ▶▶ (rewind and fast forward) and volume. DAT plays one way only.</li>
+</ul>
+<p><strong>Fast forward and rewind (cassette, microcassette, DAT).</strong> On these decks the transport bar has ⏪ and ⏩ (the DAT also has its own ◀◀ ▶▶ keys). The music stops and the tape winds at about 20 times its speed: the reels race (backwards for rewind), the tape moves from one reel to the other, and the counter runs, with the deck's winding sound. <strong>Play</strong> plays from wherever the tape has got to, <strong>Stop</strong> leaves it there, and the same button again stops it. It stops by itself at either end of the side.</p>
+<p><strong>Skipping songs on a tape.</strong> On the cassette, microcassette and DAT, Next, Previous, or a song picked from the list on the same side winds the tape there first: 1.5 seconds for each song skipped (a song two along winds for 3 seconds), then the song plays. A song on the other side flips the tape instead.
+- <strong>Floppy (MIDI)</strong> and <strong>Arcade:</strong> see their own sections.</p>
+<p>Sound effects (crackle, needle drop, tape hiss and saturation, drive noises) can be switched off in Settings.</p>
+<h2 id="shelves-and-your-library">Shelves and your library</h2>
+<p>Each deck keeps its own library, shown as shelves of the real packaging: record jackets, CD cases and cassette cases spine-out, reel boxes, floppy disks and arcade boards.</p>
+<h3 id="files-that-have-moved">Files that have moved</h3>
+<p>When you open an album whose files aren't where they were (a renamed folder, a new drive letter), Digi-Deck asks whether to find them. Pick the first missing file in its new place: Digi-Deck then looks for every other missing file from that folder (and the folders under it) in the same new place, and updates them, in this album and in every other album in every player. If some files came from another folder, it asks again for that one. Files it still can't find are skipped when the album plays. When the folders above it moved too (a whole music folder on a new drive), every album from the moved folder is found, not only the ones from the same artist's folder. The question comes before the album comes out of its case, so it can always be answered.</p>
+<h3 id="adding-music">Adding music</h3>
+<ul>
+<li><strong>Drag and drop</strong> a folder, songs or a playlist onto the window. Playlists can be m3u/m3u8, pls, xspf, wpl, zpl, asx, b4s, cue, jspf or mpcpl.</li>
+<li><strong>A library folder:</strong> Settings can scan a music folder, and rescan it at every start.</li>
+<li><strong>Albums</strong> are identified online (MusicBrainz, Cover Art Archive, Discogs, TheAudioDB, fanart.tv, iTunes, Deezer) and filed with their artwork. Pictures next to your music and art inside the files are used too.</li>
+<li><strong>Taken off and added again:</strong> an album you delete, or a console or arcade game removed (or the whole shelf cleared), is remembered. Add the same album or game again and its pictures, edits and settings come back as they were. That works by scanning, dropping or adding a folder, and albums aren't looked up online again. A console game is recognised by its file (or, if the file has moved, by its console and name). An arcade game is recognised by its ROM set's name, and an album by its artist and title. A console game cleared before Digi-Deck kept this memory still gets back the pictures and clip still in Digi-Deck's folders.</li>
+<li><strong>Playlists with no album:</strong> when you clear or replace one, Digi-Deck asks <em>Save / Don't save / Cancel</em>. Settings &gt; General sets this to Ask, Always save or Never save.</li>
+<li><strong>Making a playlist:</strong> adding songs to a playlist that isn't an album asks "Making a playlist?" Say yes to add them to the end. Drag songs in the playlist panel to change the order.</li>
+<li><strong>The same album on another deck:</strong> when you switch decks, Digi-Deck offers to make the album in the new format as well.</li>
+</ul>
+<h3 id="using-the-shelves">Using the shelves</h3>
+<ul>
+<li><strong>Hover</strong> over anything on a shelf (an album, a game, a board) and its full name shows in a label under the pointer. Hover over a spine to pull out a large, readable copy. Records and 3" CDs face out, each overlapping the one before by about a third; hover over one and it slides up so you can see the whole cover.</li>
+<li>Every shelf fills the width of the window and carries on onto the next row down.</li>
+<li><strong>Click</strong> an item to open its info window: a big picture, with Play, Edit info, Remove and Close. Some have a button to see the back, the full J-card or the marquee.</li>
+<li><strong>Play</strong> from the shelf to watch the album come out of its packaging and go into the deck. Click anywhere, or press Esc, to skip the animation; Settings &gt; General &gt; <strong>Library animations</strong> turns them all off: the album or game then goes straight onto the deck, and the decks' own moves (a tape going in, a cartridge going into a console, a board sliding into the arcade) jump straight to the end.</li>
+<li><strong>Clear</strong> after Stop puts the album back on its shelf.</li>
+<li><strong>Search</strong>, <strong>Select / Remove selected</strong>, <strong>Clear shelf</strong> and <strong>Scan library folder</strong> are at the top of the shelves. Clear shelf asks first, and never deletes your music files.</li>
+<li>Extra shelves (10" and 7" records, shaped records, 3" CDs, cassette singles, MiniDisc slim cases) only appear once something is on them.</li>
+</ul>
+<h3 id="album-lists">Album lists</h3>
+<p><strong>Album list</strong> lines up whole albums to play one after another, in order or shuffled. When one ends, the next comes out of its packaging and plays. Lists are saved per deck.</p>
+<h3 id="backups">Backups</h3>
+<p>Settings &gt; General &gt; <strong>Library backup / restore</strong> saves every deck's library and pictures to a folder, which can also move to another computer. The arcade and console shelves are included, with every picture they show: ones you chose, ones found in your artwork folder or board photo packs, and ones downloaded from the internet (box art, labels, screenshots). Pictures are kept in a folder per deck (vinyl, cd, cassette, arcade, consoles…), both in the backup and in Digi-Deck's own library folder. Restore saves your current libraries first, so it can be undone. Music files are not copied. In the backup, the arcade's and the consoles' pictures are in a folder for each system (<code>files/consoles/Sega Genesis/</code>, <code>files/arcade/Neo Geo/</code>…), each named after its game and what it is ("Sonic The Hedgehog - Box front.png").</p>
+<p>Everything Digi-Deck downloads (album art, box art, labels, the LaunchBox database) is saved on your computer, so once it has been fetched the app runs without an internet connection.</p>
+<h2 id="editing-info-and-artwork">Editing info and artwork</h2>
+<p><strong>Edit info</strong> (top bar, or an item's info window) changes everything about an album: title, artist, songs, artwork and how the deck shows it. Editing from the library never starts the album playing.</p>
+<h3 id="finding-the-right-release">Finding the right release</h3>
+<p>If the wrong release was found, type or paste a <strong>Discogs</strong> or <strong>MusicBrainz</strong> release ID (or link) into its box in Edit info. It's looked up and applied straight away. Its pictures fill empty slots and never replace artwork you've set.</p>
+<h3 id="artwork-slots">Artwork slots</h3>
+<table>
+<thead>
+<tr>
+<th>Deck</th>
+<th>Slots</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vinyl</td>
+<td>Front, Back, a label per side (A–H), picture disc images</td>
+</tr>
+<tr>
+<td>CD</td>
+<td>Front, Back (tray card: spine · back · spine), disc label</td>
+</tr>
+<tr>
+<td>Cassette, microcassette</td>
+<td>Front, J-card (back flap · spine · cover), labels A/B</td>
+</tr>
+<tr>
+<td>Reel to reel</td>
+<td>Cover, Spine, Back of box, reel labels</td>
+</tr>
+<tr>
+<td>MiniDisc</td>
+<td>Cover, Tray card (retail case), J-card (slim case), disc labels</td>
+</tr>
+<tr>
+<td>DAT</td>
+<td>Front, J-card, a label per tape</td>
+</tr>
+<tr>
+<td>Floppy</td>
+<td>Disk label</td>
+</tr>
+</tbody>
+</table>
+<p>Without artwork, each deck draws a generic label or J-card with the title written on.</p>
+<h3 id="format-options">Format options</h3>
+<ul>
+<li><strong>Vinyl:</strong> record size (12", 10", 10" shellac, 7"), number of records (1–4, sides A–H), colour (solid, metallic or multi-colour patterns), picture disc, shaped record, small centre hole, minutes per side.</li>
+<li><strong>Release type:</strong> album, single or maxi single. Singles become 7" records, 3" CDs and cassette singles. A 7" holds up to four songs a side. Any record size can be picked whatever the playlist; if it won't really fit (too many songs a side, or too long), you're told and can use it anyway.</li>
+<li><strong>Tracks:</strong> the artist is on the left and the track name on the right. <strong>Artist for all tracks</strong> sets one artist on every track at once.</li>
+<li><strong>New cover art on a cassette:</strong> once you add your own cover or J-card, the name Digi-Deck wrote on the generic J-card goes.</li>
+<li><strong>Tapes and discs:</strong> shell colour (including clear, smoke and metallics); reel size (generic or retail); MiniDisc disc style and case; floppy disk colour.</li>
+</ul>
+<h3 id="adjust">Adjust</h3>
+<p>Every picture slot has an <strong>Adjust…</strong> button. Drag to move, scroll or use the slider to zoom (it starts in the middle: left zooms out, right zooms in), rotate, and nudge with the arrow keys. A guide darkens what won't show:</p>
+<ul>
+<li>the disc and its hole for records, CDs and MiniDiscs;</li>
+<li>the real label outline for tapes;</li>
+<li>the folds and spine of J-cards and tray cards;</li>
+<li>the 70.8 × 50.6 mm label for floppy disks, with "▼ shutter end" along the bottom.</li>
+</ul>
+<p><strong>Unwarp…</strong> is for a photo taken at an angle (a sleeve, a box or a label on a table): drag its four corners onto the corners of the cover, and it comes out flat and square-on; then adjust it as usual. It is the same tool that straightens the arcade's board photos, and it is in the consoles' Adjust too.</p>
+<p>The adjusted picture is saved as its own file; your original is kept.</p>
+<h3 id="create-art">Create art</h3>
+<p><strong>Create art</strong> designs any slot at its exact shape, with the same guides.</p>
+<ul>
+<li><strong>Pictures:</strong> drop picture files onto the design; move, resize, stretch, rotate, skew, flip and crop them.</li>
+<li><strong>Text:</strong> any installed font, with bold, italic, alignment, size, spacing, line height, outline and shadow.</li>
+<li><strong>Tools:</strong> shapes, layers, undo / redo, duplicate, arrow-key nudging and Export PNG.</li>
+<li><strong>Save</strong> puts the picture straight into the slot. The design is kept, so you can carry on editing it later.</li>
+</ul>
+<h2 id="mixtapes">Mixtapes</h2>
+<p>The cassette deck records mixtapes in real time from any other deck, from everything your computer plays, or from one application. It records onto a C-90 metal tape: 45 minutes a side.</p>
+<h3 id="recording-from-another-deck">Recording from another deck</h3>
+<ol>
+<li>Play something on any deck.</li>
+<li>Press <strong>● Record</strong> in the top bar. If a mixtape still has room, choose <strong>A new blank tape</strong> or <strong>Add to "…"</strong>.</li>
+<li>The cassette deck appears under the playing deck. Its keys become <strong>REC</strong>, <strong>PAUSE</strong>, <strong>STOP</strong>, <strong>EJECT</strong> and <strong>FLIP</strong>.</li>
+<li>Press <strong>REC</strong>. The display shows the REC light, the input, the level and the time left on the side.</li>
+<li>Each song change is marked, so every song becomes its own track.</li>
+</ol>
+<p>Recording is as you hear it: the playing deck's own sound (vinyl crackle, the needle going down, a cassette's wow) goes onto the tape. It doesn't depend on the volume knob.</p>
+<p><strong>Pause tape:</strong> pause the playing deck while recording and the tape holds too (the REC light stays on). Press play on the deck and the tape carries on with no gap, so you can cut out parts of songs, or stop on exactly the bit you want, like a pause tape made off the radio. The mixtape's own <strong>PAUSE</strong> key still pauses the tape by itself.</p>
+<h3 id="recording-from-aux">Recording from AUX</h3>
+<p>On the cassette deck's own screen, click the <strong>INPUT</strong> knob:</p>
+<ul>
+<li><strong>System audio:</strong> everything you hear, Digi-Deck's own sounds included.</li>
+<li><strong>Application:</strong> a list of open programs, with the ones making sound marked ♪. Only the one you pick is recorded. Windows 10 (version 2004) or 11 only for now.</li>
+<li><strong>Line in:</strong> anything plugged into the computer: its line-in socket, a USB audio interface (a turntable, tape deck or mixer through one), or a microphone. Pick the input from the list. A live meter shows what's coming in, so you can set the <strong>Level</strong> (−18 to +18 dB) before recording; keep the meter out of the red. <strong>Hear it through Digi-Deck</strong> plays the input out loud while it records; turn that off for a microphone near the speakers, or it will howl. Digi-Deck remembers the input and settings, and it records the sound as it comes in, with no echo cancelling, noise suppression or automatic level. The INPUT knob offers Line in from any deck's recorder, not just the cassette deck's own screen.</li>
+</ul>
+<p>An AUX recording is one track per side, named after the source. Rename it in Edit info.</p>
+<h3 id="sides-and-the-end-of-a-side">Sides and the end of a side</h3>
+<ul>
+<li>When a side is full, recording stops and the playing deck pauses on that song.</li>
+<li>Press <strong>FLIP</strong> to carry on on side B. Flipping while recording keeps recording.</li>
+</ul>
+<h3 id="saving">Saving</h3>
+<p>Press <strong>EJECT</strong> and give the mixtape a name. It goes on the normal cassette shelf with:</p>
+<ul>
+<li>its own shell: silver frame, clear window, green tabs and blue reels;</li>
+<li>a label strip for each side, with the title, songs and length;</li>
+<li>a hand-written J-card with the track list.</li>
+</ul>
+<p>Ejecting without recording anything throws a blank tape away.</p>
+<h3 id="adding-to-a-mixtape">Adding to a mixtape</h3>
+<p>A mixtape with room left can be recorded onto again, from <strong>● Record</strong> or from <strong>● Record more onto it</strong> in its info window on the shelf. Recording carries on where the tape ends, on side A or on B if A is full. The new songs go after the old ones, and the labels and J-card are redrawn. Ejecting without recording leaves the mixtape as it was.</p>
+<h2 id="the-floppy-deck-midi-trackers-and-pc-music">The floppy deck (MIDI, trackers and PC music)</h2>
+<p>The floppy deck plays MIDI files (.mid, .midi, .kar, .rmi, and .hmp / .hmq from Descent and other DOS games) from 3.5" disks in an open floppy drive, beside a Roland MT-90s style remote. It works out of the box with the bundled GS sound set. It also plays tracker modules and PC game music (below).</p>
+<h3 id="setting-it-up">Setting it up</h3>
+<ol>
+<li>Pick <strong>Floppy</strong> on the start screen.</li>
+<li>Drag a folder of MIDI files onto the window, or add them like any other music. Each folder becomes a disk on the floppy shelf.</li>
+<li>Optional: choose a different sound set in Settings &gt; Floppy (MIDI) (below).</li>
+</ol>
+<h3 id="playing">Playing</h3>
+<p>From the shelf, the disk is lifted off, turned so its shutter faces the drive, and carried to the slot. The drive takes it: the shutter opens, it drops onto the spindle, and the head steps to track 0 and reads. Each song is read off the disk before it plays.</p>
+<p>Songs start at once: they're rendered about 20 times faster than they play and stream as they're made. Rendered songs are cached.</p>
+<p>The disk is a 3D model of a 3.5" disk, in its colour (black, blue, Amiga blue, green, dark green, grey and red are the model's own; any other colour is tinted), its metal shutter sliding open as it goes in. A disk with no label picture gets the blank label that came with the disk, written on in marker.</p>
+<p>The drive's sounds never play over the music: a song starts once the drive has finished reading it and gone quiet. Skipping to another song (Next, Previous, or picking one) is just a short blip of the head instead of the whole read.</p>
+<h3 id="the-remote">The remote</h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>⏮ SONG / ⏭ SONG</td>
+<td>Previous / next song</td>
+</tr>
+<tr>
+<td>▶/■ PLAY/STOP</td>
+<td>Play or stop</td>
+</tr>
+<tr>
+<td>‖ PAUSE</td>
+<td>Pause</td>
+</tr>
+<tr>
+<td>▤ DISPLAY</td>
+<td>Switch the display between parts, lyrics and title</td>
+</tr>
+<tr>
+<td>⏏ EJECT</td>
+<td>Eject the disk</td>
+</tr>
+<tr>
+<td>− / + VOLUME</td>
+<td>Volume</td>
+</tr>
+</tbody>
+</table>
+<p>The display shows SONG, MEASure, TEMPO and BEAT, a level meter for each of the 16 MIDI parts, and a dot-matrix line for the title, status and karaoke lyrics.</p>
+<h3 id="tracker-modules-and-pc-music">Tracker modules and PC music</h3>
+<p>The floppy deck also plays tracker modules and PC (DOS) game music. While one plays, the remote's display becomes a small PC screen. It shows the song in the look of the program it was written in, with the patterns scrolling up row by row and a level meter for each channel.</p>
+<table>
+<thead>
+<tr>
+<th>Formats</th>
+<th>Screen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MOD and other Amiga modules (M15, STK, NST, OKT, MED, DIGI...)</td>
+<td>ProTracker</td>
+</tr>
+<tr>
+<td>MO3 (compressed modules)</td>
+<td>The screen of the format inside (usually Impulse Tracker or FastTracker II)</td>
+</tr>
+<tr>
+<td>XM</td>
+<td>FastTracker II</td>
+</tr>
+<tr>
+<td>S3M, STM (Scream Tracker 2), STX (STMIK)</td>
+<td>Scream Tracker 3</td>
+</tr>
+<tr>
+<td>IT, MPTM</td>
+<td>Impulse Tracker</td>
+</tr>
+<tr>
+<td>AHX, HVL</td>
+<td>AHX / HivelyTracker</td>
+</tr>
+<tr>
+<td>669, AMF (DSMI and Asylum), PSM (Epic MegaGames MASI), FAR, FNK (Funktracker), GDM, IMF (Imago Orpheus), LIQ (Liquid Tracker), MDL (Digitrakker), MTM, PTM, RTM, STIM (Slamtilt), ULT, DMF (X-Tracker) and others</td>
+<td>A DOS text-mode tracker screen, titled with the program's name</td>
+</tr>
+<tr>
+<td>VGM / VGZ chip logs</td>
+<td>AdLib view for OPL2 / OPL3 logs (DOS rips); three tone channels and noise for SN76489 (Tandy, PCjr); song details for other chips</td>
+</tr>
+<tr>
+<td>AdLib music: RAD, HSC, D00, A2M, CMF, ROL, SCI, IMF (id Software), DRO (DOSBox), RAW, LAA, KSM, ADL and others</td>
+<td>AdLib: each FM channel is a column, with the notes it plays and their level</td>
+</tr>
+</tbody>
+</table>
+<p>Some AdLib formats need a file beside the song. ROL songs need <code>standard.bnk</code> in the same folder. Sierra SCI songs need their patch file (the first three letters of the song's name + <code>patch.003</code>, such as <code>icepatch.003</code>). KSM songs need <code>insts.dat</code>.</p>
+<p><strong>DISPLAY</strong> switches the PC screen between the patterns and the song's sample / instrument names.</p>
+<p>The badge on the remote shows what is playing: General MIDI for MIDI files, the tracker logo for tracker modules, the AdLib note for AdLib music, and Sound Blaster otherwise.</p>
+<p>Songs are rendered and cached like MIDI songs. <strong>Clear the tracker cache</strong> (Settings &gt; Floppy) frees that disk space. Other decks can play these files too; they just don't show the PC screen.</p>
+<h3 id="disk-images-and-archives">Disk images and archives</h3>
+<p>Drop a disk image or archive on the floppy deck (or open it with Open files), and the music on it plays like a folder's, as an album named after the disk:</p>
+<ul>
+<li><strong>ADF / ADZ / DMS:</strong> Amiga floppies (AmigaDOS OFS or FFS), plain, gzipped or in Disk Masher archives. Games and demos with their own loaders have no files to find.</li>
+<li><strong>IMG / IMA / DSK:</strong> PC floppy images (FAT). Amstrad CPC .dsk disks aren't read.</li>
+<li><strong>LHA / LZH, ZIP, 7Z, RAR:</strong> archives. Disks and archives inside them are opened too.</li>
+</ul>
+<p>Amiga files often have no extension, or the format in front (<code>mod.song</code>, <code>THX.song</code>); they're recognised by their contents. Each disk is unpacked once, into Digi-Deck's data folder.</p>
+<h3 id="labels-from-pouetnet">Labels from pouet.net</h3>
+<p>In Edit info, a floppy album that came off a disk image or archive is looked up on <a href="https://www.pouet.net">pouet.net</a> by the disk's name. The productions found are shown with their screenshots; click one to crop it as the disk label. You can search any other name, or search the web.</p>
+<h3 id="disks-and-labels">Disks and labels</h3>
+<p>Disks stand shutter-down on the shelf, in any colour (set in Edit info). A label reads the right way up on the shelf and upside down in the drive, as on a real disk. Make one with Create art or a picture in Edit info, or let the deck hand-write one.</p>
+<h3 id="sound-sets">Sound sets</h3>
+<p>Settings &gt; Floppy (MIDI) &gt; <strong>SoundFont</strong> chooses the instruments:</p>
+<ul>
+<li><strong>GeneralUser GS</strong> (bundled) is the default.</li>
+<li><strong>gm.dls</strong> from Windows (<code>C:\Windows\System32\drivers\gm.dls</code>) holds Roland Sound Canvas sounds that Microsoft licensed. It's the closest match to the MT-90s already on a Windows PC.</li>
+<li><strong>A Roland SC-55 SoundFont</strong> (.sf2 / .sf3), made by fans, gives a fuller early-90s Roland sound.</li>
+</ul>
+<p><strong>Use bundled</strong> goes back to GeneralUser GS. Songs are rendered again with the new sound the next time they play. <strong>Clear the MIDI cache</strong> frees the disk space used by rendered songs.</p>
+<h2 id="the-arcade">The arcade</h2>
+<p>The arcade deck plays the music of real arcade boards: MAME runs the board without video, and its sound streams into a player that shows the board's chips and a piano roll. You need your own MAME ROM sets; Digi-Deck doesn't include any.</p>
+<h3 id="versions-of-a-game">Versions of a game</h3>
+<p>Most games come in several versions (regions, revisions), and the shelf shows each game once. The version that plays first is the one with a track list, then the original set. If a version makes no sound or won't run, Digi-Deck tries the next version by itself, and the one that plays becomes the game's default. To use a particular version, pick it from <strong>Version</strong> in the side panel while the board is in: that choice is kept, and the automatic switching stops for that game.</p>
+<h3 id="setting-it-up_1">Setting it up</h3>
+<ol>
+<li><strong>MAME:</strong> release builds bundle it, so nothing needs installing. To use your own copy, set Settings &gt; Arcade &gt; <strong>MAME program</strong>.</li>
+<li><strong>ROMs:</strong> pick <strong>Arcade</strong> on the start screen, open <strong>Shelves</strong> and use <strong>Add ROMs…</strong> or <strong>Add ROM folder…</strong> at the top for your MAME ROM sets (.zip / .7z). They're identified from MAME's game list and sorted onto a shelf per board. When you add or remove sets in those folders later, press <strong>Rescan ROMs</strong>: new sets are added, moved ones found again, and games whose file is gone are taken off.</li>
+<li><strong>BIOS files</strong> go in the same folder as the games:<ul>
+<li>Neo Geo: <code>neogeo.zip</code></li>
+<li>IGS PGM: <code>pgm.zip</code></li>
+<li>Atomiswave: <code>awbios.zip</code></li>
+<li>Sega NAOMI: <code>naomi.zip</code> (NAOMI 2: <code>naomi2.zip</code>, GD-ROM games: <code>naomigd.zip</code> plus the game's CHD next to its zip). Only needed for Start a game / Attract mode: the music from DSF sets plays without them.</li>
+<li>CPS-2 and CPS-1 QSound games: <code>qsound.zip</code></li>
+<li>Sega Model 1, 2 and 3: no BIOS, but many games need the device sets MAME lists for them: <code>model1io.zip</code>, <code>model1io2.zip</code>, <code>m1comm.zip</code>, <code>m2comm.zip</code>, <code>segabill.zip</code>.</li>
+</ul>
+</li>
+<li><strong>CPS-3 discs:</strong> put each game's CHD next to its zip. Digi-Deck places and converts them for MAME. The first time a CPS-3 game is plugged in, it installs from the CD (a few minutes, once).</li>
+<li><strong>Artwork (optional):</strong> see Artwork below.</li>
+</ol>
+<p>Digi-Deck never changes your ROM folders: anything MAME needs under another name goes in its own support folder.</p>
+<h3 id="which-games-are-shelved">Which games are shelved</h3>
+<p>Every game of a system with its own shelf is shelved, whether M1 knows it or not: Neo Geo, CPS-1, CPS-2, CPS-3, IGS PGM and PGM2, Taito F3, Mega System 32, Atomiswave, Sega NAOMI and Sega Model 1, 2 and 3. Of the ordinary boards, only those whose music Digi-Deck knows how to play are shelved (the games in M1's music database, and any with a taught sound test or a track list). The toast says how many were left out. Settings &gt; Arcade &gt; <strong>Only games in M1's database</strong> turns this off.</p>
+<ul>
+<li><strong>One of each game:</strong> a game's other versions (regions and revisions, MAME's clones) share its place on the shelf. The one shown is the one with a track list, else the main version.</li>
+<li><strong>Rescan</strong> looks again in every folder you added, so a new folder put inside one (a pgm2 folder next to igs, say) is found.</li>
+</ul>
+<h3 id="playing-music">Playing music</h3>
+<p>Click a game on the shelf and press <strong>Plug in and play</strong>. The board slides into the player's side slot, and its tracks are listed in the side panel.</p>
+<ul>
+<li><strong>Tracks:</strong> pick a piece to play it on its own, with the names and lengths from M1's lists. ⏮ / ⏭ move between tracks, and the list repeats.</li>
+<li><strong>Start a game:</strong> drops a coin and presses start, so the stage music plays.</li>
+<li><strong>Attract mode:</strong> lets the board run its demo. Choose 2, 4, 8 or 15 minutes.</li>
+</ul>
+<p>Where the music comes from depends on the board:</p>
+<table>
+<thead>
+<tr>
+<th>Board</th>
+<th>Track list from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sega Model 1, 2 and 3</td>
+<td>M1's database. Each piece is sent the way the games do it, over the sound driver's MIDI input (Model 1: through its serial port).</td>
+</tr>
+<tr>
+<td>IGS PGM2</td>
+<td>The YMZ774 sound chip's own sequences, found by trying all 2,048 (about 10 minutes, once per game).</td>
+</tr>
+<tr>
+<td>Neo Geo, CPS-1, CPS-2 and most others</td>
+<td>M1's database: names and lengths. Neo Geo games are watched once, for a few seconds, to learn how their sound driver starts.</td>
+</tr>
+<tr>
+<td>IGS PGM</td>
+<td>Digi-Deck's own PGM sound core (below).</td>
+</tr>
+<tr>
+<td>CPS-3</td>
+<td>The game's own sound test, walked automatically. Street Fighter III 3rd Strike comes with its list built in.</td>
+</tr>
+<tr>
+<td>Atomiswave, NAOMI</td>
+<td>A DSF music set (below).</td>
+</tr>
+<tr>
+<td>Anything else</td>
+<td>A read of the sound ROM (a minute or two, once), or Start a game / Attract mode.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="igs-pgm-digi-decks-own-sound-core">IGS PGM: Digi-Deck's own sound core</h3>
+<p>PGM music is played by Digi-Deck itself, not by MAME: a small core that is only the board's sound section (its Z80 sound CPU and ICS2115 sound chip).</p>
+<p>Making the track list is a one-time step per game, and it works one of two ways:</p>
+<ul>
+<li><strong>IGS's own games:</strong> MAME starts the game once, silently, for about 30 seconds of game time. That loads its sound driver. Digi-Deck then reads all of the game's music straight from its program ROM, so the list has every piece, not only what a sound test or the attract mode happens to play. (Their test menu is the PGM BIOS's, which only plays the BIOS's own tunes.) Both of IGS's sound drivers are read:</li>
+<li>the earlier one (Oriental Legend, Knights of Valour, Dragon World 2…) keeps its music in <em>banks</em>, so tracks are labelled by bank and slot (#21 is bank 3, slot 2);</li>
+<li>the later one (Martial Masters, The Gladiator, Puzzli 2… from about 2001) keeps it in <em>song sets</em> with their own instruments, so tracks are labelled by set and song in the same way.</li>
+<li><strong>Cave's games (Ketsui, Espgaluda, DoDonPachi DaiOuJou):</strong> MAME steps through the game's own sound test, noting what the game sends for each number, without listening to anything.</li>
+</ul>
+<p>Either way, each piece is then tried in the core to sort the music from the effects and voices. It usually takes 15 seconds to a minute.</p>
+<ul>
+<li><strong>From then on:</strong> pieces start within a second or two, play in full (a piece that ends stops on its own), and loop up to the length you choose. <strong>Start a game</strong> and <strong>Attract mode</strong> still use MAME.</li>
+<li><strong>.7z sets:</strong> ROM sets, music sets and picture packs can be .zip or .7z. A .7z is unpacked once into a temporary folder the first time it's needed (a few seconds), and is cleared away after two weeks unused.</li>
+<li>
+<p><strong>What's kept:</strong> 50 to 120 KB per game, with Digi-Deck's arcade files. The sample ROMs are read from your zips each time, never copied.</p>
+</li>
+<li>
+<p><strong>Games that hide their music tables</strong> (Knights of Valour Super Heroes and Quan Huang San Guo keep them behind their protection chip): MAME plays the game for three minutes, with coins and random play, and Digi-Deck keeps the music it saw the game load. That may not be all of the game's music; tracks are labelled by load and slot.</p>
+</li>
+</ul>
+<p>A game whose music can't be found any of these ways falls back to the older listening scan.</p>
+<h3 id="sound-tests">Sound tests</h3>
+<p>For a game with a sound test Digi-Deck doesn't know, use <strong>Teach the sound test</strong> in its panel. MAME opens in a window: go into test mode and on to the sound test, press the key that changes the song once and the one that plays it, then close MAME. Digi-Deck remembers the way.</p>
+<p><strong>Make all track lists</strong> (Settings &gt; Arcade) builds every list the shelves need. <strong>Export track lists</strong> saves every game's track list to one file: the learned sound tests, the M1 lists, music sets and PGM scans.</p>
+<h3 id="music-sets-dsf-and-genh-atomiswave-and-naomi">Music sets: DSF and GENH (Atomiswave and NAOMI)</h3>
+<p><strong>Sega NAOMI</strong> games (NAOMI, NAOMI 2, NAOMI GD-ROM, and Hikaru) have their own shelf. They're the boards with the AICA, the Dreamcast's sound chip, and they play the same way as the Atomiswave: from a DSF set, through the same Dreamcast sound core. A DSF set ripped from a game's Dreamcast version plays too, since it's the same music on the same chip. On the shelf and in the player they're the NAOMI itself, seen from above: the ivory case (13.4" × 10.6"), with its ribbed side vents, speaker grille and badge, and the game's cart in the tray on top. NAOMI carts are ivory, NAOMI 2 carts dark grey, with the standard label: SEGA, the NAOMI logo, the part number, the red rule and the game's name. A label scan set in <strong>Edit info</strong> replaces the drawn label. GD-ROM games plug in with a GD-ROM drive attached, and their disc spins in its window while music plays: it uses the disc art found for the game, or the one set in <strong>Edit info</strong> (GD-ROM disc art), and the game's title art otherwise.</p>
+<p>Why a set and not the ROM itself: on these boards the main CPU (an SH-4) loads the music into the sound chip's memory and tells its ARM what to play, and most NAOMI ROM boards are encrypted. A DSF set is exactly that memory, saved once by whoever ripped it.</p>
+<p>Atomiswave and NAOMI music comes from rips, as they're found on download sites: DSF sets, and for a few games GENH files. Tracks play straight from the zip, with their titles and lengths.</p>
+<ul>
+<li><strong>On their own:</strong> put the zips (or folders) in a ROM folder and add or rescan it. Each set is matched to its game by the name of the zip or the game named inside it ("Dolphin Blue.zip", "Rumble Fish, The.zip", "Salary Man Kintarou.zip" all work) and goes on the shelf as that game's board. You don't need the game's ROM: without it the board plays in <strong>Tracks</strong> mode only.</li>
+<li><strong>With the ROM:</strong> choose a <strong>DSF sets folder</strong> in Settings &gt; Arcade, or use <strong>Open a DSF set</strong> in a game's panel.</li>
+</ul>
+<h3 id="system-logos-and-standard-labels">System logos and standard labels</h3>
+<p>The player's hardware panel shows the system's logo under the sound chips: Neo Geo MVS, PGM, PGM2, Capcom Play System (CPS-1), CP System II and III, Taito F3, Mega System 32, Atomiswave, NAOMI and Sega Model 2 and 3. Capcom's other boards show the Capcom logo.</p>
+<p>Labels Digi-Deck draws carry the game's full name, exactly as in its Name field in <strong>Edit info</strong> (spines and marquees use the short form). CPS-1 and CPS-2 shells have the Capcom logo moulded into them in the shell's own colour.</p>
+<p>Taito F3 carts carry the standard F3 label: the F3 logo, a red bar, the game's name with TM, a red rule and the handling precautions. Only the name changes from game to game. A label picture set in <strong>Edit info</strong> replaces it.</p>
+<h3 id="neo-geo-mvs-and-aes">Neo Geo: MVS and AES</h3>
+<p>Settings &gt; Arcade &gt; <strong>Neo Geo games are</strong> sets MVS carts (arcade) or AES carts in their boxes (home). Right-click a game to change just that one.</p>
+<ul>
+<li><strong>MVS carts</strong> stand end-on and use only an MVS label named for their set, never one marked AES. <strong>Download Neo Geo MVS labels</strong> fetches about 150 scans.</li>
+<li><strong>AES boxes</strong> stand spine-out. Box art and labels are found by set name first, then by the game's name. A wraparound box scan (back · spine · front) wraps the whole box.</li>
+</ul>
+<h3 id="artwork">Artwork</h3>
+<p>Settings &gt; Arcade has four picture sources. Each takes a <strong>Folder…</strong> or <strong>Zip…</strong> in any layout and matches pictures to games by set name, parent set or game title:</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Board photos</td>
+<td>The board on the shelf and in the player, with raised chips and shadows (can be turned off)</td>
+</tr>
+<tr>
+<td>Marquees</td>
+<td>Over each board's slot, and across the top of the player</td>
+</tr>
+<tr>
+<td>Cart labels</td>
+<td>Neo Geo MVS and IGS PGM end labels, also shown across the top of the player</td>
+</tr>
+<tr>
+<td>Box art</td>
+<td>AES boxes and other boxed games</td>
+</tr>
+</tbody>
+</table>
+<p>An <strong>Artwork folder</strong> laid out like the Progetto-SNAPS packs (pcb, marquees, labels, covers, titles, flyers, snap) also works. Hover over a game for a large view.</p>
+<h3 id="straighten-board-photos">Straighten board photos</h3>
+<p>Photos of real boards are usually taken at an angle on a table. <strong>Straighten board photos</strong> (at the top of the shelves) makes each one flat and square-on, turned so its edge connector is on the right, the way the player plugs boards in.</p>
+<ul>
+<li><strong>How it works:</strong> it finds the board against the background, finds its four corners, and flattens it with a perspective correction. It looks for the gold connector fingers to know which way round it goes. Only the photo's own pixels are moved; nothing is redrawn or invented, so chip markings and labels stay exactly as they are.</li>
+<li><strong>Checking:</strong> afterwards every board is shown. A tile outlined in amber is one where no connector could be seen; check which way round it is.</li>
+<li><strong>Adjust…</strong> opens the corner editor: drag the four corners onto the board's corners and see the result as you go. A corner can go past the edge of the photo when the board's corner is cut off. The dashed yellow lines carry each side across the whole picture, to lay along the board's edges, and the result has a grid to check it's square. <strong>Find the board again</strong> re-runs the detection, <strong>Whole photo</strong> is for a photo already cropped to the board, and <strong>⟲ / ⟳ Turn</strong> turns it.</li>
+<li><strong>Going back in</strong> starts from the corners and turn you used last, so you can refine them.</li>
+<li><strong>Original</strong> puts the untouched photo back. The original is always kept, and straightening again starts from it.</li>
+<li><strong>One board at a time:</strong> use <strong>Straighten…</strong> on the board photo in a game's <strong>Edit info</strong>.</li>
+</ul>
+<h3 id="edit-info">Edit info</h3>
+<p>Right-click a game, or press <strong>Edit info</strong> in its info window. Like the other decks' editor, nothing changes until you press <strong>Save</strong>; <strong>Cancel</strong> leaves the game as it was.</p>
+<ul>
+<li><strong>Name:</strong> the name shown on the shelf, labels and player. Clear it to go back to MAME's name.</li>
+<li><strong>Artwork:</strong> one slot for each picture the game uses: board photo, MVS end label / AES cart label / cart label, AES box, CPS-3 <strong>CD</strong> (the disc in the CD case) and marquee. Each slot has <strong>Choose…</strong>, <strong>Adjust…</strong> and <strong>Clear</strong>. Adjust opens the crop tool with a guide in the exact shape the picture is drawn at: the marquee strip, the board's edge, the disc with its centre hole, the label (a CPS-3 cart label shows the part the CAPCOM strip covers), or the AES box. A full back · spine · front box scan shows where the back, spine and front fall.</li>
+<li><strong>Neo Geo on the player:</strong> the strip above the board always shows the game's spine: an MVS cart's end label, or an AES box's spine, turned to read left to right.</li>
+<li><strong>Options:</strong> board rotation, Neo Geo MVS / AES, and shell colours.</li>
+</ul>
+<p>Pictures you choose are copied into Digi-Deck's own arcade picture folder, so they stay even if the original is moved.</p>
+<h3 id="disk-space">Disk space</h3>
+<p>What MAME plays isn't kept: it's made again each time, faster than real time. <strong>Keep what is played</strong> turns the cache back on, and <strong>Clear the sound cache</strong> empties it.</p>
+<h2 id="the-companion-app-phone-remote">The companion app (phone remote)</h2>
+<p>Control Digi-Deck from your phone. The phone and the computer have to be on the same network; either one can be on Wi-Fi or a cable.</p>
+<p><strong>Setting it up.</strong> Click <strong>📱</strong> in the top bar and tick <strong>Let phones connect</strong>. Digi-Deck shows a QR code, its address on your network and a 6-digit pairing code.
+- <strong>Any phone (Android or iPhone):</strong> scan the QR code with the phone's camera. The remote opens in the phone's browser and pairs by itself. Use the browser's <strong>Add to Home Screen</strong> to keep it like an app.
+- <strong>The Android app (Digi-Deck Remote):</strong> it finds Digi-Deck on the network by itself; tap your computer and type the pairing code. After that it connects straight away whenever it's opened. Back returns to its list of computers. It's built from <code>companion-android</code> in the project by the <strong>Companion app (Android)</strong> GitHub Actions workflow.</p>
+<p>A phone pairs once. The phones that are paired are listed in the 📱 window, where <strong>Remove</strong> unpairs one. <strong>New code</strong> makes a new pairing code (and five wrong codes in a row make one by themselves). Untick <strong>Let phones connect</strong> and nothing on the network can reach Digi-Deck. The first time it is turned on, Windows may ask whether Digi-Deck may use the network: allow it on private networks.</p>
+<p><strong>On the phone:</strong>
+- <strong>Now playing:</strong> the album or game, its picture, the song, a progress bar you can drag, ⏮ ▶/⏸ ⏭ ■, volume, and ⏪ ⏩ on the tape decks.
+- <strong>The deck name</strong> at the top opens the <strong>deck selector</strong>: pick another deck and Digi-Deck switches to it.
+- <strong>Playlist:</strong> the album's songs (by side), the one playing highlighted. Tap one to play it.
+- <strong>Library:</strong> the current deck's shelves, with their pictures and a search. Tap an album for <strong>Play now</strong> (it comes out of its packaging on the computer, as from the shelf) or <strong>Play next</strong>, which adds it to the queue. Games (console and arcade) have <strong>Play this game</strong>.
+- <strong>Up next:</strong> the queue. When the album that's playing ends, the next one in the queue plays. Remove albums, or clear it. On the computer, the Album list button shows how many are up next.
+- <strong>Theme:</strong> the remote takes Digi-Deck's theme colours, and changes when the theme does. The buttons take the theme's look too (XP's beige buttons, Steampunk's brass, Cyberpunk's yellow corners and so on), kept at a size that suits a thumb. Themes with a moving background (Galaxy, Northern Lights, Waterfall, Fire, the holiday themes and the rest) show it on the phone too, from the same pictures Digi-Deck uses. <strong>✦</strong> in the remote's top bar turns the moving background off and on. It starts off if the phone is set to reduce motion, and it pauses while the screen is off.</p>
+<h2 id="settings-reference">Settings reference</h2>
+<p>Settings (⚙ in the top bar) has seven parts. Changes take effect when you press <strong>Save</strong>; the theme shows straight away.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Setting</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Online services</td>
+<td>Discogs personal access token</td>
+<td>Needed for Discogs search, side splits and Discogs images. Create one at discogs.com/settings/developers.</td>
+</tr>
+<tr>
+<td>Online services</td>
+<td>fanart.tv API key</td>
+<td>Optional: extra covers and disc art.</td>
+</tr>
+<tr>
+<td>Online services</td>
+<td>TheAudioDB API key</td>
+<td>The free key 123 is the default.</td>
+</tr>
+<tr>
+<td>Online services</td>
+<td>Contact email or URL</td>
+<td>Sent to MusicBrainz, which asks for one.</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Theme</td>
+<td>Original, Cyberpunk, Synthwave, Vaporwave, 80s, 90s, Steampunk, Forest, Midnight, 70s Retro Futurism, 80s Retro Futurism, 16-bit, The Backrooms, Surrealism, Brutalist, Galaxy, Northern Lights, Waterfall, Tropical, Fire, Tie-Dye, New Year's, Valentine's Day, St. Patrick's Day, Easter, 4th of July, Halloween, Thanksgiving, Christmas, Winamp or Windows XP. The decks and slipmat change with it.</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Always open in full screen</td>
+<td>F11 toggles full screen at any time.</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Sound effects</td>
+<td>Needle drop, crackle, tape hiss and saturation, tape warmth and drive noises. Off for clean audio.</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Library animations</td>
+<td>Albums come out of their packaging and go back. Off: no animations at all, the decks' own included.</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Pre-made microcassette database</td>
+<td>Artwork for the supplied microcassette albums.</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Back up / Restore libraries</td>
+<td>Every deck's library and pictures, in one folder.</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Playlists with no album info</td>
+<td>Ask, Always save or Never save when cleared or changed.</td>
+</tr>
+<tr>
+<td>Media library folder</td>
+<td>Folder, formats, scan at start</td>
+<td>Scans a music folder and adds every album to the decks you tick. <strong>Save &amp; scan library now</strong> runs it.</td>
+</tr>
+<tr>
+<td>Updates</td>
+<td>Automatic updates</td>
+<td>Checks GitHub for new versions. Help &gt; Check for Updates works either way.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Artwork folder; Board photos, Marquees, Cart labels, Box art</td>
+<td>Where pictures come from (see The arcade).</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Raised parts on board photos</td>
+<td>Chips and connectors stand up off the board.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Neo Geo games are</td>
+<td>MVS carts or AES boxes.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Only games in M1's database</td>
+<td>Shelves only games whose music can be played.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Download Neo Geo MVS labels</td>
+<td>Fetches about 150 MVS label scans.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>DSF sets folder</td>
+<td>Atomiswave / NAOMI music rips.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Make all track lists; Export track lists</td>
+<td>Builds every game's track list, and saves them all to a file.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>MAME program</td>
+<td>Your own MAME, or Use bundled.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Keep what is played; Clear the sound cache</td>
+<td>The arcade sound cache.</td>
+</tr>
+<tr>
+<td>Consoles - gameplay videos</td>
+<td>ScreenScraper user name / password; your own developer key (optional, tucked away)</td>
+<td>Logins for the gameplay-video search (see Gameplay videos from the web).</td>
+</tr>
+<tr>
+<td>Consoles - gameplay videos</td>
+<td>yt-dlp</td>
+<td>Built in and kept up to date; <strong>Use a different copy…</strong> points at your own.</td>
+</tr>
+<tr>
+<td>Companion app (📱 in the top bar)</td>
+<td>Let phones connect; pairing code; paired phones</td>
+<td>The phone remote (see The companion app).</td>
+</tr>
+<tr>
+<td>Floppy (MIDI)</td>
+<td>SoundFont</td>
+<td>GeneralUser GS (bundled), or an .sf2, .sf3 or .dls file.</td>
+</tr>
+<tr>
+<td>Floppy (MIDI)</td>
+<td>Clear the MIDI cache</td>
+<td>Removes rendered MIDI songs.</td>
+</tr>
+</tbody>
+</table>
+<p>The Help menu has the User Manual (F1), About Digi-Deck, Check for Updates and <strong>Open Log Folder</strong>, where <code>digi-deck.log</code> records start-ups and errors.</p>
+<h2 id="troubleshooting-and-faq">Troubleshooting and FAQ</h2>
+<p>Most problems leave a line in the log: Help &gt; <strong>Open Log Folder</strong> &gt; <code>digi-deck.log</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows SmartScreen or macOS blocks the app</td>
+<td>Builds are unsigned. On Windows choose More info &gt; Run anyway; on a Mac right-click the app &gt; Open the first time.</td>
+</tr>
+<tr>
+<td>The wrong album or artwork was found</td>
+<td>Paste the right Discogs or MusicBrainz release ID into Edit info.</td>
+</tr>
+<tr>
+<td>Discogs search doesn't work</td>
+<td>Add a Discogs personal access token in Settings.</td>
+</tr>
+<tr>
+<td>MIDI files say "no supported source was found"</td>
+<td>Update to the latest build (fixed in this version). If it still happens, check the log for a SoundFont or MIDI worker error, and try <strong>Use bundled</strong>.</td>
+</tr>
+<tr>
+<td>A MIDI sound set sounds wrong</td>
+<td>Settings &gt; Floppy (MIDI) &gt; Use bundled, then Clear the MIDI cache.</td>
+</tr>
+<tr>
+<td>"The sound engine (MAME) was not found"</td>
+<td>Use a release build, or set Settings &gt; Arcade &gt; MAME program.</td>
+</tr>
+<tr>
+<td>An arcade game won't load</td>
+<td>Check its BIOS file (neogeo.zip, pgm.zip, awbios.zip, qsound.zip) is in the same folder; the message names any missing file.</td>
+</tr>
+<tr>
+<td>An arcade game is missing from the shelf</td>
+<td>It isn't in M1's database. Turn off <strong>Only games in M1's database</strong>.</td>
+</tr>
+<tr>
+<td>An arcade track is silent</td>
+<td>Try another track, or Start a game. Tell the developer the game name: some sound drivers need special handling.</td>
+</tr>
+<tr>
+<td>A DSF or GENH set isn't on the shelf</td>
+<td>Its zip name or tags didn't match a game MAME knows. Rename the zip to the game's title (as MAME lists it) and press <strong>Rescan ROMs</strong>.</td>
+</tr>
+<tr>
+<td>A Neo Geo cart shows the wrong label</td>
+<td>MVS uses only labels named for the set (e.g. <code>mslug.png</code>) and never ones marked AES. Check the variant with right-click.</td>
+</tr>
+<tr>
+<td>Recording one application doesn't work</td>
+<td>It needs Windows 10 (version 2004) or 11. Use System audio meanwhile.</td>
+</tr>
+<tr>
+<td>Line in records nothing, or isn't listed</td>
+<td>Check that the input is plugged in and switched on, and that Windows' Settings &gt; Privacy &gt; Microphone lets desktop apps use it (on a Mac: System Settings &gt; Privacy &gt; Microphone). Line-in sockets often need turning on in Windows' Sound settings &gt; Recording.</td>
+</tr>
+<tr>
+<td>A mixtape side stopped early</td>
+<td>Each side holds 45 minutes. Press FLIP to carry on on side B.</td>
+</tr>
+<tr>
+<td>The window stops responding</td>
+<td>Digi-Deck offers to reload the window (your library is kept), wait or quit.</td>
+</tr>
+<tr>
+<td>Digi-Deck seems slow to open</td>
+<td>The loading screen comes up as soon as Digi-Deck is opened, with a bar for what it's doing. The shelves open at once and draw their spines as they come into view.</td>
+</tr>
+<tr>
+<td>The phone can't find Digi-Deck</td>
+<td>Check that 📱 &gt; Let phones connect is on, that the phone is on the same network (not mobile data), and that Windows' firewall lets Digi-Deck use private networks. If the computer's address changed, scan the QR code again.</td>
+</tr>
+<tr>
+<td>Digi-Deck won't start a second copy</td>
+<td>Only one copy runs; opening it again brings the running window forward.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="credits-and-licences">Credits and licences</h2>
+<p>Digi-Deck is free software under the GPLv3. The full list of licences is in Help &gt; About and in <code>THIRD_PARTY_NOTICES.md</code>.</p>
+<ul>
+<li><strong>Name and logo:</strong> Tylor Hornbeck.</li>
+<li><strong>MAME:</strong> the arcade sound engine.</li>
+<li><strong>M1</strong> song lists: the arcade track names and lengths.</li>
+<li><strong>Highly Theoretical</strong> (GPLv3): the Dreamcast sound core that plays DSF sets.</li>
+<li><strong>SpessaSynth:</strong> the MIDI synthesizer.</li>
+<li><strong>GeneralUser GS</strong> by S. Christian Collins: the bundled MIDI sound set.</li>
+<li><strong>ChowTapeModel</strong> (GPLv3): the tape saturation on the tape decks.</li>
+<li><strong>3D cart models:</strong> the CPS-3 cart housing by twistedsymphony (CC BY-NC-SA) and the Taito F3 shell by Arthrimus (CC BY-SA).</li>
+<li><strong>Famicom cartridge:</strong> "Famicom cartridge" by omkommersind on Sketchfab (CC BY 4.0).</li>
+<li><strong>3.5" floppy disk</strong> 3D model and textures ("eksport", from the user).</li>
+<li><strong>ws</strong> and <strong>qrcode</strong> (MIT): the companion link and its QR code.</li>
+<li><strong>yt-dlp</strong> (Unlicense): gameplay clips from YouTube and other sites. <strong>basic-ftp</strong> (MIT): FTP downloads (EmuMovies, switched off for now).</li>
+<li><strong>Fonts:</strong> DSEG7 (SIL Open Font Licence) for the LCD digits and Desyrel for handwriting.</li>
+<li><strong>Online services:</strong> MusicBrainz, Cover Art Archive, Discogs, TheAudioDB, fanart.tv, iTunes and Deezer.</li>
+<li><strong>Built with</strong> Electron, FFmpeg and SQLite.</li>
+</ul>
+<p>ROM sets, BIOS files, SoundFonts and artwork packs you add are your own and aren't part of Digi-Deck.</p>
+<h2 id="console-player">Console player</h2>
+<p>Game music from home consoles, shelved by console (US models): NES, Super NES, Nintendo 64, GameCube, Game Boy (and Color), Game Boy Advance, DS, 3DS, Master System, Genesis, 32X, Game Gear, Virtual Boy, Saturn, Dreamcast, PlayStation and PlayStation 2. Pick <strong>Console</strong> on the start screen.</p>
+<p>It's being built in steps. So far: the library (the shelves, the magnifier, each game's card with its track list, <strong>Edit info</strong>, box art), playback, the TV, and and the first consoles: the Super NES, the PlayStation and the Game Boy Advance. The others follow.</p>
+<h3 id="the-super-nes">The Super NES</h3>
+<p>Super NES games play on a US Super NES standing in front of the TV, drawn in 3D to the real console's size. Playing a game drops its cartridge into the slot (the dust flaps part), slides POWER on and lights the red light, and the picture comes up on the TV. Picking another game takes the old cart out first.</p>
+<ul>
+<li><strong>POWER:</strong> click it to switch the console off (the music stops and the TV goes to snow) or back on.</li>
+<li><strong>RESET:</strong> starts the track again.</li>
+<li><strong>EJECT</strong> (the grey lever between the buttons), or a click on the cartridge: pops the cart out.</li>
+<li><strong>The label:</strong> a photo of the real cart (LaunchBox's cartridge picture) when the label can be found in it, otherwise a US-style label made from the box art: black, the Nintendo mark and seal on the left, the publisher's block and the red SUPER NINTENDO bar on the right.</li>
+</ul>
+<h3 id="the-playstation">The PlayStation</h3>
+<p>PlayStation games play on a US PlayStation (the original grey SCPH-1001), drawn in 3D to its real size, with the game's jewel case lying beside it. Playing a game slides the case in and opens it, OPEN lifts the console's lid, the disc goes across from the case onto the spindle, both lids shut, POWER comes on with its green light, and the game comes up on the TV.</p>
+<ul>
+<li><strong>POWER:</strong> switches it off (the music stops, the TV goes to snow) and on.</li>
+<li><strong>RESET:</strong> starts the track again.</li>
+<li><strong>OPEN</strong> (with a disc in), or a click on the jewel case: the disc goes back into its case and the case slides away.</li>
+<li><strong>While it plays</strong> the lid stays up so the disc can be seen spinning.</li>
+<li><strong>The disc:</strong> LaunchBox's disc picture when there is one, otherwise a label made from the box front. The case shows the cover the same way the CD shelves do.</li>
+</ul>
+<h3 id="the-game-boy-advance">The Game Boy Advance</h3>
+<p>A handheld has its own screen and speaker, so Game Boy Advance games play on an indigo GBA shown on its own, large, with the TV put away. The cartridge drops into the slot at the back, POWER comes on with the green light, the GAME BOY start-up screen shows, then the game's picture on the LCD - dimmed and a little washed out, with the grid between the pixels, as the original's unlit screen looked.</p>
+<ul>
+<li><strong>POWER:</strong> the switch on the bottom edge, or the power light.</li>
+<li><strong>START:</strong> pauses and plays.</li>
+<li><strong>A:</strong> starts the track again.</li>
+<li><strong>Left and right on the D-pad,</strong> or the L and R shoulder buttons: the previous and next track.</li>
+<li><strong>The cartridge:</strong> click it to take it out.</li>
+</ul>
+<h3 id="the-genesis-and-the-32x">The Genesis and the 32X</h3>
+<p>Genesis games play on the first-model Genesis in front of the TV. The game's case slides in beside it and opens from the right. The cartridge comes out of the case and down into the slot, and the light on the dome comes on. On <strong>Put Away</strong> it goes back into its case. The Master System uses the same case.</p>
+<ul>
+<li><strong>POWER:</strong> the switch at the front left. <strong>RESET:</strong> the button in front of it, restarts the track.</li>
+<li><strong>The cartridge:</strong> click it to take it out. Its label is the cartridge photo when there is one, otherwise the box art with the red GENESIS strip, the title across the top and SEGA along the foot.</li>
+</ul>
+<p>32X games play on the same Genesis with the 32X plugged into its slot, as on the real one; the cartridge goes into the 32X's own slot on top (its flaps fold down), and its label carries the 32X logo. 32X boxes are drawn like the US ones: yellow with orange stripes, with the red 32X and GENESIS down the side. The TV's meters add the 32X's PWM channels to the Genesis's chips.</p>
+<h3 id="the-virtual-boy">The Virtual Boy</h3>
+<p>The Virtual Boy has no TV: it stands on its own stand, seen from behind (the side you look into), with the picture in both eyepieces in red on black as on the real one, the meters included. The Game Pak goes up into the slot under the front of the head. Click the head to switch it off and on, and the Game Pak to take it out. Its boxes are drawn like the Game Boy's, in black and red, with the VIRTUAL BOY logo. Beside the stand, on a pole, is a small LCD monitor showing the same picture for anyone watching; its light is green while the Virtual Boy is on.</p>
+<h3 id="the-game-gear">The Game Gear</h3>
+<p>The Game Gear is a handheld, shown on its own with its colour screen. The cartridge goes into the slot at the top of the back, label to the back. Click the power switch on the top to switch it off and on, START to pause, 1 or 2 to start the track again, left or right on the D-pad to change track, and the cartridge to take it out.</p>
+<h3 id="the-ds-and-the-3ds">The DS and the 3DS</h3>
+<p>The DS (a white DS Lite) and the 3DS (a red New 3DS XL) lie open on the desk. The top screen shows the picture; the bottom (touch) screen shows the meters, or the box art when <strong>Meters on the screen</strong> is off. They start with "Nintendo" on white. The DS card goes into the slot at the back; the 3DS card into the slot at the front, on the left. Click the console to switch it off and on, and the card to take it out.</p>
+<h3 id="the-saturn">The Saturn</h3>
+<p>The Saturn sits in front of the TV. Its game's tall jewel case lies beside it: the case slides in and opens, the lid of the Saturn opens, and the disc goes onto the spindle. The lid stays up while it plays so you can see the disc turn. POWER (left), OPEN (the long button in the middle) and RESET (right) are along the front of the top, as on the real one; the cartridge slot is at the back.</p>
+<h3 id="the-games-box">The game's box</h3>
+<p>When you put a game in, its box comes in from the side and stays beside the console until you click <strong>Put Away</strong>:
+- <strong>NES:</strong> the box lies beside the console; its top end opens, the cartridge slides out, turns, and goes into the console.
+- <strong>Super NES and Nintendo 64:</strong> the flap on the right opens, the white tray slides out with the cartridge, and the cartridge goes into the console.
+- <strong>Game Boy, Game Boy Color, Game Boy Advance, Game Gear and Virtual Boy:</strong> the box stands up, the top opens, the tray slides up out of it with the game, and the game goes in. Each has its own tray.
+- <strong>DS and 3DS:</strong> the case slides in and opens from the right; the card comes out of its holder and goes in.
+- <strong>Saturn, PlayStation:</strong> the jewel case slides in and opens like a CD case, and the disc goes in.</p>
+<p><strong>Put Away</strong> runs it backwards: the game comes out of the console, goes back into its box, the box closes and slides off toward the Shelves button. The view is a little wider while a box is out, so the box fits beside the console.</p>
+<h3 id="pictures-in-edit-info">Pictures in Edit info</h3>
+<p>Each picture (box front, back, spine, cartridge, disc, title screen, screenshot) can come from a file (<strong>Choose…</strong>, or dropped on its row) or from the web (<strong>Web…</strong>).</p>
+<ul>
+<li><strong>Web…</strong> searches the web, or the <strong>LaunchBox</strong> games database, <strong>TheGamesDB</strong>, <strong>The Cover Project</strong> or <strong>Games Database</strong> (gamesdatabase.org) (the buttons at the top), for the game you're editing. The Cover Project's scans are mostly whole covers (back, spine and front in one): use one on the Wraparound / Tray card row, or Adjust… to take the part you want. The first time you use The Cover Project a small window may open with its "Verify you are human" box: tick it, and the window closes by itself; the app then remembers it. You can also paste a picture's address. Web results that have nothing to do with the game are left out.</li>
+<li><strong>Adjust…</strong> opens over Edit info, with the picture in the shape it's used in and guides: drag it to move it, scroll or use the slider to zoom (the slider starts in the middle, so it zooms out as far as it zooms in), ⟲ ⟳ to turn it, <strong>Fit</strong> or <strong>Fill</strong>. Yellow lines mark the middle, the blue frame is the margin to keep words inside, and for a disc the red circles are its edge and hole. <strong>Use</strong> keeps what's in the frame. <strong>Rotate</strong> works as in the other players: the slider turns the picture any amount (−180° to 180°), ⟲ ⟳ turn it 0.1° a click (1° with Shift, held down to repeat), and ↺ 90° / ↻ 90° turn it a quarter. <strong>Unwarp…</strong> flattens a photo taken at an angle first.</li>
+<li><strong>Region:</strong> a Japanese Saturn game is drawn in a CD jewel case, and a Japanese NES game plays on the <strong>Famicom</strong> (see below). This is found from its name or file; set it here if that's wrong.</li>
+<li><strong>Which pictures:</strong> only the ones the game's media has. Disc games (PlayStation, PlayStation 2, Saturn, Sega CD, Dreamcast, GameCube) have no cartridge label, and their spine comes from the <strong>Tray card</strong> or <strong>Wraparound cover</strong> row; cartridge games have no disc. Each row shows a small copy of its picture.</li>
+</ul>
+<h3 id="meters-or-pictures-on-the-screen">Meters or pictures on the screen</h3>
+<p><strong>Meters on the screen</strong>, under the track list, shows each sound channel's meter over the picture while it plays. Turn it off to see the game's title screen. After 15 seconds the TV moves on to gameplay: the game's screenshots in turn (up to six from Get box art), each drifting and zooming slowly. If you give the game a video in Edit info (<strong>Gameplay video</strong>), the video plays instead, along with the music.</p>
+<h3 id="cd-audio-red-book">CD audio (Red Book)</h3>
+<p>The CD consoles (Sega CD, Saturn, PlayStation, Dreamcast) often have music as ordinary CD audio tracks on the disc. Rip those to FLAC, MP3, WAV or OGG and put them with the game's rip: in the same archive or folder, in a folder of their own inside it ("Red-Book", "CD Audio"...), or in a folder beside it named for the same game ("Daytona USA (CD Audio)" next to "Daytona USA"). They can also stand alone, in a folder named for the console. They join the same game on the shelf - one entry - listed after its own music under <strong>CD audio (Red Book)</strong>, and the meters show CD-DA left and right while they play. A game can be CD audio only. FFmpeg plays them; their lengths and titles come from their tags.</p>
+<h3 id="the-sega-cd">The Sega CD</h3>
+<p>The Sega CD Model 2 is now a full 3D model (from your model): the Genesis Model 2 sits on its steel tray on the left, right up against the CD unit on the right, its left side in line with the end of the base, at the real size (396 × 220 mm, from Sega's service manual), in the Genesis 2's own black plastic. Its lid covers nearly the whole top and closes flush, following the slope of the front: the SEGA CD logo at the back right, COMPACT disc on the left and the oval grip at the front right. It is hinged at the back and opens to about 75°. Under it, the disc clamp sits in a ring of ribs. In the well there's the turntable with its steel ring and hub, the laser's slot and lens behind it, the CAUTION / NEVER TOUCH THE LENS label in front, and the lid switch at the back right, all inside a raised lip round the opening. The ACCESS light is on the front slope, and OPEN is the button on the rounded front-right corner. Its games come in the long jewel case, which comes in beside it and opens like the Saturn's; the lid opens and stays open while the disc plays. The 32X is the Genesis Model 1's gloss black.</p>
+<h3 id="the-famicom">The Famicom</h3>
+<p>NES games set to Japanese (Edit info &gt; <strong>Region</strong>, or found from the name or file) play on the <strong>Famicom</strong>, the Japanese Family Computer, in its cream and red, with both controllers in their cradles. The cartridge is a Famicom cartridge (108 × 78 mm), its label on the front sticker; in Edit info the cartridge label's <strong>Adjust…</strong> frame is that sticker's shape (90.6 × 51.4 mm). The game's box is a Famicom box (142 × 98 × 22 mm): it opens at the end like the Super NES's, but with no tray - the cartridge slides out of the side and goes into the slot at the back of the top. POWER and RESET are the switches at the front; the EJECT lever in front of the slot pops the cartridge up. Changing the region while a game plays moves it to the other console.</p>
+<h3 id="playlists-of-game-music">Playlists of game music</h3>
+<p>Under the track list (console and arcade alike), <strong>Playlists</strong> makes lists of single pieces from any games and systems. Play a track, then use <strong>+ Add this track to…</strong> (or pick <strong>A new playlist…</strong>). Choose a list to see it: <strong>Play</strong> plays it from the top (or click a piece to play from there), and each game is plugged in in turn - switching between the console and arcade players when the next piece needs the other. ▲ ▼ move a piece and ✕ takes it out. The lists are kept in game-playlists.json, which the library backup includes.</p>
+<h3 id="downloading-game-music">Downloading game music</h3>
+<p><strong>Download music…</strong> at the top of the console shelves finds music on <strong>vgmrips.net</strong> (VGM packs for Sega and some Nintendo consoles) or <strong>zophar.net</strong> (most consoles). Pick the site and the console, page through its games (the box above the list filters the page), and press <strong>Download</strong> on a game: it goes into a folder for that console under your download folder (<strong>Download folder…</strong> changes it) and onto the shelves. From Zophar only the emulated music files are taken (NSF, SPC, VGM, PSF and the like); the MP3 set only when a game has nothing else.</p>
+<h3 id="edit-info-while-it-plays">Edit info while it plays</h3>
+<p><strong>✎ Edit info</strong> under the game's name in the side panel (console and arcade players) opens the same Edit info as on the shelves. Saving updates the game in the player at once: its name, the TV picture, the cartridge label and the box (or the arcade board and marquee).</p>
+<h3 id="cartridge-colour">Cartridge colour</h3>
+<p><strong>Metallic</strong> colours (gold, silver, bronze, copper, rose gold, gunmetal, blue, red, green, purple) shine like metal; <strong>Another colour…</strong> has a <strong>metallic</strong> box as well.
+Games on cartridge consoles have <strong>Cartridge colour</strong> in Edit info: as the console's own, one of the usual colours (grey, black, gold, red, blue, clear, smoke and more), or <strong>Another colour…</strong> with any colour and a <strong>see-through</strong> box.</p>
+<h3 id="gameplay-videos-from-the-web">Gameplay videos from the web</h3>
+<p><strong>Where clips are kept:</strong> every gameplay clip, downloaded or chosen from your computer, is copied into Digi-Deck's own data, in <code>consoles/videos</code> (named by the game's id). Digi-Deck always finds it there, even if the original is moved or deleted. A downloaded clip's temporary copy is cleaned up, and clips from older versions are moved into this folder the first time the library opens.</p>
+<p><strong>Web…</strong> on the Gameplay video row searches for clips:
+- <strong>ScreenScraper</strong> (screenscraper.fr), the game-video site, first. Your free screenscraper.fr account goes in <strong>Settings &gt; Consoles - gameplay videos</strong>. It's optional, but gives more downloads a day and keeps working when the site is busy ("API closed for non-registered members"). It's the same account RetroDECK, LaunchBox and Skraper use. Digi-Deck uses its own developer key, so you don't need one. (EmuMovies is switched off for now: its FTP downloads need more than a normal member's login.)
+- The <strong>Internet Archive</strong>'s films (they download straight away).
+- <strong>YouTube</strong> and other sites, through DuckDuckGo. These download with <strong>yt-dlp</strong>, which is built into Digi-Deck and keeps itself up to date (it checks once a week). If it is missing, it is downloaded from yt-dlp's GitHub the first time you use a YouTube clip. Digi-Deck's own FFmpeg joins the picture and sound. Only the first 10 minutes of a YouTube clip are kept. Settings &gt; Consoles can point at another copy of yt-dlp.</p>
+<p><strong>Only one site:</strong> the buttons above the search box (<strong>All, ScreenScraper, YouTube, Internet Archive</strong>) limit the search to one source. Digi-Deck remembers the last one you picked.</p>
+<p><strong>Download progress:</strong> once you click <strong>Use</strong>, a bar shows the download: the step (finding the clip, downloading, converting to MP4, putting picture and sound together), the percent, the size, the speed and the time left. Stripes mean the size isn't known yet.</p>
+<p><strong>Test login:</strong> <strong>Test the ScreenScraper login</strong> in Settings &gt; Consoles uses what is in the boxes right now. It reports who you are logged in as and how many of today's downloads you've used, or that the name or password wasn't accepted.</p>
+<p><strong>ScreenScraper key (for whoever builds Digi-Deck):</strong> ScreenScraper's API needs a developer key for each app, and gives one free to the app's developer. Ask on the screenscraper.fr forum for API credentials for "DigiDeck". Every app has to use its own key; borrowing another app's is against ScreenScraper's rules. Put the ID and password in <code>src/main/ss-dev.local.json</code> like this: <code>{"devid": "…", "devpassword": "…"}</code>. Git ignores that file, so the key stays out of a public repository. Or put them in <code>src/main/ss-dev.json</code>. Then build Digi-Deck. From then on its users only type their ordinary ScreenScraper account, or nothing at all. Until a key is in, Settings shows a ⚠ note and the search skips ScreenScraper. Someone with their own key can type it under <strong>Your own developer key</strong>.</p>
+<p>The logins are kept in Digi-Deck's settings file on your computer and are sent only to those sites.</p>
+<h3 id="wraparound-covers-and-tray-cards">Wraparound covers and tray cards</h3>
+<p>In Edit info, games in DVD cases, DS and 3DS cases and Sega cases (GameCube, PS2, DS, 3DS, Genesis, Master System, 32X) have a <strong>Wraparound cover</strong> row: one picture of the back, the spine and the front side by side, which is cut into the three. CD games (PlayStation, Dreamcast, Sega CD, Saturn) have a <strong>Tray card</strong> row: the card behind the CD tray (a spine, the back, a spine), cut into the back and the spine. The row's own <strong>Adjust…</strong> shows the whole picture: drag the yellow lines onto the edges of the spine and trim the top or bottom, and the parts are cut again. <strong>Adjust…</strong> on each part fine-tunes it; a cartridge label's Adjust… is framed to the label's shape on that console.</p>
+<h3 id="rescan-library">Rescan library</h3>
+<p>On the console shelves, <strong>Rescan library</strong> looks at your music again after files change: new sets in your folders are added, every set on the shelf has its tracks, names and console read again (sets added a file at a time too), and sets whose files have gone are taken off. Your pictures and edits are kept.</p>
+<h3 id="the-tv">The TV</h3>
+<p>The app's <strong>theme</strong> colours the TV (only the TV: the consoles keep their own colours); the Original theme leaves it as it is.
+<strong>TV</strong>, under the track list, picks the set: a late-'90s Panasonic (drawn from a 3D model, with its POWER button and standby light) or a mid-'90s Sony Trinitron. Either shows the game's title screen (or a gameplay screenshot, or its box when there's neither) at the console's own resolution, scanned out the way the tube did it: scanlines, the Trinitron's vertical phosphor stripes, the tube curved left to right but flat top to bottom, and the two thin damper wires across the picture that every Trinitron has. With no game in, it shows snow on channel 3.</p>
+<ul>
+<li><strong>On-screen text:</strong> changing track shows VIDEO 1 and the track in the TV's green lettering, and moving the volume brings up its volume bar.</li>
+<li><strong>POWER:</strong> click the switch below the screen to turn the set off. The picture folds to a line and a dot, the red standby light comes on and the sound goes quiet, since the sound comes out of the TV.</li>
+<li><strong>Pictures:</strong> title screens and screenshots come from the LaunchBox database with the box art. Run <strong>Get box art</strong> again to fetch them for games that already have boxes. You can also set your own in <strong>Edit info</strong> (Title screen (TV), Screenshot (TV)).</li>
+</ul>
+<h3 id="playing_1">Playing</h3>
+<p><strong>Play</strong> on a game's card (or click any track in its list) plays it. The track list sits on the left; the transport bar, Next and Previous work as in the other players, and when a track ends the next one starts. <strong>Put Away</strong> takes the game out and puts it back in its case. The last game played is put back when you open the Console player again.</p>
+<p>Each format plays through the emulator made for it, built into Digi-Deck (nothing to install):</p>
+<table>
+<thead>
+<tr>
+<th>Files</th>
+<th>Engine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NSF, NSFe, SPC, GBS</td>
+<td>Game_Music_Emu</td>
+</tr>
+<tr>
+<td>VGM, VGZ (every chip, the Game Boy's included), S98, DRO, GYM</td>
+<td>libvgm</td>
+</tr>
+<tr>
+<td>PSF, PSF2</td>
+<td>Audio Overload SDK (no BIOS needed)</td>
+</tr>
+<tr>
+<td>SSF, DSF</td>
+<td>Highly Theoretical</td>
+</tr>
+<tr>
+<td>USF</td>
+<td>lazyusf2</td>
+</tr>
+<tr>
+<td>GSF</td>
+<td>viogsf (VBA-M)</td>
+</tr>
+<tr>
+<td>2SF</td>
+<td>vio2sf (DeSmuME)</td>
+</tr>
+<tr>
+<td>NCSF (DS sequenced music)</td>
+<td>SSEQPlayer (in_xsf)</td>
+</tr>
+<tr>
+<td>DSP, HPS, ADP, AST, BCSTM, BFSTM, ADS, SS2, VPK, XA, VAG, ADX, AHX…</td>
+<td>vgmstream (with mpg123 for MPEG streams)</td>
+</tr>
+</tbody>
+</table>
+<p>Music sorted into a folder per console goes on that console's shelf: the folder's name decides (NES, SNES, N64, Gameboy, Game Boy Color, GBA, DS, 3DS, GameCube, MasterSystem, GameGear, Genesis or Mega Drive, 32X, Virtual Boy (VB), Saturn, Dreamcast, PS1 or PSX, PS2).</p>
+<p>While a track plays, the TV (or a handheld's own screen) shows the console's sound chips with a meter for each voice.</p>
+<p>In Edit info, every picture can come from a file (Choose…, or drop it on the row) or from the web. Web… searches for it with one click to use a result, or takes a pasted web address; a picture dragged from a web page can be dropped on the row too.</p>
+<p>A track plays for the length in its tags, then its fade. NSF and GBS sets that come with a .m3u per track (as zophar's do) take the track names, lengths and order from those, and leave out the tracks they don't list. Tracks with no length at all play for 2½ minutes and fade over 8 seconds. A VGM that loops plays its loop twice, then fades over 8 seconds. Streamed tracks play through their loop twice and fade. MiniPSF-style sets need their library file (.psflib, .usflib, .gsflib, .2sflib and so on) in the same folder or archive. SNSF (Super NES PSF) can't be played yet; use SPC sets.</p>
+<h3 id="adding-game-music">Adding game music</h3>
+<p><strong>Add music…</strong> and <strong>Add folder…</strong> (on the shelves, or in the top bar) take:</p>
+<table>
+<thead>
+<tr>
+<th>Console</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NES</td>
+<td>NSF, NSFe (every track in one file)</td>
+</tr>
+<tr>
+<td>Super NES</td>
+<td>SPC (one per track; sets are often .rsn, which is RAR)</td>
+</tr>
+<tr>
+<td>Genesis, 32X, Master System, Game Gear, Virtual Boy</td>
+<td>VGM, VGZ (the chips and the tags tell which: the 32X's PWM, the Virtual Boy's VSU)</td>
+</tr>
+<tr>
+<td>Game Boy</td>
+<td>GBS, VGM</td>
+</tr>
+<tr>
+<td>PlayStation, PlayStation 2</td>
+<td>PSF / MiniPSF, PSF2 / MiniPSF2 (and PS2 streamed audio)</td>
+</tr>
+<tr>
+<td>Saturn</td>
+<td>SSF</td>
+</tr>
+<tr>
+<td>Dreamcast</td>
+<td>DSF, and its streams (ADX, AHX)</td>
+</tr>
+<tr>
+<td>Nintendo 64, Game Boy Advance, DS</td>
+<td>USF, GSF, 2SF, NCSF</td>
+</tr>
+<tr>
+<td>GameCube, 3DS</td>
+<td>Streamed audio (DSP, HPS, ADP, AST; BCSTM, BFSTM)</td>
+</tr>
+</tbody>
+</table>
+<p>Files can be loose, in folders, or in <strong>.zip, .rar (.rsn) and .7z</strong> archives. One archive, or one folder of track files, is one game. Each game is named from its own tags (the game title in the PSF, SPC, NSF, GBS or VGM tags), falling back to the archive or folder name. The tracks keep their titles and lengths from the tags. <strong>Rescan</strong> looks through the folders you added again.</p>
+<h3 id="box-art-from-launchbox">Box art from LaunchBox</h3>
+<p><strong>Get box art</strong> looks every game up in the LaunchBox Games Database and keeps its box front, back, spine, cartridge and disc pictures in Digi-Deck's own folder, US releases first. The first time, the whole LaunchBox database is downloaded (Metadata.zip, a large file) and indexed. It's refreshed after a month. A game's <strong>Find box art</strong> button looks up just that one. If LaunchBox can't be reached, Digi-Deck offers to use a Metadata.zip you downloaded yourself.</p>
+<p>Pictures you set by hand in <strong>Edit info</strong> are never replaced. Edit info also changes a game's name (which is what's looked up and what goes on the spine), year, publisher and console.</p></main></div>
+<script>try{if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.dataset.theme='light'}catch(e){}</script></body></html>

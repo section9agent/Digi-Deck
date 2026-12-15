@@ -15,8 +15,19 @@
   const scaleOf = i => (i.seven ? 7 : i.inch === 10 ? 10 : 12) / 12;
   const canvasOf = i => i.seven ? 700 : i.inch === 10 ? 860 : 1000;
   const REC = 0.99;                                // 12" record radius in platter-radius units
-  const ARM = { px: 1.36, py: -0.55, L: 1.42 };     // arm pivot + effective length, in platter radii from the platter centre
-  const REST_R = 1.14;
+  // the deck: a top-down render of the Technics SL-1210MK2 model (CC-BY-4.0, Geug; see THIRD_PARTY_NOTICES), in render pixels
+  // (k of them to U, the size everything else is drawn to; a 12" record's radius is about U/2)
+  const MODEL = {
+    w: 2400, h: 1866, k: 1623.7, centre: [940, 933],
+    start: [62, 1658, 272, 1808], k33: [322, 1770, 438, 1806], k45: [450, 1770, 566, 1806], lamp: [88, 20, 106, 24],   // lamp: inside a speed key
+    fader: [2183, 1000, 2280, 1600], pitchZero: 0.4935, pitchSpan: 0.4116,      // knob centre at 0 and at 8 %, as fractions of the fader
+    pivot: [2017, 485], armEnd: [1962.5, 1454.5], armDir: [-0.49, 0.872], head: 276, armCrop: [1895, 48, 245, 1429]
+  };
+  const ARM = (() => {    // arm pivot + effective length, in record-radius units (U/2) from the platter centre
+    const M = MODEL, r = M.k / 2, Tx = M.armEnd[0] + M.armDir[0] * M.head, Ty = M.armEnd[1] + M.armDir[1] * M.head;
+    return { px: (M.pivot[0] - M.centre[0]) / r, py: (M.pivot[1] - M.centre[1]) / r, L: Math.hypot(Tx - M.pivot[0], Ty - M.pivot[1]) / r, rest: Math.hypot(Tx - M.centre[0], Ty - M.centre[1]) / r };
+  })();
+  const REST_R = ARM.rest;
   // the needle crosses the lead-in during the last 70% of the 5.6 s drop recording (3.9 s, less a little for the platter getting up to speed)
   const leadTurns = rpm => rpm / 60 * 3.895;
   // and the lead-out during the first ~2.6 s of the 3 s run-out
@@ -311,7 +322,8 @@
     build() {
       const e = S.el;
       this.tt = e('div', { class: 'tt' });
-      this.plinth = e('div', { class: 'tt-plinth' }, e('div', { class: 'tt-brand' }, 'DIGI-DECK'), e('div', { class: 'tt-model' }, 'DIRECT DRIVE TURNTABLE SYSTEM  SP-1200'));
+      this.tt.classList.add('m1210');
+      this.plinth = e('div', { class: 'tt-plinth' });
       this.platter = e('div', { class: 'tt-platter' }, drawPlatter(900));
       // strobe rows: separate layers turned by what the eye would see under a strobe light (still at their own speed)
       this.strobes = STROBE.map((_, k) => e('div', { class: 'tt-strobe' }, drawStrobe(900, k))); this.strobeA = [0, 0, 0];
@@ -332,34 +344,36 @@
       this.s45 = e('div', { class: 'tt-spd' }, e('span', {}, '45'), e('i'));
       this.s78 = e('div', { class: 'tt-78' }, e('span', {}, '78'));          // 78 rpm: both 33 and 45 light up, as on decks with a 78 setting
       this.knob = e('div', { class: 'tt-fader-knob', title: 'Pitch (drag; double-click to reset)' });
-      this.fader = e('div', { class: 'tt-fader' }, e('span', { class: 'tt-pm tt-pm-top' }, '+'), e('span', { class: 'tt-pm tt-pm-bot' }, '−'), e('b', { class: 'tt-zero' }), this.knob, this.pitchLed = e('div', { class: 'tt-pitch' }, '0.0%'));
+      this.fader = e('div', { class: 'tt-fader' }, this.zeroLed = e('b', { class: 'tt-zero-led on', title: 'Pitch at 0' }), this.knob, this.pitchLed = e('div', { class: 'tt-pitch' }, '0.0%'));
       this.pitch = 0; this.setupFader();
       this.sideLed = e('div', { class: 'tt-side' }, 'SIDE A');
       this.flipBtn = e('button', { class: 'tt-flipbtn', title: 'Flip record', onclick: () => S.app.manualFlip() }, '↻ FLIP');
-      this.tt.append(this.plinth, this.platter, ...this.strobes, this.recWrap, this.spindle, this.power, this.btn, this.s33, this.s45, this.s78, this.fader, this.sideLed, this.flipBtn, this.arm.svg);
+      this.tt.append(this.plinth, this.platter, ...this.strobes, this.recWrap, this.spindle, this.btn, this.s33, this.s45, this.s78, this.fader, this.sideLed, this.flipBtn, this.arm.svg);
       this.host.append(this.tt);
       this.recWrap.addEventListener('click', ev => this.recordClick(ev));
     }
-    // pitch fader: +10 % at the top, -10 % at the bottom, a click detent at 0. Speeds the record and the music up / down together
+    // pitch fader, as on the Technics: -8 % at the top, +8 % at the bottom, a click detent at 0. Speeds the record and the music up / down together
     setupFader() {
+      const Z = MODEL.pitchZero, SP = MODEL.pitchSpan, MX = 0.08;
       const set = p => {
-        p = S.clamp(p, -0.1, 0.1); if (Math.abs(p) < 0.004) p = 0; this.pitch = p;
-        this.knob.style.top = (50 - p / 0.1 * 41) + '%';
+        p = S.clamp(p, -MX, MX); if (Math.abs(p) < 0.003) p = 0; this.pitch = p;
+        this.knob.style.top = (Z + p / MX * SP) * 100 + '%';
         this.pitchLed.textContent = (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p * 100).toFixed(1) + '%';
+        if (this.zeroLed) { this.zeroLed.classList.toggle('on', p === 0); this.zeroLed.style.top = MODEL.pitchZero * 100 + '%'; }
         this.applyPitch();
       };
       this.setPitch = set;
-      const fromY = ev => { const r = this.fader.getBoundingClientRect(); return (0.5 - (ev.clientY - r.top) / r.height) / 0.41 * 0.1; };
+      const fromY = ev => { const r = this.fader.getBoundingClientRect(); return ((ev.clientY - r.top) / r.height - Z) / SP * MX; };
       this.fader.addEventListener('pointerdown', ev => {
         ev.preventDefault(); this.fader.setPointerCapture(ev.pointerId);
         const onKnob = ev.target === this.knob, y0 = ev.clientY, p0 = this.pitch;
-        const move = e2 => set(onKnob ? p0 + (y0 - e2.clientY) / this.fader.getBoundingClientRect().height / 0.41 * 0.1 : fromY(e2));
+        const move = e2 => set(onKnob ? p0 + (e2.clientY - y0) / this.fader.getBoundingClientRect().height / SP * MX : fromY(e2));
         if (!onKnob) set(fromY(ev));
         const up = () => { this.fader.removeEventListener('pointermove', move); this.fader.removeEventListener('pointerup', up); };
         this.fader.addEventListener('pointermove', move); this.fader.addEventListener('pointerup', up);
       });
       this.fader.addEventListener('dblclick', () => set(0));
-      this.fader.addEventListener('wheel', ev => { ev.preventDefault(); set(this.pitch + (ev.deltaY < 0 ? 0.001 : -0.001) * (ev.shiftKey ? 10 : 1)); }, { passive: false });
+      this.fader.addEventListener('wheel', ev => { ev.preventDefault(); set(this.pitch + (ev.deltaY < 0 ? -0.001 : 0.001) * (ev.shiftKey ? 10 : 1)); }, { passive: false });
       set(0);
     }
     applyPitch() {
@@ -392,95 +406,54 @@
       return A;
     }
 
-    // everything the tonearm is made of, drawn for the current size (static base + the swinging arm group)
-    rebuildArm(U, px, py, L) {
-      const A = this.arm, e = sv, f = v => +v.toFixed(2);
+    // the tonearm: the Technics SL-1210MK2 S-shaped arm (a top-down render of the 3D model, assets/turntable/arm.png - the
+    // counterweight, gimbal, tube and its knurled collar) with our own headshell (assets/cartridge.png) on the end. The render
+    // is turned so the stylus lies along +x from the pivot, then the group swings it as before.
+    rebuildArm(U, px, py) {
+      const A = this.arm, e = sv, f = v => +v.toFixed(2), M = MODEL, s = U / M.k;   // stage px per render px
       A.base.replaceChildren(); A.grp.replaceChildren();
-      const line = (x1, y1, x2, y2, st) => e('path', { d: `M${f(x1)} ${f(y1)} L${f(x2)} ${f(y2)}`, ...st });
-      // ---- static base: black well, silver plate, height scale, anti-skate dial, lock + lift levers
-      const cx = px + U * 0.022, cy = py - U * 0.008, R0 = U * 0.17;
-      A.base.append(e('circle', { cx, cy, r: R0 + U * 0.004, fill: 'none', stroke: 'rgba(0,0,0,.28)', 'stroke-width': U * 0.01 }),
-        e('circle', { cx, cy, r: R0, fill: 'url(#well)', stroke: '#3a3b3f', 'stroke-width': 1.2 }));
-      for (let k = 0; k <= 14; k++) { // height-adjust scale printed on the black rim
-        const a = (-165 + k * 10.5) * Math.PI / 180, r1 = R0 - U * 0.012, r2 = R0 - U * (k % 2 ? 0.02 : 0.026);
-        A.base.append(line(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2, { stroke: '#bee4f7', 'stroke-width': 1 }));
-      }
-      A.base.append(e('circle', { cx: cx - U * 0.006, cy: cy + U * 0.004, r: U * 0.142, fill: 'url(#plate)', stroke: '#258bbf', 'stroke-width': 1 }),
-        e('circle', { cx: cx - U * 0.006, cy: cy + U * 0.004, r: U * 0.106, fill: 'none', stroke: '#3fafe7', 'stroke-width': 1.1 }),
-        e('circle', { cx: cx - U * 0.006, cy: cy + U * 0.004, r: U * 0.074, fill: 'rgba(255,255,255,.2)', stroke: '#64bfec', 'stroke-width': 1 }));
-      // arm-rest cut-out + curved cable slot (the black arc visible on the plate)
-      A.base.append(e('path', { d: `M ${cx - U * 0.1} ${cy + U * 0.03} A ${U * 0.103} ${U * 0.103} 0 0 0 ${cx - U * 0.03} ${cy + U * 0.1}`, fill: 'none', stroke: '#101012', 'stroke-width': U * 0.016, 'stroke-linecap': 'round' }));
-      // anti-skating dial
-      const sx = cx + U * 0.088, sy = cy - U * 0.026, sr = U * 0.034;
-      A.base.append(e('rect', { x: sx - U * 0.07, y: sy - U * 0.02, width: U * 0.07, height: U * 0.04, fill: 'url(#silver)', stroke: '#1c9cdc', 'stroke-width': 1 }),
-        e('circle', { cx: sx, cy: sy, r: sr, fill: '#121214', stroke: '#82cbef', 'stroke-width': 1.6 }), e('circle', { cx: sx, cy: sy, r: sr * 0.62, fill: '#1c1c1f', stroke: '#2e2f33', 'stroke-width': 1 }));
-      for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2; A.base.append(line(sx + Math.cos(a) * sr * 0.7, sy + Math.sin(a) * sr * 0.7, sx + Math.cos(a) * sr * (k % 4 ? 0.88 : 0.94), sy + Math.sin(a) * sr * (k % 4 ? 0.88 : 0.94), { stroke: '#e3f2f9', 'stroke-width': 0.8 })); }
-      // lock lever (black, top) and lift lever (long black lever lower right)
-      A.base.append(e('rect', { x: cx + U * 0.018, y: cy - U * 0.118, width: U * 0.02, height: U * 0.052, rx: U * 0.009, fill: 'url(#blk)', stroke: '#4b585f', 'stroke-width': 0.8, transform: `rotate(-14 ${cx + U * 0.028} ${cy - U * 0.09})` }),
-        e('circle', { cx: cx + U * 0.09, cy: cy + U * 0.08, r: U * 0.015, fill: 'url(#silver)', stroke: '#238fc5', 'stroke-width': 1 }),
-        line(cx + U * 0.09, cy + U * 0.08, cx + U * 0.15, cy + U * 0.165, { stroke: '#0e0e10', 'stroke-width': U * 0.017, 'stroke-linecap': 'round' }),
-        line(cx + U * 0.09, cy + U * 0.08, cx + U * 0.15, cy + U * 0.165, { stroke: 'rgba(255,255,255,.18)', 'stroke-width': U * 0.004, 'stroke-linecap': 'round', transform: `translate(${-U * 0.003} 0)` }));
-      // ---- the swinging arm, drawn at angle 0 (stylus straight along +x from the pivot)
-      const hs = U * 0.17, psi = 0.34, cs = Math.cos(psi), sn = Math.sin(psi);
-      const Tx = px + L, Ty = py, Ex = Tx - hs * cs, Ey = Ty - hs * sn;
-      // counterweight: black knurled barrel with a numbered dial ring and a silver end cap
-      const cwL = U * 0.11, cwW = U * 0.088, cwX = px - U * 0.22;
-      A.grp.append(e('rect', { x: cwX - U * 0.022, y: py - cwW * 0.38, width: U * 0.026, height: cwW * 0.76, rx: U * 0.006, fill: 'url(#silver)', stroke: '#2789bb', 'stroke-width': 1 }),
-        e('rect', { x: cwX, y: py - cwW / 2, width: cwL, height: cwW, rx: U * 0.008, fill: 'url(#blk)', stroke: '#2a85b3', 'stroke-width': 1 }));
-      for (let k = 1; k < 8; k++) A.grp.append(line(cwX + U * 0.004, py - cwW / 2 + k * cwW / 8, cwX + cwL * 0.7, py - cwW / 2 + k * cwW / 8, { stroke: 'rgba(255,255,255,.12)', 'stroke-width': 0.8 }));
-      A.grp.append(e('rect', { x: cwX + cwL * 0.7, y: py - cwW / 2, width: cwL * 0.3, height: cwW, fill: '#0c0c0e', stroke: '#39ace6', 'stroke-width': 1 }));
-      for (let k = 0; k <= 16; k++) A.grp.append(line(cwX + cwL * 0.72, py - cwW / 2 + (k + 0.5) * cwW / 17, cwX + cwL * (k % 4 ? 0.8 : 0.88), py - cwW / 2 + (k + 0.5) * cwW / 17, { stroke: '#d2ecf9', 'stroke-width': 0.9 }));
-      // rear silver tube into the pivot tower
-      A.grp.append(e('rect', { x: cwX + cwL, y: py - U * 0.021, width: px - (cwX + cwL), height: U * 0.042, fill: 'url(#silver)', stroke: '#1d9ad8', 'stroke-width': 1 }));
-      // yoke / height bracket: a silver bar across the tower, with its screw
-      A.grp.append(e('rect', { x: px - U * 0.135, y: py - U * 0.05, width: U * 0.15, height: U * 0.03, rx: U * 0.012, fill: 'url(#silver)', stroke: '#258bbf', 'stroke-width': 1, transform: `rotate(24 ${px - U * 0.06} ${py - U * 0.035})` }),
-        e('circle', { cx: px - U * 0.03, cy: py - U * 0.057, r: U * 0.0085, fill: '#bae3f7', stroke: '#4b585f', 'stroke-width': 1 }),
-        e('rect', { x: px - U * 0.012, y: py - U * 0.046, width: U * 0.075, height: U * 0.026, rx: U * 0.01, fill: 'url(#silver)', stroke: '#258bbf', 'stroke-width': 1, transform: `rotate(24 ${px + U * 0.02} ${py - U * 0.033})` }));
-      // tube: chrome, bows away from the platter and comes back to the headshell (offset angle psi)
-      const d = `M ${f(px)} ${f(py)} C ${f(px + 0.3 * L)} ${f(py)} ${f(px + 0.38 * L)} ${f(py - 0.095 * L)} ${f(px + 0.55 * L)} ${f(py - 0.095 * L)} C ${f(px + 0.7 * L)} ${f(py - 0.095 * L)} ${f(Ex - 0.09 * L * cs)} ${f(Ey - 0.09 * L * sn)} ${f(Ex)} ${f(Ey)}`;
-      const tube = (w, c, dy = 0) => e('path', { d, fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'butt', transform: dy ? `translate(0 ${f(dy)})` : '' });
-      A.grp.append(tube(U * 0.034, '#474f57'), tube(U * 0.03, '#8bcff1'), tube(U * 0.015, '#f1f7fa', -U * 0.006), tube(U * 0.004, '#2887b8', U * 0.0105), tube(U * 0.003, '#ffffff', -U * 0.0075));
-      // tower cap on top of the pivot
-      A.grp.append(e('circle', { cx: px, cy: py, r: U * 0.03, fill: 'url(#plate)', stroke: '#258bbf', 'stroke-width': 1.2 }), e('circle', { cx: px, cy: py, r: U * 0.018, fill: '#54b8ea', stroke: '#3e6a82', 'stroke-width': 1 }), e('circle', { cx: px - U * 0.004, cy: py - U * 0.004, r: U * 0.007, fill: '#e7f3f9' }));
-      // black cable clip a little way along the tube
-      const bz = (t, p0, p1, p2, p3) => (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3;
-      const t0 = 0.34, qx = bz(t0, px, px + 0.3 * L, px + 0.38 * L, px + 0.55 * L), qy = bz(t0, py, py, py - 0.095 * L, py - 0.095 * L);
-      A.grp.append(e('rect', { x: qx - U * 0.012, y: qy - U * 0.026, width: U * 0.024, height: U * 0.052, rx: U * 0.006, fill: 'url(#blk)', stroke: '#2a85b3', 'stroke-width': 1 }));
-      // knurled silver collar, then the cartridge photo (finger lift, collar, blue stylus guard) at the offset angle
+      const P = M.pivot, E = M.armEnd, D = M.armDir, hs = M.head;                      // render px
+      const Tx = E[0] + D[0] * hs, Ty = E[1] + D[1] * hs, th = Math.atan2(Ty - P[1], Tx - P[0]);
+      const rot = (x, y) => { const c = Math.cos(-th), n = Math.sin(-th), dx = x - P[0], dy = y - P[1]; return [px + (dx * c - dy * n) * s, py + (dx * n + dy * c) * s]; };
+      const R = M.armCrop;
+      A.grp.append(e('image', { href: '../../assets/turntable/arm.png', x: f(px + (R[0] - P[0]) * s), y: f(py + (R[1] - P[1]) * s), width: f(R[2] * s), height: f(R[3] * s), preserveAspectRatio: 'none', transform: `rotate(${f(-th * 180 / Math.PI)} ${f(px)} ${f(py)})` }));
+      const [Ex, Ey] = rot(E[0], E[1]), psi = Math.atan2(D[1], D[0]) - th, hsS = hs * s;
       const col = e('g', { transform: `translate(${f(Ex)} ${f(Ey)}) rotate(${f(psi * 180 / Math.PI)})` });
-      col.append(e('rect', { x: -U * 0.034, y: -U * 0.0185, width: U * 0.036, height: U * 0.037, rx: U * 0.004, fill: 'url(#silverH)', stroke: '#2887b8', 'stroke-width': 1 }));
-      for (let k = 1; k < 7; k++) col.append(line(-U * 0.034 + k * U * 0.0052, -U * 0.0185, -U * 0.034 + k * U * 0.0052, U * 0.0185, { stroke: 'rgba(0,0,0,.45)', 'stroke-width': 0.9 }));
-      const sc = hs / CART.w;
+      const sc = hsS / CART.w;
       col.append(e('image', { href: '../../assets/cartridge.png', x: 0, y: -CART.axisY * sc, width: CART.w * sc, height: CART.h * sc, preserveAspectRatio: 'none' }));
       A.grp.append(col);
-      // grab area: the whole headshell plus the end of the tube (a fat invisible stroke), not just the stylus tip
-      const cp = Math.cos(psi), sp = Math.sin(psi);
-      for (const [k, v] of Object.entries({ x1: Ex - U * 0.24 * cp, y1: Ey - U * 0.24 * sp, x2: Tx, y2: Ty, 'stroke-width': U * 0.1 })) A.hit.setAttribute(k, v);
+      // grab area: the headshell and the end of the tube (a fat invisible stroke)
+      const cp = Math.cos(psi), sp = Math.sin(psi), [Sx, Sy] = rot(Tx, Ty);
+      for (const [k, v] of Object.entries({ x1: Ex - U * 0.2 * cp, y1: Ey - U * 0.2 * sp, x2: Sx, y2: Sy, 'stroke-width': U * 0.09 })) A.hit.setAttribute(k, v);
       A.grp.append(A.hit);
     }
 
+    // the deck is the render of the SL-1210MK2 (assets/turntable/plinth.jpg): everything here is placed on it, in U
     layout() {
       const W = this.host.clientWidth, H = this.host.clientHeight;
       if (!W || !H) return;
-      const U = Math.max(200, Math.min((W - 24) / 1.55, (H - 24) / 1.12));
+      const M = MODEL, PWu = M.w / M.k, PHu = M.h / M.k;
+      const U = Math.max(200, Math.min((W - 24) / PWu, (H - 24) / PHu));
       this.U = U;
-      const PW = U * 1.55, PH = U * 1.12;
+      const PW = U * PWu, PH = U * PHu, q = v => v / M.k;
       Object.assign(this.tt.style, { width: PW + 'px', height: PH + 'px', left: (W - PW) / 2 + 'px', top: (H - PH) / 2 + 'px', '--u': U + 'px' });
-      const cx = U * 0.62, cy = U * 0.56; this.cx = cx; this.cy = cy;
+      const cx = U * q(M.centre[0]), cy = U * q(M.centre[1]); this.cx = cx; this.cy = cy;
       const place = (el, d) => Object.assign(el.style, { width: d + 'px', height: d + 'px', left: cx - d / 2 + 'px', top: cy - d / 2 + 'px' });
       const at = (el, x, y, w, h) => Object.assign(el.style, { left: x * U + 'px', top: y * U + 'px', width: w ? w * U + 'px' : '', height: h ? h * U + 'px' : '' });
+      const box = (el, r) => at(el, q(r[0]), q(r[1]), q(r[2] - r[0]), q(r[3] - r[1]));
       place(this.platter, U * 1.08); this.strobes.forEach(el => place(el, U * 1.08));
       const rd = U * REC * (this.scale);
       place(this.recWrap, rd); this.recD = rd;
       place(this.spindle, U * 0.028);
-      at(this.power, 0.04, 0.76, 0.075, 0.075);
-      at(this.btn, 0.025, 1.0, 0.16, 0.085); at(this.s33, 0.025, 0.9, 0.075, 0.07); at(this.s45, 0.105, 0.9, 0.075, 0.07); at(this.s78, 0.0625, 0.858, 0.08, 0.034);
-      at(this.fader, 1.43, 0.5, 0.05, 0.46); at(this.sideLed, 1.12, 0.985, 0.12, 0.05); at(this.flipBtn, 1.255, 0.985, 0.11, 0.05);
+      // the model's own keys: START·STOP, 33 and 45 (their lamps light over the model's green bars), with our 78 mark over them
+      box(this.btn, M.start); box(this.s33, M.k33); box(this.s45, M.k45);
+      at(this.s78, q(M.k33[0]) + 0.012, q(M.k33[1]) - 0.03, q(M.k45[2] - M.k33[0]) - 0.024, 0.022);
+      box(this.fader, M.fader); at(this.sideLed, 1.272, 1.047, 0.088, 0.04); at(this.flipBtn, 1.368, 1.047, 0.078, 0.04);
       Object.assign(this.arm.svg.style, { width: PW + 'px', height: PH + 'px' });
       this.arm.svg.setAttribute('viewBox', `0 0 ${PW} ${PH}`);
-      const Rp = U / 2, px = cx + ARM.px * Rp, py = cy + ARM.py * Rp, L = ARM.L * Rp;
+      const Rp = U / 2, px = cx + ARM.px * Rp, py = cy + ARM.py * Rp;
       this.pivot = { x: px, y: py };
-      this.rebuildArm(U, px, py, L);
+      this.rebuildArm(U, px, py);
       const lab = this.geo.label;
       this.sheen.style.setProperty('--lab', (lab * 100 + 0.8) + '%');
       this.tt.style.setProperty('--u', U + 'px');
@@ -526,7 +499,7 @@
       this.tt.classList.add('dragging');
       const move = e2 => {
         const b = this.tt.getBoundingClientRect();
-        this.drag.r = S.clamp(Math.hypot(e2.clientX - b.left - this.cx, e2.clientY - b.top - this.cy) / (this.U / 2), 0.16, 1.3);
+        this.drag.r = S.clamp(Math.hypot(e2.clientX - b.left - this.cx, e2.clientY - b.top - this.cy) / (this.U / 2), 0.16, REST_R + 0.04);
       };
       const up = () => {
         window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);

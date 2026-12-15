@@ -1,6 +1,6 @@
 {
   "name": "digi-deck",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Digi-Deck - a vinyl / CD / cassette media player with per-format libraries",
   "main": "src/main/main.js",
   "author": "Emmanuel Hoachlander",
@@ -13,18 +13,26 @@
     "dist:win:portable": "electron-builder --win portable --x64",
     "dist:dir": "electron-builder --dir",
     "notices": "node scripts/notices.js",
-    "predist": "node scripts/check-prebuilt.js",
-    "predist:win": "node scripts/check-prebuilt.js",
-    "predist:win:portable": "node scripts/check-prebuilt.js",
-    "predist:dir": "node scripts/check-prebuilt.js",
+    "predist": "node scripts/check-prebuilt.js && node scripts/fetch-ytdlp.js",
+    "predist:win": "node scripts/check-prebuilt.js && node scripts/fetch-ytdlp.js",
+    "predist:win:portable": "node scripts/check-prebuilt.js && node scripts/fetch-ytdlp.js",
+    "predist:dir": "node scripts/check-prebuilt.js && node scripts/fetch-ytdlp.js",
     "check-prebuilt": "node scripts/check-prebuilt.js",
+    "predist:mac": "node scripts/fetch-ytdlp.js",
     "dist:mac": "electron-builder --mac",
+    "predist:linux": "node scripts/fetch-ytdlp.js",
     "dist:linux": "electron-builder --linux"
   },
   "dependencies": {
+    "7z-wasm": "^1.2.0",
+    "basic-ftp": "^6.2.6",
     "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.2.0",
-    "music-metadata": "7.14.0"
+    "music-metadata": "7.14.0",
+    "qrcode": "^1.5.4",
+    "spessasynth_core": "^4.4.12",
+    "ws": "^8.23.2",
+    "z80-emulator": "^2.3.0"
   },
   "devDependencies": {
     "electron": "^37.0.0",
@@ -41,10 +49,13 @@
       "!assets/micro/prebuilt/**",
       "!assets/_silver/**",
       "!assets/_tinted/**",
-      "!assets/_mats/**"
+      "!assets/_mats/**",
+      "!vendor/**",
+      "!assets/midi/*.sf2"
     ],
     "mac": {
       "category": "public.app-category.music",
+      "extendInfo": { "NSMicrophoneUsageDescription": "Digi-Deck records from line in (an audio input) onto mixtapes when you pick LINE IN on the recorder's INPUT knob." },
       "target": [
         {
           "target": "dmg"
@@ -72,7 +83,13 @@
           ]
         }
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "native/applooper/applooper.exe",
+          "to": "applooper/applooper.exe"
+        }
+      ]
     },
     "linux": {
       "target": [
@@ -119,7 +136,7 @@
     },
     "extraResources": [
       {
-        "from": "assets/micro/prebuilt",
+        "from": "build/prebuilt-micro",
         "to": "prebuilt-micro",
         "filter": [
           "albums.json",
@@ -128,10 +145,53 @@
           "*.jpeg",
           "*.webp"
         ]
+      },
+      {
+        "from": "vendor/yt-dlp",
+        "to": "yt-dlp",
+        "filter": [
+          "yt-dlp*"
+        ]
+      },
+      {
+        "from": "vendor/mame",
+        "to": "mame",
+        "filter": [
+          "**/*",
+          "!README.md"
+        ]
+      },
+      {
+        "from": "assets/midi",
+        "to": "midi",
+        "filter": [
+          "*.sf2",
+          "*.txt"
+        ]
       }
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**"
+      "node_modules/ffmpeg-static/**",
+      "node_modules/spessasynth_core/**",
+      "node_modules/fflate/**",
+      "node_modules/stb-vorbis/**",
+      "src/main/midi-worker.mjs",
+      "src/main/dsf-worker.js",
+      "src/main/pgm-worker.mjs",
+      "src/main/pgm-core.mjs",
+      "src/main/pgm.js",
+      "src/main/psf.js",
+      "src/main/soundtest.js",
+      "node_modules/z80-emulator/**",
+      "node_modules/7z-wasm/**",
+      "src/main/sevenzip.js",
+      "src/main/sevenzip-run.js",
+      "node_modules/z80-base/**",
+      "assets/arcade/ht.wasm",
+      "src/main/con-worker.js",
+      "assets/consoles/**",
+      "assets/tracker/**",
+      "src/main/tracker-worker.mjs"
     ],
     "dmg": {
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}"

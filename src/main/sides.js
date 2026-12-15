@@ -13,8 +13,8 @@ const LETTERS = 'ABCDEFGH';
 // Playing-time limits. Vinyl: 25 min a side (a release can override it); cassette: 90 min a tape = 45 a side; CD: 80 min a disc.
 // microcassette: MC-60 = 60 minutes a tape = 30 a side
 // reel to reel (7" reel, 7.5 ips): generic reel 1800 ft = 48 min a side; retail reel 1200 ft = 32 min a side (side_minutes holds the chosen one)
-const CAPS = { vinyl: 25 * 60, cassette: 45 * 60, micro: 30 * 60, reel: 48 * 60, cd: 80 * 60, md: 80 * 60, dat: 120 * 60 };   // DAT: a DT-120 tape plays 120 minutes, one direction
-const isDisc = m => m === 'cd' || m === 'md' || m === 'dat';   // DAT plays one way, so one letter per tape like a disc            // one 'side' letter per disc (CD, MiniDisc)
+const CAPS = { vinyl: 25 * 60, cassette: 45 * 60, micro: 30 * 60, reel: 48 * 60, cd: 80 * 60, md: 80 * 60, dat: 120 * 60, floppy: 1e9 };   // floppy: MIDI files are tiny, a disk holds any playlist   // DAT: a DT-120 tape plays 120 minutes, one direction
+const isDisc = m => m === 'cd' || m === 'md' || m === 'dat' || m === 'floppy';   // DAT plays one way, so one letter per tape like a disc            // one 'side' letter per disc (CD, MiniDisc)
 const isTape = m => m === 'cassette' || m === 'micro' || m === 'reel';
 const capFor = (mode, sideMinutes) => ((mode === 'vinyl' || mode === 'reel') && sideMinutes > 0 ? sideMinutes * 60 : CAPS[mode] || CAPS.vinyl);
 const totalOf = tracks => tracks.reduce((a, t) => a + (t.duration || 0), 0);

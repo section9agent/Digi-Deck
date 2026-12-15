@@ -5,6 +5,51 @@ Digi-Deck is built on the open-source software below. Each component keeps its o
 ## Electron (and the Chromium and Node.js it bundles)
 MIT licence, (c) Electron contributors / GitHub Inc. https://www.electronjs.org - the full Electron, Chromium and Node.js licence notices ship with the application (LICENSE.electron.txt, LICENSES.chromium.html).
 
+## Tracker and PC music engines (floppy deck)
+Built to WebAssembly and shipped in assets/tracker, each with its licence text there. Build script and glue code: tools/tracker-build.
+- libopenmpt 0.8 (BSD 3-clause, (c) OpenMPT Devs), prebuilt by chiptune3 (MIT, (c) DrSnuggles and contributors) - https://lib.openmpt.org
+- libxmp 4.7.4 (MIT, (c) Claudio Matsuoka and Hipolito Carraro Jr) - https://xmp.sourceforge.net
+- HivelyTracker replayer (BSD 3-clause, (c) Pete Gordon) - https://github.com/pete-gordon/hivelytracker
+- AdPlug 2.4 and libbinio 1.5 (GNU LGPL 2.1, (c) Simon Peter and contributors), with Nuked OPL3 (LGPL 2.1, (c) Nuke.YKT) - https://adplug.github.io. AdPlug is linked into adplug.wasm; to replace it, rebuild with tools/tracker-build/build.sh from AdPlug's source.
+
+## xDMS (DMS disk archives, floppy deck)
+Public domain, by Andre Rodrigues de la Rocha (the copy in WinUAE's source, archivers/dms). Built to WebAssembly as assets/tracker/dms.wasm; glue and stand-in headers in tools/tracker-build/dms.
+
+## VT323 font
+SIL Open Font License, (c) The VT323 Project Authors (Peter Hull), via Fontsource.
+
+## MAME (arcade deck sound engine)
+
+Release builds include an unmodified copy of MAME (https://www.mamedev.org), licensed under the GNU General Public License,
+version 2 or later. The source code for the exact version bundled is the matching release tag at https://github.com/mamedev/mame
+(the version is shown in Settings > Arcade). Digi-Deck runs MAME as a separate program; it is not linked into Digi-Deck.
+On macOS and Linux the bundled MAME uses SDL (https://www.libsdl.org, zlib licence).
+MAME's game information (names, years, manufacturers, sound chips) in assets/arcade/games.json.gz is generated from MAME's -listxml output.
+
+## Cartridge shapes from 3D models (assets/arcade/shells)
+
+- `cps3-cart.png` is rendered from "Capcom CPS3 Arcade Security Cartridge Housing and Battery Replacment Jig" by twistedsymphony
+  (https://www.thingiverse.com/thing:1690059), licensed CC BY-NC-SA (https://creativecommons.org/licenses/by-nc-sa/4.0/). The
+  rendering is shared under the same licence.
+- `f3-cart.png` is rendered from "Darksoft's Taito F3 Multi Cart Top Shell" by Arthrimus (https://www.thingiverse.com/thing:6429667),
+  licensed CC BY-SA (https://creativecommons.org/licenses/by-sa/4.0/). The rendering is shared under the same licence.
+
+## Famicom cartridge 3D model (assets/consoles/models/famicom/cart.glb)
+
+This work is based on "Famicom cartridge" (https://sketchfab.com/3d-models/famicom-cartridge-21220c700107410fbe543127dc49b286) by omkommersind (https://sketchfab.com/omkommersind) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Changed: packed into a single .glb; the sticker's picture is replaced by each game's label.
+
+## yt-dlp (bundled; resources/yt-dlp)
+
+yt-dlp (https://github.com/yt-dlp/yt-dlp) is released into the public domain under the Unlicense. The Windows and macOS builds bundle Python and other libraries under their own licences; see the yt-dlp release notes.
+
+## ws and qrcode (the companion app's link)
+
+ws (https://github.com/websockets/ws), MIT License, Copyright (c) 2011 Einar Otto Stangvik and contributors. node-qrcode (https://github.com/soldair/node-qrcode), MIT License, Copyright (c) 2012 Ryan Day.
+
+## basic-ftp
+
+basic-ftp (https://github.com/patrickjuchli/basic-ftp), MIT License, Copyright (c) 2019 Patrick Juchli.
+
 ## SQLite
 The database uses the SQLite engine built into Node.js (node:sqlite). SQLite is in the public domain. https://sqlite.org
 
@@ -1247,3 +1292,190 @@ is available from https://ffmpeg.org and from the build provider listed in node_
 
 ## DSEG7 font (assets/fonts)
 Copyright (c) 2017, keshikan (https://www.keshikan.net). SIL Open Font License 1.1 - see assets/fonts/DSEG-LICENSE.txt.
+
+
+## M1 song lists and game database (assets/arcade/m1.json.gz)
+Built by tools/m1-lists.py from m1.xml and the song lists distributed with M1, the multi-platform arcade music emulator
+(R. Belmont and contributors), as packaged in M1-Android (https://github.com/neko68k/M1-Android). The lists were written
+by the M1 / BridgeM1 list contributors (baddy, Idumi Hatoba, NK, Raz, BD, eno, BLADE, bcass and many others).
+
+## SpessaSynth - spessasynth_core (node_modules/spessasynth_core)
+Apache License 2.0 - https://github.com/spessasus/spessasynth_core
+
+## GeneralUser GS SoundFont (assets/midi/GeneralUser-GS.sf2) by S. Christian Collins
+*** GeneralUser GS v2.0.3 ***
+***      License v2.0     ***
+
+** License of the complete work **
+You may use GeneralUser GS without restriction for your own music creation,
+private or commercial. This SoundFont bank is provided to the community free of
+charge. Please feel free to use it in your software projects, and to modify the
+SoundFont bank or its packaging to suit your needs.
+
+** License of contained samples **
+GeneralUser GS inherits the usage rights of the samples contained within, all of
+which allow full use in music production, including the ability to make profit
+from musical recordings created with GeneralUser GS.
+
+Many of the samples are original, but some were taken from other banks freely
+(and legally) available on the Internet from various SoundFont websites. Because
+GeneralUser GS originated as a personal project with no intention for
+publication, I cannot be 100% sure where all of the samples originated, although
+I do know that none of them came from commercially published SoundFont packages
+or sample CDs. Regardless, many "free" SoundFonts available on the web may
+indeed contain samples of questionable origin. My understanding of the
+copyrights of all samples is only as good as the information provided by the
+original sources. If you become aware of any restricted samples being used in
+GeneralUser GS, please let me know so I can replace them.
+
+This uncertainty may concern you if you intend to use GeneralUser GS in a
+commercial software product. That being said, I have never received any
+complaint regarding sample ownership since I published the original GeneralUser
+GS back in 2000, and as far as I am aware, neither have any of the companies
+creating commercial software products using GeneralUser GS.
+
+** More info **
+If you plan to feature GeneralUser GS on your own website, please do not link
+directly to my download files. Either link to my website, or provide your own
+local copy instead.
+
+I hope you enjoy GeneralUser GS! This SoundFont bank is the product of many
+years of hard work.
+
+You can find updates to GeneralUser GS and more of my virtual instruments at:
+http://www.schristiancollins.com
+
+I can be reached via the contact page on my website here:
+https://www.schristiancollins.com/contact
+
+Thank you!
+-~Chris
+
+
+
+## 7-Zip, as 7z-wasm@1.2.0 (reads .7z ROM sets)
+7-Zip 24.09, Copyright (C) 1999-2024 Igor Pavlov, compiled to WebAssembly by the 7z-wasm project (https://github.com/use-strict/7z-wasm).
+It is used unmodified, as a separate module (node_modules/7z-wasm), run by src/main/sevenzip-run.js.
+Licence: GNU LGPL 2.1 or later, with the unRAR restriction for the RAR decoder (the unRAR code may not be used to re-create the
+RAR compression algorithm). The full licence texts are node_modules/7z-wasm/License.txt and unRarLicense.txt. The 7-Zip source
+code is available from https://www.7-zip.org and the build from https://github.com/use-strict/7z-wasm.
+
+
+## z80-emulator@2.3.0 and z80-base@2.0.1 (the Z80 in the IGS PGM sound core)
+https://github.com/lkesteloot/trs80
+
+MIT License
+
+Copyright (c) 2019 Lawrence Kesteloot
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## IGS PGM sound core (src/main/pgm-core.mjs)
+Digi-Deck's own code, written from the PGM hardware notes at https://github.com/laoo/PGMTech. Its ICS2115 follows the
+behaviour of MAME's ics2115 sound device (register handling, the volume, pan-law and u-law tables, the voice and envelope
+stepping) and was checked against MAME's output. MAME's ics2115 device is BSD-3-Clause, copyright its MAME authors:
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+conditions are met: 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the
+following disclaimer. 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and
+the following disclaimer in the documentation and/or other materials provided with the distribution. 3. Neither the name of the
+copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software
+without specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT
+NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL
+THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+## Highly Theoretical - Sega Saturn / Dreamcast sound core (native/ht, assets/arcade/ht.wasm)
+By Neill Corlett, maintained by Christopher Snowhill (kode54). GNU General Public License v3 (native/ht/COPYING.txt).
+Only the Dreamcast parts (yam.c, arm.c, dcsound.c, sega.c) are built, to WebAssembly, with a small front end (native/ht/ht_wasm.c);
+yam.c is changed only so it compiles for WebAssembly. Source: https://github.com/kode54/Highly_Theoretical
+
+## Console player sound engines (assets/consoles/*.wasm, front ends in native/)
+Each is built to WebAssembly with wasi-sdk 24 and a small front end of Digi-Deck's own; see native/CONSOLES-BUILD.md for the exact sources and changes.
+- **Game_Music_Emu (libgme)** - gme.wasm. NSF/NSFe, SPC, VGM/VGZ, GBS. GNU Lesser General Public License 2.1 or later. Includes Nuked OPN2 (LGPL 2.1) for the YM2612 and emu2413 (MIT). Source: https://github.com/libgme/game-music-emu
+- **Highly Theoretical** (Neill Corlett, Christopher Snowhill) - the console build, ht.wasm, adds the Saturn parts (satsound.c) and runs the Saturn's 68000 with **Musashi** by Karl Stenerud (Musashi licence: free to use and redistribute, including commercially, with the copyright kept). GNU General Public License v3. Source: https://github.com/kode54/Highly_Theoretical
+- **Audio Overload SDK** (Richard Bannister, R. Belmont; this copy from https://github.com/nmlgc/aosdk) - ao.wasm. PSF and PSF2. The SDK is under its own BSD-style licence; its PlayStation core comes from the PCSX/MAME lineage and keeps those authors' terms (see the SDK's documentation).
+- **lazyusf2** (Christopher Snowhill, based on Mupen64Plus) - usf.wasm. USF. GNU General Public License v2. Source: https://github.com/SiliconPlayer/lazyusf2
+- **viogsf** (VBA-M's GBA core, packaged by Christopher Snowhill) - gsf.wasm. GSF. GNU General Public License v2. Source: https://github.com/joshbarrass/viogsf
+- **vio2sf** (DeSmuME's core, packaged by Christopher Snowhill; this copy from RGBA-CRT's fork) - 2sf.wasm. 2SF. GNU General Public License v2. Source: https://github.com/RGBA-CRT/vio2sf-fork
+- **vgmstream** - vgmstream.wasm. Streamed game audio (DSP, HPS, ADP, AST, BCSTM, BFSTM, ADS, SS2, VPK…). ISC-style licence (its COPYING file). Source: https://github.com/vgmstream/vgmstream
+
+## three.js r149 (src/renderer/vendor/three.min.js)
+Draws the consoles in 3D. MIT License, Copyright © 2010-2023 three.js authors (src/renderer/vendor/three-LICENSE.txt). Source: https://github.com/mrdoob/three.js
+
+## Cartridge models (assets/consoles/models)
+3D-printing models of the consoles' cartridges, supplied by the user. Authors and licences, as far as they came with the files
+(full list in assets/consoles/models/MODELS.md):
+- NES: "NES Game Cartridge.. Updated" by UprisingFx - CC BY-SA 4.0
+- Master System: "SEGA Master System replacement cartridge Shell" by RetroGameRevival - CC BY-NC 4.0
+- Game Gear: "SEGA game gear cartridge case" by David_liao - CC BY-NC 4.0
+- Game Boy Color: "Gameboy Color Cartridge shell" by leslieslaw (thingiverse.com/thing:5170188) - CC BY-NC-SA
+- Nintendo 64: "N64 Cartridge Shell Redux" by jmsaltzman - public domain
+- Super NES ("Large SNES Cartridge"), Genesis ("Dimensionally Accurate Sega Genesis Cart Replica"), Game Boy ("Game Boy Cartridge
+  Shell Type A" by esotericsean) and Game Boy Advance (by WandererTJ): licence not included with the files - to be checked and credited
+  before Digi-Deck is shared.
+- Console models: Super NES (a 3D scan), PlayStation (PS1.fbx) and Game Boy Advance (GrabCAD STEP), and the DS and 3DS game card
+  models (GrabCAD): supplied by the user without licence files - to be checked and credited before Digi-Deck is shared.
+
+## three.js GLTFLoader (src/renderer/vendor/gltfloader.min.js)
+From three.js r149 (MIT, same licence as three.min.js), bundled to use the global THREE.
+
+## Turntable: Technics SL-1210MK2 model
+assets/turntable/plinth.jpg, arm.png and knob.png are top-down renders of "Technics SL-1210MK2" by Geug (Sketchfab), licensed
+CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: rendered from above, split into the deck, tonearm and pitch
+knob; the platter and headshell are not used (Digi-Deck draws its own).
+
+## Cassette shell: "Cassette tapes" model
+assets/cassette/{black,white,clear}/ shell pictures (03_/07_Tape_Shell.png) are front renders of "Cassette tapes" by
+FEDDYFAZBARE (https://sketchfab.com/3d-models/cassette-tapes-820777808625494581401700ccc3e7f7), licensed CC-BY-4.0
+(https://creativecommons.org/licenses/by/4.0/). Changes: rendered head-on without its printed labels, in neutral grey (for
+recolouring), with the window cut out to fit Digi-Deck's own hubs, window and paper label.
+
+## libvgm (assets/consoles/vgm.wasm)
+VGM/VGZ playback. https://github.com/ValleyBell/libvgm by Valley Bell and contributors; its sound cores carry their own
+licences (most from MAME, BSD-3-Clause; ymfm BSD-3-Clause by Aaron Giles; emu2413, Nuked cores and others as marked in
+native/libvgm/src). Source and build notes in native/libvgm and native/CONSOLES-BUILD.md.
+
+## SSEQPlayer from in_xsf (assets/consoles/ncsf.wasm)
+NCSF (Nintendo DS sequenced music) playback. Copyright 2013-2021 Naram Qashat (CyberBotX), BSD-style licence
+(native/ncsf/LICENSE-in_xsf.txt); based on the FeOS Sound System by fincs. Source in native/ncsf.
+
+## mpg123 (inside assets/consoles/vgmstream.wasm)
+MPEG audio decoding for vgmstream (AHX and other MPEG-based streams). libmpg123 1.33.7, https://www.mpg123.de,
+LGPL-2.1 (linked statically into the WebAssembly module; the module can be rebuilt with another libmpg123 from the notes in
+native/CONSOLES-BUILD.md).
+
+## Console models added for the Genesis, 32X and Virtual Boy
+- assets/consoles/models/genesis/console.glb: from a "Sega Genesis Mini" STEP model (GrabCAD), meshed with OpenCASCADE
+  (cadquery-ocp) and scaled to the full-size console. Author and licence not given with the files - check before sharing.
+- assets/consoles/models/32x/console.glb: from the owner's own 3D scan of a Sega 32X.
+- assets/consoles/models/32x/cart.glb: "Sega 32X cartridge shell" (3D-printing model). Author and licence not given with the
+  files - check before sharing.
+- assets/consoles/models/virtualboy/console.glb and cart.glb: Virtual Boy head unit (model 1054836), stand (model 980985) and
+  Game Pak (model 981023), 3D-printing models. Authors and licences not given with the files - check before sharing.
+
+## Game_Music_Emu (kode54's version) and the new Genesis model
+- assets/consoles/gme.wasm is now built from kode54's Game_Music_Emu (LGPL 2.1, github.com/kode54/Game_Music_Emu), which also
+  plays SGC (Master System / Game Gear), KSS, HES, AY, SAP and GYM, with Data_Reader from kode54's File_Extractor (LGPL 2.1).
+- assets/consoles/models/genesis/console.glb, cart.glb and case.glb: from the "GENESIS" Sketchfab scene you sent
+  (the-genesis.zip). Author and licence not given with the files - check before sharing.

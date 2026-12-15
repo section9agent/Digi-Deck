@@ -79,6 +79,8 @@
   F.probeOut = () => { const an = ctx.createAnalyser(); an.fftSize = 4096; master.connect(an); return an; };   // for tests
   F.probe = () => { const an = ctx.createAnalyser(); an.fftSize = 2048; sfxBus.connect(an); return an; };   // for tests
   F.state = () => els && Object.fromEntries(Object.entries(els).map(([k, o]) => [k, { paused: o.a.paused, t: +o.a.currentTime.toFixed(2), g: +o.g.gain.value.toFixed(2), rs: o.a.readyState, err: o.a.error && o.a.error.code }]));
+  // the effects bus, for decks that make their own sounds (the floppy drive): null when sound effects are off
+  F.sfx = () => ctx && sfxBus && (S.app && S.app.cfg || {}).soundFx !== false ? { ctx, out: sfxBus } : null;
   F.vol = v => { F._v = v; if (ctx) sfxBus.gain.setTargetAtTime(v, ctx.currentTime, 0.02); };
   F.apply = () => {
     if (!ctx) return; const t = ctx.currentTime;
@@ -134,5 +136,34 @@
     if (level === 'off' || !F.tape) { if (F._hiss) { F._hiss = false; halt(o, 600); } return; }
     if (o.a.paused) { try { o.a.currentTime = Math.random() * 30; } catch (e) {} }
     play(o); F._hiss = true; ramp(o.g, (F.micro ? HISS_MICRO : HISS)[level] ?? 0.3, level === 'low' ? 1.2 : 0.3);
+  };
+
+  // fast forward / rewind: the deck's motor winding up to speed and the tape rushing past (pitch rising as it spins up), with a
+  // clunk when it stops. Through the sound-effects channel (off with Sound effects off).
+  let W = null;
+  S.windSound = {
+    start(dir) {
+      const o = F.sfx(); if (!o) return; const { ctx, out } = o, T = ctx.currentTime;
+      if (W) { W.osc.frequency.cancelScheduledValues(T); W.osc.frequency.setTargetAtTime(dir > 0 ? 150 : 135, T, 0.25); return; }
+      const g = ctx.createGain(); g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(1, T + 0.18);
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.setValueAtTime(55, T); osc.frequency.setTargetAtTime(dir > 0 ? 150 : 135, T, 0.35);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; const og = ctx.createGain(); og.gain.value = 0.03;
+      osc.connect(lp).connect(og).connect(g);
+      const n = ctx.createBufferSource(), len = ctx.sampleRate, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+      for (let k = 0; k < len; k++) d[k] = Math.random() * 2 - 1;
+      n.buffer = b; n.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(900, T); bp.frequency.setTargetAtTime(2600, T, 0.4); bp.Q.value = 0.7;
+      const ng = ctx.createGain(); ng.gain.value = 0.045; n.connect(bp).connect(ng).connect(g);
+      g.connect(out); osc.start(T); n.start(T);
+      W = { g, osc, n, ctx, out };
+    },
+    stop(quiet) {
+      if (!W) return; const { g, osc, n, ctx, out } = W, T = ctx.currentTime; W = null;
+      g.gain.cancelScheduledValues(T); g.gain.setValueAtTime(g.gain.value, T); g.gain.linearRampToValueAtTime(0, T + 0.08); osc.stop(T + 0.1); n.stop(T + 0.1);
+      if (quiet) return;
+      // the clunk of the mechanism stopping
+      const c = ctx.createOscillator(), cg = ctx.createGain(); c.type = 'triangle'; c.frequency.setValueAtTime(140, T); c.frequency.exponentialRampToValueAtTime(60, T + 0.09);
+      cg.gain.setValueAtTime(0.25, T); cg.gain.exponentialRampToValueAtTime(0.001, T + 0.12); c.connect(cg).connect(out); c.start(T); c.stop(T + 0.13);
+    }
   };
 })(window.S);

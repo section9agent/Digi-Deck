@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Digi-Deck</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: file:">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:transparent; font-family:"Segoe UI", Arial, sans-serif; user-select:none; -webkit-app-region:drag; }
+  .card { position:absolute; inset:0; border-radius:16px; overflow:hidden; background:radial-gradient(120% 90% at 50% 110%, #2a145a 0%, #120a2a 45%, #070512 100%); border:1px solid #3a2f7a; box-shadow:inset 0 0 40px #000a; }
+  /* a synthwave horizon: the sun, and the grid running toward it */
+  .sky { position:absolute; left:0; right:0; top:0; height:58%; overflow:hidden; }
+  .sun { position:absolute; left:50%; bottom:-56px; width:146px; height:146px; margin-left:-73px; border-radius:50%; background:linear-gradient(#ffe27a, #ff7a3c 45%, #ff2e88 80%); box-shadow:0 0 60px #ff2e8866;
+         -webkit-mask:linear-gradient(#000 0 44%, transparent 0) top/100% 100% no-repeat, repeating-linear-gradient(to bottom, #000 0 9px, transparent 9px 13px); }
+  .grid { position:absolute; left:-50%; right:-50%; bottom:0; height:42%; transform:perspective(220px) rotateX(62deg); transform-origin:50% 100%;
+          background:linear-gradient(#2b8cff 0 2px, transparent 2px) 0 0/100% 26px, linear-gradient(90deg, #2b8cff 0 2px, transparent 2px) 0 0/40px 100%; opacity:.55; animation:run 1.2s linear infinite; }
+  @keyframes run { to { background-position:0 26px, 0 0; } }
+  .horizon { position:absolute; left:0; right:0; top:58%; height:2px; background:#5fb6ff; box-shadow:0 0 18px #2b8cff; }
+  h1 { position:absolute; top:18px; left:0; right:0; margin:0; text-align:center; font:800 46px/1 "Segoe UI", Arial, sans-serif; letter-spacing:2px; color:#fff;
+       text-shadow:0 0 6px #2bd8ff, 0 0 22px #2b8cff, 3px 3px 0 #ff2e88; font-style:italic; }
+  .sub { position:absolute; top:70px; left:0; right:0; text-align:center; color:#9fd4ff; font-size:12px; letter-spacing:4px; text-transform:uppercase; }
+  .bottom { position:absolute; left:34px; right:34px; bottom:26px; }
+  .bar { height:10px; border-radius:6px; background:#0b0820; border:1px solid #2b8cff88; overflow:hidden; box-shadow:0 0 12px #2b8cff44; }
+  .fill { height:100%; width:0%; background:linear-gradient(90deg, #2b8cff, #2bd8ff 60%, #ff2e88); box-shadow:0 0 10px #2bd8ff; transition:width .25s ease-out; }
+  .msg { margin-top:8px; color:#cfe6ff; font-size:12px; display:flex; justify-content:space-between; text-shadow:0 1px 2px #000; }
+</style></head>
+<body><div class="card">
+  <div class="sky"><div class="sun"></div></div><div class="horizon"></div><div class="grid"></div>
+  <h1>Digi-Deck</h1><div class="sub">Media Player</div>
+  <div class="bottom"><div class="bar"><div class="fill" id="fill"></div></div><div class="msg"><span id="msg">Starting…</span><span id="pct">0%</span></div></div>
+</div>
+<script>
+  // set(f, text): the bar to f (0-1); between steps it creeps on toward the next one on its own, so it never looks stuck
+  let shown = 0, target = 0;
+  const fill = document.getElementById('fill'), pct = document.getElementById('pct'), msg = document.getElementById('msg');
+  window.set = (f, text) => { target = Math.max(target, Math.min(1, f)); if (text) msg.textContent = text; };
+  setInterval(() => { const goal = Math.min(target + 0.08, 0.98, Math.max(target, shown)); shown += (Math.max(target, Math.min(goal, shown + 0.002)) - shown) * 0.25; if (target >= 1) shown = 1; fill.style.width = (shown * 100).toFixed(1) + '%'; pct.textContent = Math.round(shown * 100) + '%'; }, 40);
+</script>
+</body></html>

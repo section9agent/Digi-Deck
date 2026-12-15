@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https: http:; media-src file: blob: ddmedia:; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https: http:; media-src file: blob: ddmedia:; connect-src blob:">
   <title>Digi-Deck</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -29,20 +29,24 @@
       <button class="mode-card mini" data-mode="reel" title="Reel to reel deck"><img class="ico-img" src="../../assets/menu/reel.png" alt="" draggable="false"><b>Reel to Reel</b></button>
       <button class="mode-card mini" data-mode="md" title="MiniDisc player"><img class="ico-img" src="../../assets/menu/minidisc.png" alt="" draggable="false"><b>MiniDisc</b></button>
     </div>
+    <div class="cards niche row2">
+      <button class="mode-card mini" data-mode="arcade" title="Arcade board player"><img class="ico-img arc" src="../../assets/menu/arcade.png" alt="" draggable="false"><b>Arcade</b></button>
+      <button class="mode-card mini" data-mode="console" title="Console game music player"><img class="ico-img con" src="../../assets/menu/console.png" alt="" draggable="false"><b>Console</b></button>
+      <button class="mode-card mini" data-mode="floppy" title="Floppy disk MIDI player"><img class="ico-img" src="../../assets/menu/floppy.png" alt="" draggable="false"><b>Floppy</b></button>
+    </div>
   </div>
 
   <div id="app" hidden>
     <header class="top">
       <div class="brand">Digi-Deck</div>
-      <div class="seg" id="modeSeg">
-        <button data-mode="vinyl">Vinyl</button><button data-mode="cd">CD</button><button data-mode="cassette">Cassette</button><button data-mode="micro">Micro</button><button data-mode="reel">Reel</button><button data-mode="md">MD</button><button data-mode="dat">DAT</button>
-      </div>
+      <button id="btnDecks" class="deck-sel" title="Back to the deck selector">Deck Selector</button>
       <div class="grp">
         <button id="openFiles">Open files</button>
         <button id="openFolder">Open folder</button>
         <button id="openPlaylist">Open playlist</button>
         <button id="btnClear" title="Unload the current playlist">Clear</button>
         <button id="btnCreate" title="Design a cover, back, J-card, tray card or label for this album">Create art</button>
+        <button id="btnRec" class="rec-btn" title="Record a mixtape: the cassette deck records what is playing (or its AUX input)">● Record</button>
       </div>
       <div class="spacer"></div>
       <div class="grp">
@@ -50,7 +54,7 @@
         <button id="btnAlbums" title="Play a list of whole albums, one after another">Album list</button>
         <button id="btnInfo">Edit info</button>
         <button id="btnArt">View Art</button>
-        <button id="btnSettings" title="Settings">⚙</button>
+        <button id="btnPhone" title="Companion app (phone remote)">📱</button><button id="btnHelp" title="User manual (F1)">?</button><button id="btnSettings" title="Settings">⚙</button>
       </div>
     </header>
     <main class="main">
@@ -61,7 +65,9 @@
     </main>
     <footer class="transport">
       <button id="tPrev" title="Previous">⏮</button>
+      <button id="tRew" class="wind" title="Rewind (again to stop; Play plays from there)">⏪</button>
       <button id="tPlay" class="big" title="Play / Pause (Space)">▶</button>
+      <button id="tFf" class="wind" title="Fast forward (again to stop; Play plays from there)">⏩</button>
       <button id="tNext" title="Next">⏭</button>
       <span id="tCur" class="time">0:00</span>
       <input id="tSeek" type="range" min="0" max="1000" value="0">
@@ -89,6 +95,7 @@
   <script src="microcassette.js"></script>
   <script src="reel.js"></script>
   <script src="shelf.js"></script>
+  <script src="hovername.js"></script>
   <script src="md.js"></script>
   <script src="dotmatrix.js"></script>
   <script src="dat.js"></script>
@@ -99,7 +106,39 @@
   <script src="fx.js"></script>
   <script src="meter.js"></script>
   <script src="albumlist.js"></script>
+  <script src="remote-bridge.js"></script>
   <script src="artcreator.js"></script>
+  <script src="straighten.js"></script>
+  <script src="arcade.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/gltfloader.min.js"></script>
+  <script src="crt.js"></script>
+  <script src="snes3d.js"></script>
+  <script src="box3d.js"></script>
+  <script src="gameplaylists.js"></script>
+  <script src="ps1_3d.js"></script>
+  <script src="gba3d.js"></script>
+  <script src="nes3d.js"></script>
+  <script src="famicom3d.js"></script>
+  <script src="n64_3d.js"></script>
+  <script src="gb3d.js"></script>
+  <script src="gg3d.js"></script>
+  <script src="sms3d.js"></script>
+  <script src="gc3d.js"></script>
+  <script src="dc3d.js"></script>
+  <script src="ps2_3d.js"></script>
+  <script src="saturn3d.js"></script>
+  <script src="segacd3d.js"></script>
+  <script src="gen3d.js"></script>
+  <script src="vb3d.js"></script>
+  <script src="ds3d.js"></script>
+  <script src="webimage.js"></script>
+  <script src="consoles.js"></script>
+  <script src="floppy-art.js"></script>
+  <script src="floppy-model.js"></script>
+  <script src="trackerscreen.js"></script>
+  <script src="floppy.js"></script>
+  <script src="mixtape.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

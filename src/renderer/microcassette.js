@@ -190,10 +190,13 @@
     settle() {
       const v = this.visIndex(); this.flipper.style.transform = 'none';
       this.slots.forEach((el, k) => { el.classList.add('rest'); el.style.visibility = k === v ? 'visible' : 'hidden'; });
+      // (its edges are only for when it turns over: at rest, and sliding out of its case, they showed as a dark box round it)
+      if (this.edges) this.edges.forEach(e => { e.style.visibility = 'hidden'; });
     }
     unsettle() {
       this.flipper.style.transform = `rotateY(${this.rot}deg)`;
       this.slots.forEach(el => { el.classList.remove('rest'); el.style.visibility = 'visible'; });
+      if (this.edges) this.edges.forEach(e => { e.style.visibility = ''; });
     }
     sideLoad(info, side) {
       if (info.type === 'album') return 1;
@@ -326,8 +329,9 @@
     frame(dt, st) {
       this.t += dt;
       const target = (st.playing || st.vphase) && !this.busy ? 1 : 0;
-      // spins up quickly; STOP halts the reels at once (no wind-down)
-      if (target) this.spin += (1 - this.spin) * (1 - Math.exp(-dt * 5)); else this.spin = 0;
+      // spins up quickly; STOP halts the reels at once (no wind-down); fast forward / rewind: the reels race (about 18x), backwards for rewind
+      if (st.winding) this.spin += (18 * st.winding - this.spin) * (1 - Math.exp(-dt * 3));
+      else if (target) this.spin += (1 - this.spin) * (1 - Math.exp(-dt * 5)); else this.spin = 0;
       const frac = S.clamp(st.sideFrac || 0, 0, 1);
       for (const f of this.faces) {
         if (!f) continue;
@@ -351,6 +355,14 @@
     const col = S.colorOf(S.TAPE_COLORS, album.color || 'clear'), info = S.releaseInfo(album, 'micro');
     const load = info.type === 'album' ? 1 : S.clamp(album.tracks.filter(t => t.side === side).reduce((a, t) => a + (t.duration || 0), 0) / 1800, 0.1, 0.7);
     return (await buildFace(album, 'label_' + side.toLowerCase(), side, col, load)).el;
+  };
+  // the shell's outline, filled in the edge colour: stacked between the two faces it gives the tape its thickness in the case animation
+  S.microSlice = async album => {
+    const col = S.colorOf(S.TAPE_COLORS, album.color || 'clear'), clear = col.id === 'clear' || col.id === 'smoke';
+    const b = await backCanvas(col), sh = await shellCanvas(col), c = S.newCanvas(Math.round(TW / 2), Math.round(TH / 2)), x = c.getContext('2d');
+    x.drawImage(b, 0, 0, c.width, c.height); x.drawImage(sh, 0, 0, c.width, c.height);
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = clear ? '#b9c2cc' : S.shade(col.hex, -0.35); x.fillRect(0, 0, c.width, c.height);
+    return c;
   };
   S.microEdge = album => { const col = S.colorOf(S.TAPE_COLORS, album.color || 'clear'); return col.id === 'clear' || col.id === 'smoke' ? '#d9dee455' : S.shade(col.hex, -0.28); };
   S.stages = S.stages || {};
