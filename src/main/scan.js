@@ -13,7 +13,7 @@ async function readTags(file, cacheDir) {
   if (mid.isMidi(file) && mid.shared.midi) { const m = await mid.shared.midi.tags(file); return { ...t, title: m.title, duration: m.duration }; }
   // tracker modules and PC music: the song name (and composer, where the format keeps one) from the file itself
   const trk = require('./tracker');
-  if (trk.isTracker(file) && trk.shared.tracker) { const m = await trk.shared.tracker.tags(file); return { ...t, title: m.title, duration: m.duration, artist: m.artist || '' }; }
+  if (trk.isTracker(file) && trk.shared.tracker) { const m = await trk.shared.tracker.tags(file); return { ...t, title: m.title, duration: m.duration, artist: m.artist || '', subs: m.subs }; }
   try {
     const md = await mm.parseFile(file, { duration: true });
     const c = md.common || {};
@@ -83,6 +83,8 @@ async function scan(req, cacheDir) {
     if (!t.duration && f.duration) t.duration = f.duration;
     return t;
   });
+  // a module with several songs in it (a game soundtrack in one MO3, say): one track per song
+  for (let k = tags.length - 1; k >= 0; k--) if (tags[k].subs) tags.splice(k, 1, ...tags[k].subs.map(x => ({ ...tags[k], ...x, subs: undefined })));
   // tracker / PC / MIDI files that couldn't be read (a player's data file with a music-like extension, a game's song list)
   // are left out, so they don't sit in the list unplayable
   const rendered = p => require('./tracker').isTracker(p) || require('./midi').isMidi(p);

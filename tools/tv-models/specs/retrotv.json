@@ -1,0 +1,16 @@
+{
+ "type": "glb",
+ "file": "<models>/35ba639b-retro_tv.glb",
+ "glass": [
+  "Object_62"
+ ],
+ "finish": {
+  "power": [
+   0.805,
+   0.09,
+   0.1,
+   0.15
+  ],
+  "width": 1000
+ }
+}

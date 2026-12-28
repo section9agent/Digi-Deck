@@ -87,6 +87,8 @@ class Store {
       for (const [col, type] of Object.entries(EXTRA_COLUMNS)) if (!have.has(col)) db.exec(`ALTER TABLE albums ADD COLUMN ${col} ${type}`);
       // albums taken off the shelf, kept by their key: adding the same album again brings back its art and edits (see Library.resolve)
       db.exec('CREATE TABLE IF NOT EXISTS removed(key TEXT PRIMARY KEY, json TEXT, removed INTEGER)');
+      // floppy disks and archives already opened: what was found on each (or that nothing playable was), by its contents
+      if (m === 'floppy') db.exec('CREATE TABLE IF NOT EXISTS disk_scans(key TEXT PRIMARY KEY, version INTEGER, ok INTEGER, method TEXT, tunes TEXT, error TEXT, name TEXT, at INTEGER)');
       this.dbs[m] = db;
     }
   }
@@ -145,6 +147,15 @@ class Store {
     return a;
   }
   // an album taken off the shelf earlier, by its key (or null); forgotten once it's back
+  diskScan(key) {
+    const r = this.db('floppy').prepare('SELECT * FROM disk_scans WHERE key=?').get(key); if (!r) return null;
+    try { r.tunes = JSON.parse(r.tunes || '[]'); } catch { r.tunes = []; } return r;
+  }
+  saveDiskScan(key, r) {
+    this.db('floppy').prepare('INSERT OR REPLACE INTO disk_scans(key,version,ok,method,tunes,error,name,at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(key, r.version, r.ok ? 1 : 0, r.method || '', JSON.stringify(r.tunes || []), r.error || '', r.name || '', Date.now());
+  }
+  forgetDiskScans() { this.db('floppy').exec('DELETE FROM disk_scans'); }
   recall(mode, key) { const r = this.db(mode).prepare('SELECT json FROM removed WHERE key=?').get(key); if (!r) return null; try { return JSON.parse(r.json); } catch { return null; } }
   forgetRemoved(mode, key) { this.db(mode).prepare('DELETE FROM removed WHERE key=?').run(key); }
   // every track path in a player's library (for relinking moved files), and a path changed everywhere it is used

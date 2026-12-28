@@ -4,12 +4,14 @@
 //    brass scratches and patina, anodised flake ...). Wood trim is re-coloured separately. Windows, labels, dark keys stay as they are.
 //  * CSS / SVG players (turntable, CD player): an SVG gradient-map filter on their metal parts, and a texture overlay.
 //  * Displays get the theme's LCD colour; the turntable gets the theme's slipmat.
+//  * The arcade player (arcadecab.js): its plastic takes the ramp, its trim the theme's accent; cab: { body, g, trim } where a theme
+//    wants something else.
 // The Original theme ('metal') leaves everything exactly as it is.
 (function (S) {
   const A = '../../assets/';
   const T = S.SKINS = {
     metal:     { slip: 'slipmat-original.png' },
-    cyberpunk: { soft: ['#2a2440', '#5a4a80', '#a070d0', '#ff7ae8', '#ffe0ff'], ramp: ['#000000', '#0b0912', '#1c1828', '#3a3150', '#ff2bd6'], g: 2.6, edge: '#00f0ff', ink: '#7ff8ff', tex: 'brushed', wood: ['#030304', '#141418', '#26262e'], lcd: '#00f0ff', slip: 'slipmat.png' },
+    cyberpunk: { soft: ['#2a2440', '#5a4a80', '#a070d0', '#ff7ae8', '#ffe0ff'], ramp: ['#000000', '#0b0912', '#1c1828', '#3a3150', '#ff2bd6'], g: 2.6, edge: '#00f0ff', ink: '#7ff8ff', tex: 'brushed', wood: ['#030304', '#141418', '#26262e'], lcd: '#00f0ff', slip: 'slipmat.png', cab: { body: ['#07050d', '#1a1428', '#3a2e60', '#7656b8', '#e2b8ff'], g: 2.3, trim: '#00f0ff' } },
     synthwave: { ramp: ['#12051f', '#4a1270', '#c0307a', '#ff8a5c', '#ffe6b0'], tex: 'brushed', wood: ['#0a0312', '#2a0c40', '#4a1a66'], lcd: '#ff4fd8', slip: 'slipmat-synthwave.png' },
     vaporwave: { ramp: ['#3a2f5c', '#8a6fc0', '#f2a6d8', '#b8f5ea', '#ffffff'], tex: 'soft', wood: ['#7a5fae', '#c38fd8', '#f2c6ec'], lcd: '#7ef9ff', slip: 'slipmat-vaporwave.png' },
     eighties:  { ramp: ['#1a1a1a', '#5a5a58', '#b9b6ad', '#e8e4d8', '#ffffff'], tex: 'brushed', wood: null, lcd: '#ff9f1c', slip: 'slipmat-8ball.png' },
@@ -27,18 +29,18 @@
     aurora:    { ramp: ['#040a14', '#123048', '#1e8a78', '#7affc8', '#eafff8'], g: 1.2, tex: 'brushed', wood: ['#0a1018', '#1a2a34', '#2a3e48'], lcd: '#4affb4', slip: 'slipmat-aurora.png' },
     waterfall: { ramp: ['#1a1e16', '#4a4a32', '#8a7a52', '#c8d8c8', '#f6f0dc'], g: 1.1, tex: 'soft', wood: ['#3a2410', '#5a3a1c', '#7a5430'], lcd: '#a8e0e8', slip: 'slipmat-waterfall.png' },
     tropical:  { ramp: ['#063a4a', '#0a7a90', '#3ad0c8', '#ffe0a0', '#fffbea'], g: 1.1, tex: 'soft', wood: ['#7a5530', '#a87a48', '#d8b078'], lcd: '#ffd060', slip: 'slipmat-tropical.png' },
-    fire:      { ramp: ['#100200', '#5a0e02', '#d8400a', '#ffb02a', '#fff2c0'], g: 1.3, tex: 'brushed', wood: ['#1a0602', '#3a0e04', '#5a1a08'], lcd: '#ff8a1a', slip: 'slipmat-fire.png' },
+    fire:      { ramp: ['#100200', '#5a0e02', '#d8400a', '#ffb02a', '#fff2c0'], g: 1.3, tex: 'brushed', wood: ['#1a0602', '#3a0e04', '#5a1a08'], lcd: '#ff8a1a', slip: 'slipmat-fire.png', cab: { trim: '#ffe04a' } },
     tiedye:    { ramp: ['#3a0a6a', '#ff2a8a', '#ff9a1a', '#3ad85a', '#2ae0ff'], g: 1, tex: 'soft', wood: ['#6a2a8a', '#c83a9a', '#ff8a3a'], lcd: '#ffe23a', slip: 'slipmat-tiedye.png' },
     christmas: { ramp: ['#0a1a12', '#6a0a12', '#c8202a', '#e8c860', '#fff8ec'], g: 1.2, tex: 'soft', wood: ['#2a1a10', '#4a2a18', '#6a3e22'], lcd: '#ffd27a', slip: 'slipmat-christmas.png' },
     halloween: { ramp: ['#0c0612', '#2a1438', '#6a2a7a', '#ff7a1a', '#ffe0b0'], g: 1.2, tex: 'brushed', wood: ['#0c0408', '#1c0c14', '#2c1420'], lcd: '#ff8a1a', slip: 'slipmat-halloween.png' },
-    valentine: { ramp: ['#3a0a1e', '#a0103a', '#ff3a6a', '#ffb0c8', '#fff0f4'], g: 1.1, tex: 'soft', wood: ['#5a1030', '#8a1a48', '#c03a6a'], lcd: '#ff8ab0', slip: 'slipmat-valentine.png' },
+    valentine: { ramp: ['#3a0a1e', '#a0103a', '#ff3a6a', '#ffb0c8', '#fff0f4'], g: 1.1, tex: 'soft', wood: ['#5a1030', '#8a1a48', '#c03a6a'], lcd: '#ff8ab0', slip: 'slipmat-valentine.png', cab: { trim: '#c4103a' } },
     easter:    { ramp: ['#6a5a8a', '#b8a0e0', '#ffc8e4', '#fff6b0', '#ffffff'], g: 1, tex: 'soft', wood: ['#c8a8d8', '#e8c8f0', '#fff0f8'], lcd: '#b07ae0', slip: 'slipmat-easter.png' },
     stpatrick: { ramp: ['#06200e', '#0e5a22', '#2ac84a', '#ffd23a', '#f4fff0'], g: 1.2, tex: 'soft', wood: ['#1a2a10', '#2a4018', '#3a5a22'], lcd: '#5aff7a', slip: 'slipmat-stpatrick.png' },
     july4:     { ramp: ['#060c24', '#0a2a80', '#c8102e', '#e8ecff', '#ffffff'], g: 1.2, tex: 'brushed', wood: ['#0a1030', '#1a2450', '#2a3a70'], lcd: '#ff3a4a', slip: 'slipmat-july4.png' },
-    thanksgiving: { ramp: ['#1e0e06', '#6a2a0a', '#d0701a', '#ffc04a', '#fff0d8'], g: 1.2, tex: 'wood', wood: ['#3a1a08', '#6a3a14', '#9a5a22'], lcd: '#ffa03a', slip: 'slipmat-thanksgiving.png' },
+    thanksgiving: { ramp: ['#1e0e06', '#6a2a0a', '#d0701a', '#ffc04a', '#fff0d8'], g: 1.2, tex: 'wood', wood: ['#3a1a08', '#6a3a14', '#9a5a22'], lcd: '#ffa03a', slip: 'slipmat-thanksgiving.png', cab: { trim: '#8a2a0a' } },
     newyear:   { ramp: ['#06040e', '#2a2438', '#8a7a4a', '#ffd23a', '#fff8e8'], g: 1.3, tex: 'brushed', wood: ['#0a0812', '#1a1424', '#2a2236'], lcd: '#ffd23a', slip: 'slipmat-newyear.png' },
     winamp:    { soft: ['#3a3a50', '#5a5a74', '#8a8aa4', '#c4c4d4', '#ffffff'], ramp: ['#0c0c14', '#22222e', '#3a3a50', '#5a5a74', '#a8a8c0'], g: 1.8, ink: '#d0d0e0', tex: 'brushed', wood: ['#0c0c12', '#1c1c26', '#2c2c3a'], lcd: '#00e800', slip: 'slipmat-llama.png' },
-    xp:        { ramp: ['#0a246a', '#2a5bd7', '#9fbef5', '#eef3fb', '#ffffff'], tex: 'soft', wood: ['#8a96a8', '#c4ccd8', '#eef1f6'], lcd: '#8fd0ff', slip: 'slipmat-xp.png' },
+    xp:        { ramp: ['#0a246a', '#2a5bd7', '#9fbef5', '#eef3fb', '#ffffff'], tex: 'soft', wood: ['#8a96a8', '#c4ccd8', '#eef1f6'], lcd: '#8fd0ff', slip: 'slipmat-xp.png', cab: { trim: '#3aa02c' } },
   };
   const recolorPixels = (...a) => self.recolorPixels(...a);
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

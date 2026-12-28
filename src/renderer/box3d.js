@@ -38,16 +38,31 @@
       d.insert = async () => { if (!d.cart || !this.ready) return ins(); await this.bringIn(); return ins(); };
       d.ejectCart = async () => { if (!d.cart || !d.cartIn || !this.ready) return ej(); await ej(); await this.takeBack(); };
       // (the view a little wider, so the box beside the console is in it)
-      if (this.o.view && d.camView) { d.camView = this.o.view.slice(); if (d.canvas) { const r = d.canvas.getBoundingClientRect(); if (r.width) d.size(r.width, r.height / (1 + (d.lift || 0))); } }
+      if (this.o.view && d.camView) { d.camView0 = d.camView0 || d.camView.slice(); d.camView = this.o.view.slice(); if (d.frameW) d.size(d.frameW, d.frameH); else if (d.canvas) { const r = d.canvas.getBoundingClientRect(); if (r.width) d.size(r.width, r.height / (1 + (d.lift || 0))); } }
       return this;
+    }
+    // on the School TV the box stands on the cart's bottom shelf, its front toward the viewer, the whole time (it opens there, and
+    // the game goes up to the console from it): spot { fx, fy, px } - where its foot is seen in the console's frame, and how tall
+    toShelf(spot) {
+      this.o0 = this.o0 || this.o; this.shelf = spot || null;
+      if (!spot) { this.o = this.o0; if (this.root && !this.deck.cartIn) this.root.visible = false; }
+      if (this.root && this.H) { this.shelfPlace(); this.root.position.set(...this.at); this.root.quaternion.copy(this.yawQ()); if (spot) this.root.visible = true; this.restQ = null; this.lieCtr = null; this.deck.dirty = true; }
+    }
+    shelfPlace() {
+      if (!this.shelf) { this.at = this.o.at.slice(); if (this.o.stand) this.at[1] += this.H / 2; return; }
+      const s = this.shelf, p = this.deck.spotAt(s.fx, s.fy, this.H, s.pxmm ? this.H * s.pxmm : s.px), lean = this.deck.leanAt(p), yaw = this.deck.yawTo(p);
+      this.o = { ...this.o0, stand: true, yaw, lean };
+      // leaning back a little on its bottom back edge: where its middle goes so that edge stays on the shelf at p
+      const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2 - lean), o = new T.Vector3(0, 0, this.H / 2).applyQuaternion(q);
+      const off = new T.Vector3(-o.x, -o.y, -o.z).applyAxisAngle(new T.Vector3(0, 1, 0), yaw); this.at = [p.x + off.x, p.y + off.y, p.z + off.z];
     }
     async setGame(g, img) {
       T = S.C3D.T; const C = S.consoles, F = C.boxOf(g); this.g = g; this.restQ = null; this.lieCtr = null;
       let [W, H, D] = F.box; const k = this.o.scale; W *= k; H *= k; D *= k; this.W = W; this.H = H; this.D = D;
       // the box (rebuilt for each game: the pictures and the size can change)
       if (this.root) { this.deck.g.remove(this.root); }
-      const root = this.root = new T.Group(); this.at = this.o.at.slice(); if (this.o.stand) this.at[1] += H / 2;
-      root.position.set(...this.at); root.quaternion.copy(this.yawQ()); root.visible = false; root.userData.act = 'case'; this.deck.g.add(root);
+      const root = this.root = new T.Group(); this.shelfPlace();
+      root.position.set(...this.at); root.quaternion.copy(this.yawQ()); root.visible = !!this.shelf; root.userData.act = 'case'; this.deck.g.add(root);
       const px = 4 / k, cv = async (f, w, h) => { try { return await f(g, Math.round(w * px), Math.round(h * px)); } catch { return null; } };
       const front = await cv(C.front, W, H), spine = await cv(C.spine, D, F.stand === 'end' ? W : H);
       let back = null; if (g.art && g.art.back) { const im = await S.loadImage(g.art.back).catch(() => null); if (im) { back = document.createElement('canvas'); back.width = Math.round(W * px); back.height = Math.round(H * px); S.drawCover(back.getContext('2d'), im, 0, 0, back.width, back.height); } }
@@ -125,7 +140,7 @@
     }
     // the cartridge lying in the box: its label up, its top toward the top of the box
     // the box's turn on the desk: about the upright (yaw), and stood on its end (stand: its top up, its front to the viewer)
-    yawQ() { const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), this.o.yaw || 0); if (this.o.stand) q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2)); return q; }
+    yawQ() { const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), this.o.yaw || 0); if (this.o.stand) q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2 - (this.o.lean || 0))); return q; }
     lieQuat(inBox) {
       // (label and top are given in the cartridge's parent's frame: turned into the deck's)
       const o = this.o, d = this.deck, par = this.par || d.cart.parent; par.updateMatrixWorld(true);
@@ -166,6 +181,8 @@
     async slide(inn) {
       const r = this.root, [x, y, z] = this.at, c = this.deck.cart, [ax, az] = this.o.away.map(v => v * this.o.scale);
       const follow = () => { c.position.copy(this.lyingPos(0)); };
+      // (on the shelf it's already there, and stays)
+      if (this.shelf) { if (inn) { r.visible = true; c.visible = true; c.quaternion.copy(this.lieQuat()); follow(); } else c.visible = false; this.deck.dirty = true; return; }
       if (inn) { r.visible = true; c.visible = true; c.quaternion.copy(this.lieQuat()); await this.deck.anim(0.6, k => { const e = Math.pow(1 - k, 3); r.position.set(x + ax * e, y, z + az * 0.25 * e); follow(); }); }
       else await this.deck.anim(0.55, k => { const e = k * k; r.position.set(x + ax * e, y, z + az * e); follow(); });
       if (!inn) { r.visible = false; c.visible = false; }
@@ -222,7 +239,8 @@
     gamegear: { view: [90, 270, 690, 90, 105, 0], at: [180, 0, -90], stand: true, pull: 0.7, open: 'top', tray: 'gb', label: [0, 0, -1], top: [0, 1, 0], away: [420, -260] },
     ds: { view: [100, 382, 497, 100, 25, -10], at: [192, 0, 5], open: 'case', openAngle: 1.95, plastic: 0x1d1d20, label: [0, 1, 0], top: [0, 0, -1], away: [420, -260] },
     '3ds': { view: [115, 425, 560, 115, 30, -10], at: [222, 0, 5], open: 'case', openAngle: 1.95, plastic: 0xf2f2f2, inner: 0xe4e4e6, label: [0, 1, 0], top: [0, 0, -1], away: [420, -260] },
-    virtualboy: { view: [420, 560, -620, 40, 210, 0], at: [95, 0, 205], yaw: 3.0, stand: true, pull: 0.7, open: 'top', tray: 'vb', label: [0, 0, 1], top: [0, -1, 0], away: [-520, 260] },
+    // (the Virtual Boy's: stood up to the viewer's right of the stand, its front square to them; the monitor is on the left)
+    virtualboy: { view: [470, 560, -700, 30, 175, 0], at: [-165, 0, -72], yaw: 2.59, stand: true, pull: 0.7, open: 'top', tray: 'vb', label: [0, 0, 1], top: [0, -1, 0], away: [-520, 260] },
   };
   S.GameBox = GameBox;
 })();

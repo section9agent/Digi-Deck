@@ -1,0 +1,21 @@
+{
+ "type": "obj",
+ "file": "<models>/fnv/Tvset/tvset.obj",
+ "mtl": "<models>/fnv/Tvset/tvset.mtl",
+ "finish": {
+  "power": [
+   0.79,
+   0.75,
+   0.1,
+   0.11
+  ],
+  "width": 1000,
+  "shape": [
+   0.115,
+   0.07,
+   0.775,
+   0.535,
+   0.13
+  ]
+ }
+}

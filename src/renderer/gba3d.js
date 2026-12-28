@@ -21,7 +21,7 @@
   // a US GBA label: the box art, with the black GAME BOY ADVANCE strip across the top
   async function makeLabel(g, img) {
     const L = CART.label, px = 14, W = Math.round((L.x1 - L.x0) * px), H = Math.round((L.y1 - L.y0) * px), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart);
+    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart, W / H);
     if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, 0, W, H); return c; }
     const front = g.art && g.art.front ? await img(g.art.front) : null;
     if (front) { const k = Math.max(W / front.width, H / front.height); x.drawImage(front, (W - front.width * k) / 2, (H - front.height * k) * 0.4, front.width * k, front.height * k); }

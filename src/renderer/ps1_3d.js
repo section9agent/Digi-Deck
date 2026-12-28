@@ -34,6 +34,71 @@
     x.restore();
   }
 
+  // ---- the PlayStation's own jewel case and disc: the US (NTSC) model from sodaraptor's free "PSX Jewel Case" pack, converted by
+  // tools/psx-case/build.py (assets/consoles/models/ps1/psx-case.json and psx-case/). Its pictures are the pack's templates - the
+  // case's chrome hinge, clear plastic and edges, the disc's hub and shine - with holes where the game's own cover, back, spine
+  // and disc label are drawn behind them. Loaded once, for every PlayStation game.
+  let kitP = null;
+  function psxKit() {
+    if (kitP) return kitP;
+    kitP = (async () => {
+      const { T } = S.C3D, bytes = b => b instanceof Uint8Array ? b : new Uint8Array(b), text = async n => new TextDecoder().decode(bytes(await window.api.conModel(n)));
+      const m = JSON.parse(await text('ps1/psx-case.json')), reg = JSON.parse(await text('ps1/psx-case/regions.json'));
+      const pic = async n => createImageBitmap(new Blob([bytes(await window.api.conModel('ps1/psx-case/' + n + '.webp'))], { type: 'image/webp' }));
+      const tpl = {}; for (const k of ['front', 'back', 'promo', 'inner', 'disc-front', 'disc-back']) tpl[k] = await pic(k);
+      const geo = {};
+      for (const [k, p] of Object.entries(m.parts)) {
+        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p.pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(p.nrm, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(p.uv, 2));
+        g.computeBoundingSphere(); geo[k] = g;
+      }
+      return { m, reg, tpl, geo };
+    })().catch(e => { kitP = null; throw e; });
+    return kitP;
+  }
+  // a picture: the template drawn over what `under` paints (the game's art in the template's holes)
+  function sheet(tpl, under) { const c = S.newCanvas(tpl.width, tpl.height), x = c.getContext('2d'); x.fillStyle = '#0a0a0c'; x.fillRect(0, 0, c.width, c.height); under(x); x.drawImage(tpl, 0, 0); return c; }
+  const into = (x, im, [x0, x1, y0, y1], src) => src ? x.drawImage(im, src[0], src[1], src[2], src[3], x0, y0, x1 - x0 + 1, y1 - y0 + 1) : x.drawImage(im, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  // a US spine: black, the PlayStation mark at the top, the title reading down
+  function makeSpine(g, w, h) {
+    const c = S.newCanvas(w, h), x = c.getContext('2d'); x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, w, h);
+    psLogo(x, w / 2, w * 0.75, w * 0.7);
+    x.save(); x.translate(w / 2, h * 0.16); x.rotate(Math.PI / 2); x.fillStyle = '#fff'; x.textBaseline = 'middle';
+    let fs = Math.round(w * 0.42); x.font = `700 ${fs}px "Segoe UI", Arial, sans-serif`; const t = String(g.title || '').toUpperCase();
+    while (x.measureText(t).width > h * 0.78 && fs > 8) { fs--; x.font = `700 ${fs}px "Segoe UI", Arial, sans-serif`; }
+    x.fillText(t, 0, 0); x.restore(); return c;
+  }
+  function makeBack(g, w, h) {
+    const c = S.newCanvas(w, h), x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#16213f'); gr.addColorStop(1, '#05060c');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h); x.fillStyle = '#e8ecff'; x.font = `700 ${Math.round(h * 0.07)}px "Segoe UI", Arial, sans-serif`; x.textAlign = 'center';
+    x.fillText(String(g.title || ''), w / 2, h * 0.2, w * 0.86); if (g.publisher) { x.font = `${Math.round(h * 0.035)}px "Segoe UI", Arial, sans-serif`; x.fillStyle = '#9aa6cc'; x.fillText(g.publisher + (g.year ? ' · ' + g.year : ''), w / 2, h * 0.28); }
+    return c;
+  }
+  // a tray card scan with its two spines (wider than the back alone): the middle is the back, the ends the spines
+  const SPINE = 6.5 / 150.5;
+  async function psxArt(g, img, kit) {
+    const R = kit.reg, A = g.art || {};
+    const front = A.front ? await img(A.front) : null, backIm = A.back ? await img(A.back) : null, tray = A.tray ? await img(A.tray) : null, spineIm = A.spine ? await img(A.spine) : null;
+    const cover = front || (S.cdCaseArt ? await S.cdCaseArt(null, { title: g.title, artist: g.publisher || 'PlayStation' }) : makeBack(g, 1000, 1000));
+    // the back: the back picture, or the tray card's middle; the spine: the spine picture, a tray card's (or wide back's) end, or one made
+    const wide = im => im && im.width / im.height > 1.22, card = wide(backIm) ? backIm : tray && wide(tray) ? tray : null;
+    const back = card ? { im: card, src: [card.width * SPINE, 0, card.width * (1 - 2 * SPINE), card.height] } : backIm || tray ? { im: backIm || tray } : { im: makeBack(g, 1200, 940) };
+    const sw = R.spine[1] - R.spine[0] + 1, sh = R.spine[3] - R.spine[2] + 1;
+    let spine;
+    if (spineIm) { const c = S.newCanvas(sw, sh), x = c.getContext('2d'); if (spineIm.width > spineIm.height) { x.translate(sw, 0); x.rotate(Math.PI / 2); x.drawImage(spineIm, 0, 0, sh, sw); } else x.drawImage(spineIm, 0, 0, sw, sh); spine = c; }
+    else if (card) { const c = S.newCanvas(sw, sh); c.getContext('2d').drawImage(card, card.width * (1 - SPINE), 0, card.width * SPINE, card.height, 0, 0, sw, sh); spine = c; }
+    else spine = makeSpine(g, sw, sh);
+    // the disc: its scan, or the label Digi-Deck makes (the cover with the PlayStation band), filling the template's disc
+    const label = A.disc ? await img(A.disc) : await discLabel({ ...g, art: { ...A, disc: null } }, img);
+    const D = R.disc, d = (D.r + 4) * 2;
+    return {
+      front: sheet(kit.tpl.front, x => into(x, cover, R.front)),
+      back: sheet(kit.tpl.back, x => { into(x, back.im, R.back, back.src); into(x, spine, R.spine); }),
+      // inside the lid: the booklet's back - the cover again, dimmed, as the inside pages usually are darker
+      promo: sheet(kit.tpl.promo, x => { into(x, cover, R.promo); x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(R.promo[0], R.promo[2], R.promo[1] - R.promo[0] + 1, R.promo[3] - R.promo[2] + 1); }),
+      disc: sheet(kit.tpl['disc-front'], x => { x.save(); x.beginPath(); x.arc(D.c[0], D.c[1], D.r + 2, 0, Math.PI * 2); x.clip(); x.drawImage(label, D.c[0] - d / 2, D.c[1] - d / 2, d, d); x.restore(); }),
+    };
+  }
+
   class Ps1Deck extends S.C3D.Deck3D {
     constructor(o) { super(o); this.L = { ...LID }; this.CA = { ...CASE_AT }; this.caseW = 142; this.caseD = 125; this.discR = 60; this.lift = 0.9; this.discIn = false; this.lidOpen = false; this.spin = 0; this.camView = [60, 360, 560, 56, 14, 4]; this.tips = { power: 'POWER', reset: 'RESET', open: 'OPEN', case: 'Take the disc out' }; }
     build() {
@@ -83,6 +148,21 @@
         this.add(rbox(14, 0.8, 52, 0.3), mat(0x15161a), this.L.x, this.L.y - 0.2, this.L.z + 32);
       } else this.lid = new T.Group();
       this.btns = btn || new T.Group(); this.power = this.open = this.reset = this.btns; this.dirty = true;
+      // the PlayStation's games: its own jewel case and disc (the disc consoles built on this deck keep theirs)
+      if (this.constructor === Ps1Deck) try { await this.psxCase(); } catch (e) { console.warn('psx case model', e); }
+    }
+    // the jewel case from the model: the tray (back and inside) and the lid (front and booklet) on its hinge down the left
+    async psxCase() {
+      const { T } = S.C3D, K = await psxKit(), C = this.case, M = K.m;
+      for (const o of [...C.children]) C.remove(o);
+      const mat = () => new T.MeshStandardMaterial({ roughness: 0.32, metalness: 0, side: T.DoubleSide });
+      const part = (k, parent) => { const ms = new T.Mesh(K.geo[k], mat()); ms.castShadow = ms.receiveShadow = true; parent.add(ms); return ms; };
+      this.px = { kit: K, back: part('back', C), inner: part('inner', C) };
+      this.caseLid = new T.Group(); this.caseLid.position.set(...M.hinge); C.add(this.caseLid);
+      this.px.front = part('front', this.caseLid); this.px.promo = part('promo', this.caseLid);
+      const inner = new T.CanvasTexture(K.tpl.inner); inner.encoding = T.sRGBEncoding; inner.anisotropy = 8; this.px.inner.material.map = inner;
+      this.caseTh = M.disc.at[1];
+      if (this.game) await this.setGame(this.game, this.gameImg);
     }
     // the buttons are one piece of the model: what's under a click is worked out from where it lands
     actAt(p) {
@@ -93,6 +173,8 @@
     // the game: its disc label and the case front
     async setGame(g, img) {
       const { T } = S.C3D;
+      this.game = g; this.gameImg = img;
+      if (this.px) return this.psxGame(g, img);
       this.disc.clear();
       const lab = await (this.discLabel || discLabel)(g, img), top = new T.CanvasTexture(lab); top.encoding = T.sRGBEncoding; top.anisotropy = 8;
       const geo = new T.CylinderGeometry(this.discR, this.discR, 1.2, 96), black = new T.MeshStandardMaterial({ color: 0x08080a, roughness: 0.25, metalness: 0.3 });
@@ -106,12 +188,55 @@
         const p = new T.Mesh(new T.PlaneGeometry(this.caseW, this.caseD), new T.MeshStandardMaterial({ map: t, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }));
         p.rotation.x = -Math.PI / 2; p.position.set(this.caseW / 2, (this.caseTh || 4.5) + 0.1, 0); this.caseLid.add(p); this.coverPlane = p;
       }
-      this.placeDiscInCase(); this.disc.visible = !!this.case.visible; this.dirty = true;
+      this.placeDiscInCase(); this.disc.visible = !!this.case.visible; this.dirty = true; this.shelfRest();
+    }
+    // a PlayStation game on the model: its pictures painted into the templates, its disc
+    async psxGame(g, img) {
+      const { T } = S.C3D, P = this.px, art = await psxArt(g, img, P.kit), tex = c => { const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t; };
+      for (const [k, c] of [['front', art.front], ['back', art.back], ['promo', art.promo]]) { const m = P[k].material; if (m.map) m.map.dispose(); m.map = tex(c); m.needsUpdate = true; }
+      this.disc.clear();
+      if (!P.discBack) { P.discBack = tex(P.kit.tpl['disc-back']); }
+      if (P.discTex) P.discTex.dispose(); P.discTex = tex(art.disc);
+      const df = new T.Mesh(P.kit.geo.discFront, new T.MeshStandardMaterial({ map: P.discTex, roughness: 0.3, metalness: 0.15, side: T.DoubleSide }));
+      const db = new T.Mesh(P.kit.geo.discBack, new T.MeshStandardMaterial({ map: P.discBack, roughness: 0.15, metalness: 0.5, side: T.DoubleSide }));
+      df.castShadow = db.castShadow = true; this.disc.add(df, db);
+      if (!this.discIn) this.placeDiscInCase(); this.disc.visible = this.discIn || !!this.case.visible; this.dirty = true; this.shelfRest();
     }
     // where the disc sits: in the case's tray, or on the console's spindle (world positions, the case turned as it lies)
-    inCase() { const a = this.CA.ry, x = this.dvd ? 0 : -7; return [this.CA.x + x * Math.cos(a), (this.caseTh || 4.5) + 0.9 + (this.dvd ? 1.4 : 0), this.CA.z - x * Math.sin(a)]; }
+    inCase() {
+      if (this.px) { const a = this.CA.ry, [lx, ly, lz] = this.px.kit.m.disc.at; return [this.CA.x + lx * Math.cos(a) + lz * Math.sin(a), (this.CA.y || 0) + ly, this.CA.z - lx * Math.sin(a) + lz * Math.cos(a)]; }
+      const a = this.CA.ry, x = this.dvd ? 0 : -7; return [this.CA.x + x * Math.cos(a), (this.CA.y || 0) + (this.caseTh || 4.5) + 0.9 + (this.dvd ? 1.4 : 0), this.CA.z - x * Math.sin(a)];
+    }
     placeDiscInCase() { this.disc.position.set(...this.inCase()); this.disc.rotation.set(0, this.CA.ry, 0); }
+    // on the School TV the case stands on the cart's bottom shelf, its front toward the viewer: to give up its disc it tips back
+    // onto its back (turned about its front foot) and opens there; after, it stands up again
+    toShelf(spot) {
+      if (!this.case) return; this.CA0 = this.CA0 || { ...this.CA }; this.shelf = spot || null;
+      if (!spot) { this.CA = { ...this.CA0 }; this.poseCase(0); if (!this.discIn) { this.case.visible = false; this.disc.visible = false; } this.dirty = true; return; }
+      const cd = this.caseD, p = this.spotAt(spot.fx, spot.fy, cd, spot.pxmm ? cd * spot.pxmm : spot.px), ry = this.yawTo(p);
+      // (p: the front foot as it stands; the case's middle, lying, is half its height back from there)
+      this.CA = { x: p.x - Math.sin(ry) * cd / 2, y: p.y, z: p.z - Math.cos(ry) * cd / 2, ry }; this.up = 1 + this.leanAt(p) / (Math.PI / 2);
+      this.shelfRest();
+    }
+    shelfRest() {
+      if (!this.shelf || !this.case) return;
+      if (!this.game && !this.discIn) { this.case.visible = false; return; }
+      this.case.visible = true; if (!this.discIn) { this.poseCase(this.up || 1); this.placeDiscInCase(); this.disc.visible = false; } this.dirty = true;
+    }
+    // the case's pose: tip 0 lying (as it always lies), 1 standing up on its front edge
+    poseCase(tip) {
+      const { T } = S.C3D, C = this.case, a = this.CA, cd = this.caseD, th = tip * Math.PI / 2;
+      const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), a.ry).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), th));
+      const o = new T.Vector3(0, cd / 2 * Math.sin(th), cd / 2 * (1 - Math.cos(th))).applyAxisAngle(new T.Vector3(0, 1, 0), a.ry);
+      C.quaternion.copy(q); C.position.set(a.x + o.x, (a.y || 0) + o.y, a.z + o.z); this.dirty = true;
+    }
     async showCase(on) {
+      if (this.shelf) {
+        const C = this.case, d = this.discIn ? null : this.disc; C.visible = true;
+        if (on) { const U = this.up || 1; await this.anim(0.5, k => this.poseCase(U * (1 - (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)))); if (d) { this.placeDiscInCase(); d.visible = true; } }
+        else { if (d) d.visible = false; const U = this.up || 1; await this.anim(0.5, k => this.poseCase(U * (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2))); }
+        return;
+      }
       const C = this.case, d = this.discIn ? null : this.disc, at = this.inCase();
       const move = f => { C.position.x = this.CA.x + 260 * f; if (d) d.position.x = at[0] + 260 * f; };
       if (on) { C.visible = true; if (d) d.visible = true; await this.anim(0.45, k => move(Math.pow(1 - k, 3))); }

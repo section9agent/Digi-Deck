@@ -33,18 +33,44 @@
   const sysLogo = g => (g.family === 'naomi' && g.naomi2 ? 'naomi2.png' : g.family === 'neogeo' && g.art && g.art.variant === 'aes' ? 'neogeo-aes.png' : SYS_LOGO[g.family]) || (g.family === 'regular' && /capcom/i.test(g.maker || '') ? 'capcom.png' : null);   // other Capcom boards: Capcom's
   const ORDER = ['regular', 'neogeo', 'igs', 'pgm2', 'cps1', 'cps2', 'cps3', 'f3', 'ms32', 'atomiswave', 'naomi', 'model1', 'model2', 'model3'];
 
-  // sound chips: how many voices get an LED bar, and a short name for the chip print
+  // sound chips, by the names MAME gives them: a short name for the print on the chip, how many voices it has (0: it isn't that kind of
+  // thing, or it isn't known), how it makes its sound (which also colours its meters), and the words for that when it's more than one way
+  const FMP = 'FM + PSG', FMA = 'FM + PSG + ADPCM';
   const CHIPS = [
-    [/YM2151/, 'YM2151', 8, 'fm'], [/YM2610/, 'YM2610', 13, 'fm'], [/YM2612|YM3438/, 'YM2612', 6, 'fm'], [/YM2203/, 'YM2203', 6, 'fm'], [/YM2608/, 'YM2608', 9, 'fm'],
-    [/YM3812|YM3526|Y8950/, 'YM3812', 9, 'fm'], [/YMF262/, 'YMF262', 12, 'fm'], [/YMF271/, 'YMF271', 12, 'fm'], [/YMF278/, 'YMF278B', 12, 'pcm'], [/YM2413/, 'YM2413', 9, 'fm'],
-    [/YMZ280B/, 'YMZ280B', 8, 'pcm'], [/QSound/i, 'DL-1425 QSOUND', 16, 'pcm'], [/MSM6295/, 'OKI M6295', 4, 'pcm'], [/MSM5205/, 'MSM5205', 1, 'pcm'], [/K054539/, 'K054539', 8, 'pcm'],
-    [/ICS2115/, 'ICS2115', 16, 'pcm'], [/YMZ774/, 'YMZ774', 16, 'pcm'], [/AICA/, 'AICA', 16, 'pcm'], [/ES5505|ES5506/, 'ES5505', 16, 'pcm'], [/CPS3/, 'CPS3 SOUND', 16, 'pcm'], [/C140|C219/, 'C140', 16, 'pcm'],
-    [/SegaPCM/i, 'SEGA PCM', 16, 'pcm'], [/Namco/, 'NAMCO WSG', 8, 'psg'], [/AY-?3-8910|AY8910|YM2149/, 'AY-3-8910', 3, 'psg'], [/SN76489|SN76496/, 'SN76489', 4, 'psg'],
-    [/POKEY/, 'POKEY', 4, 'psg'], [/K007232/, 'K007232', 2, 'pcm'], [/UPD7759/, 'uPD7759', 1, 'pcm'], [/DAC/, 'DAC', 2, 'pcm'], [/Discrete/i, 'DISCRETE', 3, 'psg'], [/Samples/i, 'SAMPLES', 4, 'pcm'],
-    [/CD\/DA/, 'CD-DA', 2, 'pcm']
+    [/YM2151/, 'YM2151', 8, 'fm'], [/YM2610B/, 'YM2610B', 16, 'fm', FMA], [/YM2610/, 'YM2610', 14, 'fm', FMA], [/YM3438/, 'YM3438', 6, 'fm'], [/YM2612/, 'YM2612', 6, 'fm'], [/YM2203/, 'YM2203', 6, 'fm', FMP], [/YM2608/, 'YM2608', 16, 'fm', FMA],
+    [/YM3526/, 'YM3526', 9, 'fm'], [/Y8950/, 'Y8950', 10, 'fm', 'FM + ADPCM'], [/YM3812/, 'YM3812', 9, 'fm'], [/YMF262/, 'YMF262', 18, 'fm'], [/YMF271/, 'YMF271', 12, 'fm', 'FM + PCM'], [/YMF278/, 'YMF278B', 42, 'pcm', 'PCM + FM'], [/YM2413/, 'YM2413', 9, 'fm'],
+    [/SCSP|YMF292/, 'YMF292 SCSP', 32, 'pcm', 'PCM + FM'], [/YMW-?258/, 'YMW-258 MULTIPCM', 28, 'pcm'], [/AICA/, 'AICA', 64, 'pcm'], [/YMZ280B/, 'YMZ280B', 8, 'pcm', 'ADPCM'], [/YMZ77(\d)/, 'YMZ77$1', { 0: 8, 4: 16 }, 'pcm'], [/YMZ284/, 'YMZ284', 3, 'psg'],
+    [/QSound/i, 'DL-1425 QSOUND', 16, 'pcm'], [/CPS3/, 'CPS3 SOUND', 16, 'pcm'], [/MSM(6295|5205|6376|9810|6585|6258|6588|6650)/, 'OKI M$1', { 6295: 4, 5205: 1, 6376: 2, 9810: 8, 6585: 1, 6258: 1, 6588: 1, 6650: 2 }, 'pcm', 'ADPCM'], [/MSM5232/, 'MSM5232', 8, 'psg'],
+    [/K054539/, 'K054539', 8, 'pcm'], [/K053260/, 'K053260', 4, 'pcm'], [/K007232/, 'K007232', 2, 'pcm'], [/K005289/, 'K005289', 2, 'psg', 'WAVETABLE'], [/K051649/, 'K051649 SCC', 5, 'psg', 'WAVETABLE'], [/VLM5030/, 'VLM5030', 1, 'speech'], [/UPD77(5[1-9])/i, 'uPD77$1', 1, 'pcm', 'ADPCM'],
+    [/ICS2115/, 'ICS2115', 32, 'pcm'], [/ES(550[356])/, 'ES$1', 32, 'pcm'], [/Sega ?PCM/i, 'SEGA PCM', 16, 'pcm'], [/RF5C(\d+)/, 'RF5C$1', { 68: 8, 164: 8, 400: 32 }, 'pcm'], [/BSMT2000/, 'BSMT2000', 12, 'pcm'], [/X1-010/, 'X1-010', 16, 'pcm'], [/GA20/, 'GA20', 4, 'pcm'], [/HuC6280/, 'HuC6280', 6, 'psg', 'WAVETABLE'],
+    [/Namco C?(140|219|352)/, 'NAMCO C$1', { 140: 24, 219: 16, 352: 32 }, 'pcm'], [/63701X/, 'NAMCO 63701X', 2, 'pcm'], [/Namco (15xx|CUS30)/, 'NAMCO $1', 8, 'psg', 'WAVETABLE'], [/Namco/, 'NAMCO WSG', 3, 'psg', 'WAVETABLE'], [/AY8930/, 'AY8930', 3, 'psg'], [/AY-?3-(89\d\d)/, 'AY-3-$1', 3, 'psg'], [/YM2149/, 'YM2149', 3, 'psg'],
+    [/SN(76489|76496)/, 'SN$1', 4, 'psg'], [/SN76477/, 'SN76477', 1, 'psg'], [/VDP/, 'SEGA PSG', 4, 'psg'], [/SAA1099/, 'SAA1099', 6, 'psg'], [/RP2A0/, 'RP2A03', 5, 'psg', 'PSG + DPCM'], [/POKEY/, 'POKEY', 4, 'psg'], [/PlayStation 2/, 'SPU2', 48, 'pcm', 'ADPCM'], [/PlayStation/, 'SPU', 24, 'pcm', 'ADPCM'], [/S-DSP/, 'S-DSP', 8, 'pcm', 'ADPCM'], [/Paula/, 'PAULA', 4, 'pcm'],
+    [/ZSG-2/, 'ZSG-2', 48, 'pcm'], [/QS1000/, 'QS1000', 32, 'pcm'], [/KS0164/, 'KS0164', 32, 'pcm'], [/GAE1|CG1V/, 'GAELCO GAE1', 7, 'pcm'], [/CEM3394/, 'CEM3394', 1, 'psg', 'ANALOG SYNTH'], [/L7A1045/, 'L7A1045', 32, 'pcm'], [/I5000 Sound/, 'IMAGETEK I5000', 16, 'pcm', 'ADPCM'],
+    [/(TMS5[12]\d\d\w?)/, '$1', 1, 'speech'], [/HC-?55516/, 'HC-55516', 1, 'speech'], [/MC341[78]/, 'MC3417', 1, 'speech'], [/SP0250/, 'SP0250', 1, 'speech'], [/SP0256/, 'SP0256', 1, 'speech'], [/Votrax (SC-01)/, 'VOTRAX $1', 1, 'speech'], [/S14001A/, 'S14001A', 1, 'speech'], [/Digitalker/, 'DIGITALKER', 1, 'speech'],
+    // Williams' and Midway's DCS: one processor mixes four channels into its converter (two converters: stereo)
+    [/DMA-driven DAC/, 'DCS', 4, 'pcm', '', true], [/Digital Sound Board/, 'DSB', 2, 'pcm', 'MPEG', true], [/MPEG|MP3/i, 'MPEG DECODER', 2, 'pcm', 'MPEG', true], [/title theme/i, 'THEME SAMPLE', 1, 'pcm'], [/cassette/i, 'CASSETTE', 2, 'pcm', 'TAPE', true], [/DAC/, 'DAC', 1, 'pcm'],
+    [/Discrete|Netlist|Custom Sound/i, 'ANALOG CIRCUITS', 0, 'psg', 'ANALOG'], [/^Samples/i, 'SAMPLES', 0, 'pcm', 'RECORDED'], [/CD\/DA/, 'CD AUDIO', 2, 'pcm', 'CD', true], [/LD-?V\d|LDP-\d|PR-?\d{4}|22VP93/, 'LASERDISC', 2, 'pcm', 'DISC AUDIO', true]
   ];
-  const chipOf = name => { for (const [re, label, ch, kind] of CHIPS) if (re.test(name)) return { name, label, ch, kind }; return { name, label: name.toUpperCase().slice(0, 12), ch: 2, kind: 'psg' }; };
-  const soundChips = g => { const seen = new Set(), out = []; for (const n of g.chips || []) { const c = chipOf(n); if (seen.has(c.label)) continue; seen.add(c.label); out.push(c); } return out.length ? out : [chipOf('Sound')]; };
+  const chipOf = name => {
+    for (const [re, label, ch, kind, what, whole] of CHIPS) { const m = re.exec(name); if (m) return { name, label: label.replace('$1', m[1]), ch: typeof ch === 'object' ? ch[m[1]] || 8 : ch, kind, what: what || kind.toUpperCase(), whole: !!whole }; }
+    const t = name.toUpperCase().replace(/^(YAMAHA|TEXAS INSTRUMENTS|TI|OKI|NEC|SEGA|RICOH|SANYO|HUDSON SOFT|PHILIPS|SAMSUNG|IREM|SETA) (?=\S*\d)/, ''); let l = t.slice(0, 18); if (t.length > 18 && t[18] !== ' ' && l.lastIndexOf(' ') > 6) l = l.slice(0, l.lastIndexOf(' ')); return { name, label: l.trim(), ch: 0, kind: 'psg', what: '' };
+  };
+  // a game's chips, one entry for each kind: how many there are (q), how many voices they have together, their speed. MAME's list also has
+  // things that make no sound of their own: the filters on the way to the amplifier, the whole sound board the chips are on, effects
+  // processors. They're left out (a sound board stays when it's all there is; Sega's Digital Sound Board, which plays MPEG music, always does)
+  const NOT_CHIP = /\bfilter\b/i, BOARD = /(?<!digital )sound (board|system|program card)|interface$|TMS57002/i;
+  const soundChips = g => {
+    const given = g.hw && g.hw.chips && g.hw.chips.length ? g.hw.chips : (g.chips || []).map(name => ({ name, q: 1, clock: '' })), all = given.filter(p => !NOT_CHIP.test(p.name)), real = all.filter(p => !BOARD.test(p.name)), out = [];
+    for (const p of real.length ? real : all) { const c = chipOf(p.name), same = out.find(x => x.label === c.label); if (same) same.q += p.q; else out.push({ ...c, q: p.q, clock: p.clock || '' }); }
+    if (!out.length) out.push({ ...chipOf('Sound'), q: 1, clock: '' });
+    for (const c of out) { c.voices = c.whole ? c.ch : c.ch * c.q; c.count = c.q > 1 && !c.whole && c.ch ? c.q + ' × ' : ''; } return out;
+  };
+  // the board: its name (a Neo Geo game's by whether it's shelved as an AES or an MVS cartridge), and its processors. (Until a library has
+  // been read again there's only the family to go by.)
+  const boardName = g => { const b = (g.hw && g.hw.board) || ''; return b ? g.family === 'neogeo' ? b.replace(/^SNK Neo Geo(?= \(bootleg\)|$)/, 'SNK Neo Geo ' + (isAes(g) ? 'AES' : 'MVS')) : b : (FAM[g.family] || FAM.regular).label.replace(/^Arcade boards$/, 'Arcade board'); };
+  const cpusOf = g => g.hw && g.hw.cpus && g.hw.cpus.length ? g.hw.cpus : (FAM[g.family] || FAM.regular).cpu.map(n => ({ n, note: '', q: 1, clock: '', snd: false }));
+  // (each one on its own, for drawing them: a board with six processors shows six chips, but never more than `most`)
+  const each = (list, most) => { const l = list.flatMap(c => Array(Math.max(1, c.q)).fill(c)); return l.length <= most ? l.map(c => ({ ...c, count: '' })) : list.slice(0, most); };
 
   // ---------------------------------------------------------------- small drawing helpers
   const hash = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -74,73 +100,102 @@
     rr(x, X + W * 0.12, Y + H * 0.18, W * 0.76, H * 0.64, 2); x.fillStyle = '#efe9d8'; x.fill();
     x.fillStyle = '#333'; x.font = `600 ${Math.min(8, H * 0.24)}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, X + W / 2, Y + H / 2);
   }
-  // the board itself (no art): solder-mask green with traces, chips, ROMs and a JAMMA-style edge on the right (the end that plugs in)
+  // a board with no photo, drawn as it stands in the player: its green with the traces, the game's own chips, a bank of ROMs, rows of
+  // small logic, the amplifier in its corner, and the edge connector at its foot
   function pcbCanvas(g, W, H, opts = {}) {
-    const c = S.newCanvas(W, H), x = c.getContext('2d'), F = FAM[g.family] || FAM.regular, R = rng(hash(g.name));
-    const base = F.pcb, gg = x.createLinearGradient(0, 0, W, H); gg.addColorStop(0, S.shade(base, 0.12)); gg.addColorStop(1, S.shade(base, -0.18));
-    rr(x, 0, 0, W, H, 6); x.fillStyle = gg; x.fill();
-    // traces
-    x.strokeStyle = S.shade(base, 0.22); x.globalAlpha = 0.55; x.lineWidth = 1.2;
-    for (let i = 0; i < 70; i++) { let px = R() * W, py = R() * H; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 3; k++) { if (R() < 0.5) px += (R() - 0.5) * W * 0.4; else py += (R() - 0.5) * H * 0.4; x.lineTo(px, py); } x.stroke(); }
-    x.globalAlpha = 1;
-    // mounting holes
-    for (const [hx, hy] of [[12, 12], [W - 12, 12], [12, H - 12], [W - 12, H - 12]]) { x.beginPath(); x.arc(hx, hy, 5, 0, TAU); x.fillStyle = '#c9b778'; x.fill(); x.beginPath(); x.arc(hx, hy, 2.6, 0, TAU); x.fillStyle = '#0b0b0b'; x.fill(); }
-    // edge connector on the right
-    const ew = Math.max(10, W * 0.035); x.fillStyle = S.shade(base, -0.3); x.fillRect(W - ew - 2, H * 0.08, ew + 2, H * 0.84);
-    for (let y = H * 0.1; y < H * 0.9; y += 6) { x.fillStyle = '#d6b35a'; x.fillRect(W - ew, y, ew, 4); }
-    // chips: CPUs, sound chips, a bank of ROMs
-    const pad = 18, cols = [], rx = pad, rw = W - ew - pad * 2;
-    let cx = rx, cy = pad + 6;
-    for (const n of F.cpu) { const w = Math.min(rw * 0.24, 110), h = Math.min(H * 0.2, 44); chip(x, cx, cy, w, h, n, g.family === 'regular' ? '' : F.short); cx += w + 14; }
-    cx = rx; cy += Math.min(H * 0.2, 44) + 18;
-    for (const sc of soundChips(g)) { const w = Math.min(rw * 0.22, 96), h = Math.min(H * 0.16, 36); if (cx + w > rx + rw) { cx = rx; cy += h + 14; } chip(x, cx, cy, w, h, sc.label, ''); cols.push({ x: cx, y: cy, w, h }); cx += w + 14; }
-    cy += Math.min(H * 0.16, 36) + 16;
-    const n = 4 + Math.floor(R() * 6), ew2 = Math.min(rw / (n + 1), 52), eh = Math.min(H - cy - pad, 28);
-    if (eh > 12) for (let i = 0; i < n; i++) eprom(x, rx + i * (ew2 + 8), cy, ew2, eh, g.name.toUpperCase().slice(0, 4) + '-' + (i + 1));
-    // silkscreen
-    x.fillStyle = '#ffffffcc'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = `700 ${Math.max(9, H * 0.045)}px Arial`;
-    x.fillText(((g.maker || '').split(/[ (/]/)[0] + ' ' + (g.year || '')).toUpperCase(), rx, H - 9);
-    x.textAlign = 'right'; x.fillText(g.name.toUpperCase() + (opts.noTitle ? '' : '  ·  ' + shortTitle(g).toUpperCase()).slice(0, 60), W - ew - 12, H - 9);
+    const c = S.newCanvas(W, H), x = c.getContext('2d'), F = FAM[g.family] || FAM.regular, R = rng(hash(g.name)), u = Math.min(W, H) / 300, w = W / u, foot = H / u * 0.036, h = H / u - foot, base = F.pcb, M = 15;
+    const lit = (x0, y0, x1, y1, ...st) => { const q = x.createLinearGradient(x0, y0, x1, y1); st.forEach((v, i) => q.addColorStop(i / (st.length - 1), v)); return q; }; x.scale(u, u);
+    // the contacts, on a tongue narrower than the board
+    const a = w * 0.17, b = w * 0.83, gold = lit(0, h - 3, 0, h + foot, '#a9833a', '#f0d68a', '#c79f49'); x.fillStyle = S.shade(base, -0.3); x.fillRect(a, h - 4, b - a, foot + 4);
+    x.fillStyle = lit(0, 0, w, h, S.shade(base, 0.13), base, S.shade(base, -0.2)); rr(x, 0, 0, w, h, 4); x.fill(); x.fillStyle = gold; for (let X = a + 2.5; X < b - 4; X += 6.2) x.fillRect(X, h - 5, 4.2, foot + 4);
+    // traces: straight and at 45 degrees, a via at each end
+    for (let i = 0; i < w * h / 1100; i++) {
+      let X = 5 + Math.round(R() * (w - 20) / 5) * 5, Y = 5 + Math.round(R() * (h - 28) / 5) * 5, d = Math.floor(R() * 4) * 2; const n = 1 + Math.floor(R() * 3), p = [[X, Y]];
+      for (let k = 0; k < n; k++) { const L = 12 + R() * 46, t = d * Math.PI / 4; X = Math.min(w - 5, Math.max(5, X + Math.cos(t) * L)); Y = Math.min(h - 9, Math.max(5, Y + Math.sin(t) * L)); p.push([X, Y]); d += R() < 0.5 ? 1 : -1; }
+      for (let k = 0, m = 1 + Math.floor(R() * 4); k < m; k++) { x.beginPath(); p.forEach(([q, r], z) => z ? x.lineTo(q + k * 3, r + k * 3) : x.moveTo(q + k * 3, r + k * 3)); x.strokeStyle = S.shade(base, 0.2); x.globalAlpha = 0.5; x.lineWidth = 0.9; x.stroke(); }
+      x.globalAlpha = 0.85; for (const [q, r] of [p[0], p[p.length - 1]]) { x.beginPath(); x.arc(q, r, 1.7, 0, TAU); x.fillStyle = '#b9a566'; x.fill(); x.beginPath(); x.arc(q, r, 0.7, 0, TAU); x.fillStyle = '#10140f'; x.fill(); } x.globalAlpha = 1;
+    }
+    for (const [q, r] of [[9, 9], [w - 9, 9], [9, h - 12], [w - 9, h - 12]]) { x.beginPath(); x.arc(q, r, 4.6, 0, TAU); x.fillStyle = '#c9b778'; x.fill(); x.beginPath(); x.arc(q, r, 2.5, 0, TAU); x.fillStyle = '#07090c'; x.fill(); }
+    // the parts, in centred rows from the top down
+    const end = h - 66, clean = (X, Y, q, r) => { x.fillStyle = S.shade(base, 0.02); x.globalAlpha = 0.8; rr(x, X - 3, Y - 6, q + 6, r + 12, 2); x.fill(); x.globalAlpha = 1; x.strokeStyle = '#ffffff55'; x.lineWidth = 0.6; x.stroke(); };
+    const rows = (list, y, gap, lead) => {
+      for (let i = 0; i < list.length;) {
+        let j = i, tw = 0; while (j < list.length && (j === i || tw + gap + list[j].w <= w - M * 2)) { tw += (j > i ? gap : 0) + list[j].w; j++; }
+        if (y + list[i].h > end) return y; let X = (w - tw) / 2; for (const p of list.slice(i, j)) { if (p.gone) { X += p.w + gap; continue; } clean(X, y, p.w, p.h); if (p.rom) eprom(x, X, y, p.w, p.h, p.rom); else chip(x, X, y, p.w, p.h, p.n, p.sub); X += p.w + gap; } y += list[i].h + lead; i = j;
+      }
+      return y;
+    };
+    const id = g.name.toUpperCase().slice(0, 4), n = 5 * (2 + Math.floor(R() * 2)), cpus = each(cpusOf(g), 6), across = Math.min(cpus.length, 4), cw = Math.min(92, (w - M * 2 - 12 * (across - 1)) / across);
+    let y = rows(cpus.map(q => ({ w: cw, h: 40, n: q.n, sub: q.clock || q.note })), 34, 12, 20);
+    y = rows(Array.from({ length: n }, (_, i) => ({ w: 44, h: 23, rom: `${id}-${i + 1}` })), y, 8, 15); y = rows(each(soundChips(g), 8).map(q => ({ w: 78, h: 31, n: (q.count || '') + q.label })), y + 3, 12, 19);
+    while (y + 12 <= end) y = rows(Array.from({ length: Math.floor((w - M * 2 + 10) / 42) }, () => ({ w: 32, h: 11.5, n: '74LS' + [138, 245, 273, 157, 374, 161, 32, 174][Math.floor(R() * 8)], gone: R() < 0.12 })), y, 10, 13);
+    // the amplifier on its heat sink with its capacitors, the volume, two banks of switches, the board's name
+    const fy = h - 50; x.fillStyle = lit(0, fy, 0, fy + 30, '#3a3c40', '#111214'); rr(x, 22, fy, 44, 30, 1.5); x.fill(); x.fillStyle = '#00000066'; for (let i = 0; i < 7; i++) x.fillRect(25 + i * 5.8, fy + 1.5, 2.4, 27);
+    [[78, 7, 6.5], [78, 23, 6.5], [93, 8, 5], [93, 21, 5]].forEach(([q, r, z], i) => { x.beginPath(); x.arc(q + 1.4, fy + r + 1.8, z, 0, TAU); x.fillStyle = '#0006'; x.fill(); x.beginPath(); x.arc(q, fy + r, z, 0, TAU); x.fillStyle = i % 2 ? '#1d2c66' : '#17181b'; x.fill(); x.beginPath(); x.arc(q, fy + r, z * 0.76, 0, TAU); x.fillStyle = lit(q - z, fy + r - z, q + z, fy + r + z, '#e9ecef', '#8f959c'); x.fill(); });
+    x.fillStyle = '#2f63c9'; x.fillRect(107, fy + 6, 17, 17); x.beginPath(); x.arc(115.5, fy + 14.5, 5.6, 0, TAU); x.fillStyle = '#eceff2'; x.fill(); x.fillStyle = '#555'; x.fillRect(110.6, fy + 13.7, 9.8, 1.6);
+    for (const q of [w - 62, w - 110]) { x.fillStyle = '#b5202a'; rr(x, q, fy + 5, 42, 17, 1.2); x.fill(); for (let i = 0; i < 8; i++) { x.fillStyle = '#5c0d13'; x.fillRect(q + 3 + i * 4.7, fy + 8, 3.2, 11); x.fillStyle = '#f2f2ee'; x.fillRect(q + 3.4 + i * 4.7, fy + (R() < 0.5 ? 8.6 : 13.6), 2.4, 4.8); } }
+    const type = (s, max) => { const f = q => `700 ${q}px "Helvetica Neue", Arial, sans-serif`; x.font = f(fit(x, s, max, 9.5, f)); return s; }; x.fillStyle = '#ffffffd0'; x.textBaseline = 'middle';
+    x.textAlign = 'left'; x.fillText(type(((g.maker || '').split(/[ (/]/)[0] + ' ' + (g.year || '')).toUpperCase().trim(), w * 0.42), 22, 16); x.textAlign = 'right'; x.fillText(type(opts.noTitle ? g.name.toUpperCase() : spineTitle(g).toUpperCase(), w * 0.42), w - 22, 16);
     return c;
   }
-  // ---- a photo of the real board, given some depth: the chips, ROMs, sockets, capacitors and connectors stand up off the board.
-  // What is "board" is the photo's most common colour (the solder mask); whatever differs from it enough, in a patch wider than
-  // a trace or a line of silkscreen, is a part. Parts get a lit top-left edge, a dark bottom-right edge and a shadow on the board.
-  const reliefCache = new Map();
-  function boardRelief(im, rot = 0, raised = true) {
-    const key = im.src + '|' + rot + '|' + raised; if (reliefCache.has(key)) return reliefCache.get(key);
-    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, sc = Math.min(1, 1600 / Math.max(iw, ih));
-    const sw = Math.round(iw * sc), sh = Math.round(ih * sc), turned = rot % 180 !== 0, W = turned ? sh : sw, H = turned ? sw : sh;
-    const c = S.newCanvas(W, H), x = c.getContext('2d');
-    x.save(); x.translate(W / 2, H / 2); x.rotate(rot * Math.PI / 180); x.drawImage(im, -sw / 2, -sh / 2, sw, sh); x.restore();
-    if (!raised) { reliefCache.set(key, c); return c; }
-    const d = x.getImageData(0, 0, W, H), px = d.data, N = W * H;
-    // the board colour: the most common colour (5 bits a channel), averaged
-    const hist = new Map(); for (let i = 0; i < N * 4; i += 16) { const k = (px[i] >> 3) << 10 | (px[i + 1] >> 3) << 5 | (px[i + 2] >> 3); hist.set(k, (hist.get(k) || 0) + 1); }
-    let bk = 0, bn = 0; for (const [k, n] of hist) if (n > bn) { bn = n; bk = k; }
-    const br = ((bk >> 10) << 3) + 4, bg = (((bk >> 5) & 31) << 3) + 4, bb = ((bk & 31) << 3) + 4;
-    // how much each pixel isn't board
-    let m = new Float32Array(N);
-    for (let i = 0, p = 0; i < N; i++, p += 4) { const dr = px[p] - br, dg = px[p + 1] - bg, db = px[p + 2] - bb; m[i] = Math.min(1, Math.max(0, (Math.sqrt(dr * dr + dg * dg + db * db) - 55) / 60)); }
-    // separable min / max / box filters
-    const pass = (src, r, fn, horiz) => { const out = new Float32Array(N); for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { let v = fn === 'min' ? 1 : fn === 'max' ? 0 : 0, n = 0; for (let k = -r; k <= r; k++) { const X = horiz ? xx + k : xx, Y = horiz ? y : y + k; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const s = src[Y * W + X]; if (fn === 'min') { if (s < v) v = s; } else if (fn === 'max') { if (s > v) v = s; } else { v += s; n++; } } out[y * W + xx] = fn === 'box' ? v / n : v; } return out; };
-    const f2 = (a, r, fn) => pass(pass(a, r, fn, true), r, fn, false);
-    const R = Math.max(2, Math.round(Math.max(W, H) / 420));           // wider than a trace or silkscreen line
-    m = f2(f2(m, R, 'min'), R, 'max');                                  // opening: thin lines go, parts stay
-    m = f2(m, 1, 'box');
-    const hgt = f2(m, Math.max(1, R >> 1), 'box');
-    const sOff = Math.max(3, Math.round(Math.max(W, H) / 220)), shadow = f2(m, sOff, 'box');
-    for (let y = 0, i = 0, p = 0; y < H; y++) for (let xx = 0; xx < W; xx++, i++, p += 4) {
-      const dx = (hgt[i + (xx < W - 1 ? 1 : 0)] - hgt[i - (xx > 0 ? 1 : 0)]), dy = (hgt[i + (y < H - 1 ? W : 0)] - hgt[i - (y > 0 ? W : 0)]);
-      const lit = -(dx + dy) * 2.2;                                     // light from the top left
-      const sy = y - sOff, sx = xx - sOff, sh = sy >= 0 && sx >= 0 ? shadow[sy * W + sx] : 0;
-      const shade = Math.max(0, sh - m[i]) * 0.55;                       // the part's shadow falls on the board, not on itself
-      for (let ch = 0; ch < 3; ch++) { let v = px[p + ch] * (1 - shade); v += lit > 0 ? lit * 200 : lit * v * 1.4; px[p + ch] = v < 0 ? 0 : v > 255 ? 255 : v; }
-    }
-    x.putImageData(d, 0, 0);
-    reliefCache.set(key, c); return c;
+  // ---- a photo of the real board, just as it is: turned (rot, and tilt: a few degrees more, so the edge that plugs in is level), and
+  // without the empty margin round a cut-out one (a PNG with a see-through background), so the board itself fills its place. The last
+  // few are kept.
+  const boardCache = new Map();
+  function boardPhoto(im, rot = 0, tilt = 0, max = 1800) {
+    const key = `${im.src}|${rot}|${tilt}|${max}`; if (boardCache.has(key)) return boardCache.get(key);
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, a = (rot + tilt) * Math.PI / 180, ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a)), k = Math.min(1, max / Math.max(iw, ih));
+    let c = S.newCanvas(Math.max(1, Math.round((iw * ca + ih * sa) * k)), Math.max(1, Math.round((iw * sa + ih * ca) * k))); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    x.translate(c.width / 2, c.height / 2); x.rotate(a); x.drawImage(im, -iw * k / 2, -ih * k / 2, iw * k, ih * k);
+    const [x0, y0, x1, y1] = S.unwarp.solidBox(c); if (x0 || y0 || x1 < c.width || y1 < c.height) { const n = S.newCanvas(x1 - x0, y1 - y0); n.getContext('2d').drawImage(c, -x0, -y0); c = n; }
+    boardCache.set(key, c); if (boardCache.size > 12) boardCache.delete(boardCache.keys().next().value); return c;
   }
-  S.arcadeBoardRelief = boardRelief;
+  // ---- which way round a board stands in the player: the edge with its connector goes down into the slot. That edge is found in the
+  // photo, by its evenly spaced contacts (S.unwarp.plugEdge); when it can't be seen, the photo's right-hand edge goes in. What's set by
+  // hand always wins (the connector marker in Adjust, Turn in Board photos, or the list in Edit info): pcbRot is how far the photo is
+  // turned, clockwise, to bring the edge that plugs in to its right-hand side, and 360 stands for none. plugTurn: how far it's turned as
+  // it stands in the player, that edge at the foot; rotFor: the pcbRot that gives such a turn.
+  const boardEdge = new Map();                                 // photo -> { turn: 0, 90, 180 or 270 as found, or null when no connector can be seen; corners: the board's, in a cut-out photo }
+  const plugTurn = g => { const by = +(g.art && g.art.pcbRot) || 0, e = boardEdge.get(g.art && g.art.pcb); return by ? (by + 90) % 360 : e && e.turn !== null ? e.turn : 90; }, rotFor = turn => (turn + 270) % 360 || 360;
+  // how far a cut-out board leans in its photo, measured along the edge that plugs in: it's stood level (turned, never bent). A photo he
+  // has adjusted himself is left as he made it
+  const plugTilt = g => {
+    const e = boardEdge.get(g.art && g.art.pcb), t = plugTurn(g); if (g.pcbOrig || !e || !e.corners || t % 90) return 0;
+    const [a, b] = { 0: [3, 2], 90: [2, 1], 180: [1, 0], 270: [0, 3] }[t].map(i => e.corners[i]); let d = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + t; d = ((d + 90) % 180 + 180) % 180 - 90;
+    return Math.abs(d) < 0.3 || Math.abs(d) > 46 ? 0 : -Math.round(d * 10) / 10;
+  };
+  // the shape of a game's board as it stands in the player (known once its photo has been read: boardReady)
+  const boardShape = new Map(), shapeKey = g => `${g.art && g.art.pcb}|${plugTurn(g)}`;
+  async function boardReady(g) {
+    if (!isBoard(g) || !g.art || !g.art.pcb || boardShape.has(shapeKey(g)) && boardEdge.has(g.art.pcb)) return;
+    const f = g.art.pcb, p = await img(f); if (!p) return;
+    if (!boardEdge.has(f)) { let e = null, c = null; try { e = S.unwarp.plugEdge(p); c = S.unwarp.cutOut(p) ? S.unwarp.detect(p) : null; } catch {} boardEdge.set(f, { turn: e ? { bottom: 0, right: 90, top: 180, left: 270 }[e] : null, corners: c }); }
+    const c = boardPhoto(p, plugTurn(g), plugTilt(g)); boardShape.set(shapeKey(g), Math.max(0.33, Math.min(2.4, c.width / c.height)));
+  }
+  // the whole board as it stands in the player, never cropped; the drawn one when there's no photo
+  async function boardCanvas(g, w, h) {
+    const p = await img(g.art.pcb); if (!p) return pcbCanvas(g, w, h);
+    await boardReady(g); const b = boardPhoto(p, plugTurn(g), plugTilt(g)), c = S.newCanvas(w, h), x = c.getContext('2d'), k = Math.min(w / b.width, h / b.height); x.imageSmoothingQuality = 'high';
+    x.drawImage(b, (w - b.width * k) / 2, h - b.height * k, b.width * k, b.height * k); return c;
+  }
+  // ---- Adjust for a board: shown as it stands in the player, with a marker on its connector (crop.js). Gives what to store:
+  // { art: { pcbRot, pcbIn, and pcb when the photo itself was changed }, pcbOrig: the photo it was made from }, or null for no change
+  async function adjustBoard(g) {
+    const f = g.art.pcb, p = await img(f); if (!p) { S.toast('Could not open that photo'); return null; }
+    await boardReady(g); const t0 = plugTurn(g), d0 = plugIn(g), at = q => ({ ...g, art: { ...g.art, pcbRot: rotFor((t0 + q) % 360) } }), stand = q => boardPhoto(p, plugTurn(at(q)), plugTilt(at(q)), 2400);
+    const r = await S.cropImage(stand(0), { title: 'Adjust – Board photo', connector: { depth: d0, usual: 0.042, turned: stand, view: (c, d) => inConnector(c, d, 250) } }); if (!r) return null;
+    const pcbIn = Math.round(r.depth * 1000) / 1000;
+    if (!r.canvas) return r.turns || Math.abs(r.depth - d0) > 0.0004 ? { art: { pcbRot: rotFor((t0 + r.turns) % 360), pcbIn } } : null;
+    return { art: { pcb: await window.api.artSaveData(S.unwarp.data(r.canvas), `${g.name}-pcb-straight`, 'arcade'), pcbRot: rotFor(0), pcbIn }, pcbOrig: g.pcbOrig || f };
+  }
+  // a board's picture standing in the player's connector, w wide: how it will look. Null while the player's own pictures aren't there
+  function inConnector(c, depth, w) {
+    const st = stage(), A = st && st.rig && st.rig.art, P = S.ArcadeRig.PARTS.conn; if (!A || !A.conn || !A.connBack) return null;
+    const k = w * 2 / P.w, top = S.ArcadeRig.PARTS.play.h + 16, o = S.newCanvas(w * 2, Math.round((P.y + P.h - top) * k)), x = o.getContext('2d'), Y = v => (v - top) * k, [x0, y0, x1, y1] = S.unwarp.solidBox(c);
+    const r = Object.assign(Object.create(S.ArcadeRig.prototype), { k, ox: -P.x * k, oy: -top * k }).boardRect(S.clamp((x1 - x0) / (y1 - y0), 0.33, 2.4), depth);
+    x.imageSmoothingQuality = 'high'; x.drawImage(A.connBack, 0, Y(P.y), P.w * k, A.connBack.height / 2 * k); x.fillStyle = 'rgba(0,0,0,.75)'; x.fillRect((P.slot[0] + 3) * k, Y(P.y + 1), (P.slot[1] - P.slot[0] - 6) * k, 8 * k);
+    x.drawImage(c, x0, y0, x1 - x0, y1 - y0, r.left, r.top, r.width, r.height); x.drawImage(A.conn, 0, Y(P.y), P.w * k, P.h * k); return o;
+  }
   function fitted(im, W, H) {
     const c = S.newCanvas(W, H), x = c.getContext('2d'), iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
     x.filter = 'blur(14px) brightness(.45)'; S.drawCover(x, im, -20, -20, W + 40, H + 40); x.filter = 'none';
@@ -173,16 +228,26 @@
     x.font = `700 ${Math.max(8, H * 0.13)}px Arial`; x.fillStyle = '#ffffffaa'; x.fillText(`${(g.maker || '').split(/[ (]/)[0].toUpperCase()}  ${g.year || ''}`, W / 2, H * 0.88);
     return c;
   }
-  // what the player's marquee strip shows: Neo Geo always its spine (an MVS cart's end label; an AES game's box spine, turned
-  // to read left to right), an IGS cart its end label, anything else its marquee
+  // the circuit picture with its green in another colour (its gold and silver as they are); own: as it was made. Kept by colour.
+  const circuits = new Map();
+  function circuitIn(im, base, own) {
+    if (own) return im; if (circuits.has(base)) return circuits.get(base);
+    const c = S.newCanvas(im.naturalWidth, im.naturalHeight), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+    try {
+      const d = x.getImageData(0, 0, c.width, c.height), p = d.data, b = [1, 3, 5].map(i => parseInt(base.slice(i, i + 2), 16));
+      for (let i = 0; i < p.length; i += 4) {
+        const w = S.clamp((p[i + 1] - p[i] - 4) / 18, 0, 1); if (!w) continue;
+        const k = (0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]) / 74, up = S.clamp((k - 1.35) * 0.42, 0, 0.75);
+        for (let q = 0; q < 3; q++) { const v = Math.min(255, b[q] * k); p[i + q] = p[i + q] * (1 - w) + (v + (225 - v) * up) * w; }
+      }
+      x.putImageData(d, 0, 0);
+    } catch {}
+    circuits.set(base, c); if (circuits.size > 8) circuits.delete(circuits.keys().next().value); return c;
+  }
+  // what the player's marquee strip shows: the game's marquee (a Neo Geo AES game's too), or a Neo Geo MVS or IGS cart's end label
   async function playerMarquee(g, W, H) {
     const k = cartKind(g);
-    if (g.family === 'neogeo' && k === 'aes') {
-      const sw = Math.round(H * 2), sh = Math.round(sw * BOX.h / BOX.d), sp = await boxSpine(g, sw, sh);
-      const r = S.newCanvas(sh, sw), rx = r.getContext('2d'); rx.translate(sh, 0); rx.rotate(Math.PI / 2); rx.drawImage(sp, 0, 0);
-      return fitted(r, W, H);
-    }
-    if (g.family === 'neogeo' || k === 'mvs' || k === 'igs') {
+    if (k === 'mvs' || k === 'igs') {
       const lab = await img(g.art.label);
       return lab ? fitted(lab, W, H) : k === 'igs' ? await igsLabel(g, W, H) : await mvsEnd(g, W, H);
     }
@@ -313,13 +378,17 @@
   // Real sizes (mm). AES cart 190.5 x 146.05 x 31.75, always black; its box is a little bigger, with the clip on the right.
   // MVS cart 190 x 136 x 25 (black, or see-through smoke / blue / green; vents, caution sticker, title on the end label); IGS PGM cart 210 x 150 x 35 (translucent red, label on its end); PGM2 cart 254 x 165 x 35
   // (opaque red, PGM2 plate and label on top). Carts are drawn as photographed: lying landscape,
-  // edge connector along the bottom. To plug into the side slot they turn a quarter turn, connector to the right.
+  // edge connector along the bottom, which is how they stand in the player's connector.
   const CART = { aes: { w: 190.5, h: 146.05, d: 31.75 }, mvs: { w: 190, h: 136, d: 25 }, igs: { w: 210, h: 150, d: 35 }, pgm2: { w: 254, h: 195, d: 35 }, cps1: { w: 258, h: 350, d: 99 }, cps2: { w: 270, h: 400, d: 80 }, f3: { w: 298.5, h: 238.1, d: 33 }, aw: { w: 100, h: 90, d: 30 }, naomi: { w: 134, h: 106, d: 35 } };
   const BOX = { w: 160, h: 205, d: 42 };
   const isAes = g => g.family === 'neogeo' && (g.art.variant ? g.art.variant === 'aes' : (S.arcade && S.arcade.neoDefault) === 'aes');
+  // a gameplay video on show: silent, round and round
+  const clipEl = file => { const v = document.createElement('video'); v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.src = S.fileUrl(file); v.play().catch(() => {}); return v; };
   const cartKind = g => g.family === 'igs' ? 'igs' : g.family === 'pgm2' ? 'pgm2' : g.family === 'cps1' ? 'cps1' : g.family === 'cps2' ? 'cps2' : g.family === 'f3' ? 'f3' : g.family === 'atomiswave' ? 'aw' : g.family === 'naomi' ? 'naomi' : g.family === 'neogeo' ? (isAes(g) ? 'aes' : 'mvs') : null;
-  // width / height of the thing as it sits plugged in (carts are turned)
-  const plugAspect = g => { if (g.family === 'naomi') return g.gdrom ? 1 / NAOMI_UNIT + NAOMI_DRIVE + 0.03 : 1 / NAOMI_UNIT; const k = cartKind(g); if (k) return CART[k].h / CART[k].w; return (FAM[g.family] || FAM.regular).plug; };
+  // width / height of the thing as it stands in the player, connector down
+  const plugAspect = g => { if (g.family === 'naomi') return g.gdrom ? 1 / (1 / NAOMI_UNIT + NAOMI_DRIVE + 0.03) : NAOMI_UNIT; const k = cartKind(g); if (k) return CART[k].w / CART[k].h; return (isBoard(g) && boardShape.get(shapeKey(g))) || 1 / (FAM[g.family] || FAM.regular).plug; };
+  // how much of it goes down into the connector: just its contacts, as a share of its height
+  const PLUG_IN = { pgm2: 0.085, cps1: 0.036, cps3: 0.072, ms32: 0.034, atomiswave: 0.072, naomi: 0.045, neogeo: 0.05, igs: 0.05, cps2: 0.045, f3: 0.045 }, plugIn = g => (isBoard(g) && g.art && g.art.pcb && +g.art.pcbIn) || PLUG_IN[g && g.family] || 0.042;          // (pcbIn: set with the connector marker, in Adjust)
   const coverImg = g => img(g.art.cover || g.art.flyer || g.art.title || g.art.snap || g.art.label);
   function neoLogo(x, cx, cy, r) {
     x.save(); x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fillStyle = '#f4f4f4'; x.fill(); x.lineWidth = r * 0.08; x.strokeStyle = '#1d4fa8'; x.stroke();
@@ -728,10 +797,9 @@
     x.restore(); x.strokeStyle = '#0006'; x.lineWidth = 1; rr(x, L.x, L.y, L.w, L.h, 3); x.stroke();
     return c;
   }
-  // plugged in: the cart on its main board, the board's JAMMA end sticking out below it (drawn lying, then turned so that edge
-  // goes into the player's slot). W x H: the turned size.
+  // plugged in: the cart on its main board, the board's JAMMA end sticking out below it, down into the player's connector
   async function ms32Set(g, W, H) {
-    const LW = Math.round(H), LH = Math.round(W), c = S.newCanvas(LW, LH), x = c.getContext('2d'), R = rng(hash('ms32board'));
+    const LW = Math.round(W), LH = Math.round(H), c = S.newCanvas(LW, LH), x = c.getContext('2d'), R = rng(hash('ms32board'));
     const ch = LH * 225 / 350, by = ch * 0.9, bh = LH - by - LH * 0.03;
     // the main board under it
     const pg = x.createLinearGradient(0, by, 0, LH); pg.addColorStop(0, '#2c7a36'); pg.addColorStop(1, '#1d5d27'); x.fillStyle = pg; x.fillRect(LW * 0.01, by, LW * 0.98, bh);
@@ -749,12 +817,12 @@
     // the cart on top
     const cc = await ms32Cart(g, LW, Math.round(ch));
     x.save(); x.shadowColor = '#000b'; x.shadowBlur = LW * 0.03; x.shadowOffsetY = LW * 0.012; x.drawImage(cc, 0, 0); x.restore();
-    return turn(c, true);
+    return c;
   }
 
   // ---- CPS-3: three parts. The game's cartridge (the security cart), the main board it plugs into (about 300 x 249 x 41 mm),
   // and the game's CD - here in a CD unit of our own design, built onto the main board, with a window over the disc so you see
-  // it spin. The cart is what's on the shelf; plugged in, the whole set (board + cart + CD unit) goes into the player's slot.
+  // it spin. The cart is what's on the shelf; plugged in, the whole set (board + cart + CD unit) stands in the player's connector.
   // the security cart (118.6 x 58.6 mm, black): the housing from the model, with the label across most of its face - the game's
   // art printed in one blue on white with the title, CAPCOM and the CP III badge, like the originals
   async function cps3Cart(g, W, H) {
@@ -803,8 +871,7 @@
     x.strokeStyle = '#0003'; x.lineWidth = 1; x.beginPath(); x.arc(r, r, r - 1, 0, TAU); x.stroke();
     return c;
   }
-  // The set, drawn lying as photographed (300 x 249 mm, JAMMA edge along the bottom), then turned a quarter turn so that edge
-  // goes into the player's slot. The main board is the green CPS-3 board: SIMMs, the big CAPCOM chips, crystals, RAM, the
+  // The set, as photographed (300 x 249 mm), its JAMMA edge along the bottom, which goes down into the player's connector. The main board is the green CPS-3 board: SIMMs, the big CAPCOM chips, crystals, RAM, the
   // heatsink, RCA jacks, battery, the white connectors - with the cart standing in its slot. The CD unit (our own design) is
   // mounted on the left of the board: a black drive with a smoked round window over the disc, an LED and a ribbon cable.
   const CPS3_DISC = { cx: 0.25, cy: 0.37, r: 0.165 };            // landscape fractions: centre x of W, centre y of H, radius of W
@@ -850,15 +917,13 @@
     for (const sy of [0.08, 0.92]) for (const sx of [0.05, 0.95]) { x.beginPath(); x.arc(D.x + D.w * sx, D.y + D.h * sy, 2 * u, 0, TAU); x.fillStyle = '#6c6f75'; x.fill(); }
     // its ribbon cable over to the SCSI header
     x.fillStyle = '#b9bfc8'; x.beginPath(); x.moveTo(D.x + D.w, D.y + D.h * 0.15); x.lineTo(W * 0.46, bh * 0.07); x.lineTo(W * 0.52, bh * 0.07); x.lineTo(D.x + D.w, D.y + D.h * 0.3); x.closePath(); x.fill();
-    return turn(c, true);
+    return c;
   }
-  // the set with the spinning disc on top of it (a separate canvas, so it can turn): returns an element filling its box.
-  // W x H are the box's size (the set turned: 249 wide x 300 tall)
+  // the set with the spinning disc on top of it (a separate canvas, so it can turn): returns an element filling its box, W x H
   async function cps3SetEl(g, W, H) {
-    const box = el('div', { class: 'cps3-set' }), LW = H, LH = W, set = await cps3Set(g, Math.round(LW), Math.round(LH));
-    // landscape (x, y) -> turned (y, LW - x)
-    const cxp = CPS3_DISC.cy * LH, cyp = LW - CPS3_DISC.cx * LW, r = CPS3_DISC.r * LW, D = Math.round(r * 2), disc = await cps3Disc(g, D);
-    disc.className = 'arc-disc'; Object.assign(disc.style, { left: (cxp - r) / W * 100 + '%', top: (cyp - r) / H * 100 + '%', width: (2 * r) / W * 100 + '%', height: (2 * r) / H * 100 + '%' });
+    const box = el('div', { class: 'cps3-set' }), set = await cps3Set(g, Math.round(W), Math.round(H));
+    const cx = CPS3_DISC.cx * W, cy = CPS3_DISC.cy * H, r = CPS3_DISC.r * W, disc = await cps3Disc(g, Math.round(r * 2));
+    disc.className = 'arc-disc'; Object.assign(disc.style, { left: (cx - r) / W * 100 + '%', top: (cy - r) / H * 100 + '%', width: (2 * r) / W * 100 + '%', height: (2 * r) / H * 100 + '%' });
     const glass = el('i', { class: 'arc-discglass' }); Object.assign(glass.style, { left: disc.style.left, top: disc.style.top, width: disc.style.width, height: disc.style.height });
     box.append(set, disc, glass); return box;
   }
@@ -1030,16 +1095,15 @@
     for (const sx of [0.03, 0.97]) for (const sy of [0.1, 0.9]) { x.beginPath(); x.arc(D.x + D.w * sx, D.y + D.h * sy, 1.3 * u, 0, TAU); x.fillStyle = two ? '#2a2c30' : '#8e876f'; x.fill(); }
     return { c, disc };
   }
-  // what goes into the player: the cart (and for GD-ROM games the whole set) turned so its right end goes into the slot, with
+  // what goes into the player: the NAOMI with its cart (and for GD-ROM games the whole set), its front edge down in the connector, with
   // the disc on top as its own canvas so it can spin
   async function naomiSetEl(g, W, H) {
-    if (!g.gdrom) return turn(await naomiUnit(g, Math.round(H)), true);
-    const box = el('div', { class: 'cps3-set naomi-set' }), LW = H, { c, disc } = await naomiSet(g, Math.round(LW)), set = turn(c, true), LH = c.height;
-    // landscape (x, y) -> turned (y, LW - x)
-    const cxp = disc.cy, cyp = LW - disc.cx, r = disc.r, d = await cps3Disc(g, Math.round(r * 2), 'GD-ROM  ·  SEGA');
-    d.className = 'arc-disc'; Object.assign(d.style, { left: (cxp - r) / LH * 100 + '%', top: (cyp - r) / LW * 100 + '%', width: (2 * r) / LH * 100 + '%', height: (2 * r) / LW * 100 + '%' });
+    if (!g.gdrom) return naomiUnit(g, Math.round(W));
+    const box = el('div', { class: 'cps3-set naomi-set' }), { c, disc } = await naomiSet(g, Math.round(W)), LW = c.width, LH = c.height;
+    const r = disc.r, d = await cps3Disc(g, Math.round(r * 2), 'GD-ROM  ·  SEGA');
+    d.className = 'arc-disc'; Object.assign(d.style, { left: (disc.cx - r) / LW * 100 + '%', top: (disc.cy - r) / LH * 100 + '%', width: (2 * r) / LW * 100 + '%', height: (2 * r) / LH * 100 + '%' });
     const glass = el('i', { class: 'arc-discglass' }); Object.assign(glass.style, { left: d.style.left, top: d.style.top, width: d.style.width, height: d.style.height });
-    box.append(set, d, glass); return box;
+    box.append(c, d, glass); return box;
   }
   async function cartCanvas(g, W, H) {
     if (g.family === 'naomi') { const c = S.newCanvas(W, H), u = await naomiUnit(g, W); c.getContext('2d').drawImage(u, 0, 0, W, H); return c; }   // the whole NAOMI, its cart on top
@@ -1084,10 +1148,9 @@
     }
     return c;
   }
-  // a canvas turned a quarter turn clockwise (connector from the bottom to the... left) or counter-clockwise (to the right)
+  // a cartridge as it stands in the player, connector down (a CPS-1's is on its top end, so that one goes in head first)
   async function plugCanvas(g, w, h) {
-    if (g.family === 'cps1') return turn(await cartCanvas(g, Math.round(h), Math.round(w)), false);   // connector is on its top end
-    return turn(await cartCanvas(g, Math.round(h), Math.round(w)), true);
+    const c = await cartCanvas(g, Math.round(w), Math.round(h)); return g.family === 'cps1' ? turn(turn(c)) : c;
   }
 
   // an AES box scan that wraps right round the box (back | spine | front, wider than tall) rather than just its front: the
@@ -1180,6 +1243,7 @@
   }
 
   // ---------------------------------------------------------------- audio: PCM chunks from MAME -> Web Audio
+  const aica = g => /atomiswave|naomi/.test(g.family) || /naomi|atomiswave/i.test((g.chips || []).join(' '));      // boards whose music comes from a DSF set
   const ST_FAM = new Set(['igs', 'cps3']);                  // boards whose track lists come from their own sound test
   const fmtSecs = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
   class Engine {
@@ -1260,65 +1324,67 @@
       this.eng.onState = (s, msg) => this.onEngine(s, msg);
       this.build();
       this._ro = new ResizeObserver(() => this.layout()); this._ro.observe(host);
-      window.api.getSettings().then(st => { this.cfg = st; S.arcade.neoDefault = st.arcadeNeoDefault || 'mvs'; S.arcade.raised = st.arcadeRaised !== false; const last = st.arcadeLast; if (last) S.arcade.list().then(l => { const g = l.find(z => z.name === last); if (g && !this.game) this.plug(g, { quiet: true }); }); });
+      window.api.getSettings().then(st => { this.cfg = st; S.arcade.neoDefault = st.arcadeNeoDefault || 'mvs'; const last = st.arcadeLast; if (last) S.arcade.list().then(l => { const g = l.find(z => z.name === last); if (g && !this.game) this.plug(g, { quiet: true }); }); });
     }
+    // the player: the cabinet and the screens beside it (arcadecab.js paints them), with what they show laid into their openings.
+    // From the back: the cables and shadows, the screens' pictures, the board, then the frames, the cabinet and the connector's face,
+    // and on those the buttons and the two lists.
     build() {
-      this.root = el('div', { class: 'arc-stage' });
+      const rig = this.rig = new S.ArcadeRig(); rig.onTheme = () => { this._lcd = null; };
+      this.root = el('div', { class: 'arc-stage' }); this.box = el('div', { class: 'arc-rig' });
       this.board = el('div', { class: 'arc-board', hidden: true });
       this.hint = el('div', { class: 'arc-hint' }, el('b', {}, 'No board plugged in'), el('span', {}, 'Open the shelves to pick a game board or cartridge.'));
+      this.play = el('canvas', { class: 'arc-scr' });          // the title, what the board is doing, the time
+      this.lcd = el('canvas', { class: 'arc-scr' });           // the notes in the sound
+      this.win = el('canvas', { class: 'arc-scr arc-pcb' });   // the circuit board with the game's chips
+      this.vu = el('canvas', { class: 'arc-scr' });            // the meters
       this.marquee = el('div', { class: 'arc-marquee' }, el('canvas'));
-      this.win = el('canvas', { class: 'arc-pcb' });
-      this.lcd = el('canvas', { class: 'arc-lcd' });
+      this.tv = new S.CRT({ style: 'monitor' }); this.tv.root.classList.add('arc-tv');
       this.chipInfo = el('div', { class: 'arc-chips' });
       const btn = (t, title, fn, cls = '') => el('button', { class: 'arc-btn ' + cls, title, onclick: fn }, t);
       this.modeSel = el('select', { class: 'arc-mode', title: 'What the board does while it plays', onchange: () => { if (this.game) this.start(); } }, ...MODES.map(([v, t]) => el('option', { value: v }, t)));
       this.lenSel = el('select', { class: 'arc-mode', title: 'The longest a piece plays (music that loops is faded out here)', onchange: () => { if (this.game) this.start(); } }, ...[[90, '1½ min'], [150, '2½ min'], [240, '4 min'], [480, '8 min'], [900, '15 min']].map(([v, t]) => el('option', { value: v }, t)));
       this.lenSel.value = '150';
-      const ctl = el('div', { class: 'arc-ctl' },
+      this.ctl = el('div', { class: 'arc-ctl' },
         btn('⏏', 'Unplug the board', () => this.unplug(), 'red'), btn('■', 'Stop', () => this.eng.stop()), btn('⏮', 'Previous track', () => this.step(-1)), btn('▶ / ❚❚', 'Play / pause', () => this.toggle(), 'wide'), btn('⏭', 'Next track', () => this.step(1)),
-        btn('⟲', 'Play this again from the start', () => this.start()), el('span', { class: 'arc-ctl-gap' }), this.modeSel, this.lenSel);
-      this.slot = el('div', { class: 'arc-slot' }, el('i'), el('i'));
+        btn('⟲', 'Play this again from the start', () => this.start()));
+      this.sel = el('div', { class: 'arc-sel' }, this.modeSel, this.lenSel);
       this.led = el('i', { class: 'arc-power' });
-      this.player = el('div', { class: 'arc-player' },
-        this.slot,
-        this.marquee,
-        el('div', { class: 'arc-face' },
-          el('div', { class: 'arc-window' }, this.win, el('div', { class: 'arc-glass' })),
-          el('div', { class: 'arc-right' }, el('div', { class: 'arc-lcdbox' }, this.lcd), this.chipInfo)),
-        el('div', { class: 'arc-bottom' }, el('div', { class: 'arc-brand' }, this.led, el('b', {}, 'DIGI-DECK'), el('span', {}, 'ARCADE BOARD PLAYER')), ctl));
-      this.root.append(this.hint, this.board, this.player);
-      this.host.append(this.root);
+      this.box.append(rig.back, this.play, this.lcd, this.win, this.vu, this.marquee, this.tv.root, this.chipInfo, this.board, rig.front, this.hint, this.led, this.ctl, this.sel);
+      this.root.append(this.box); this.host.append(this.root);
       $('#empty').hidden = true;
-      this.drawMarquee(null);
+      this.circuit = null; S.loadImage(S.ArcadeRig.DIR + 'circuit.jpg').then(im => { this.circuit = im; this.pcbStatic = null; });
+      this.showChips(null); this.drawMarquee(null);
     }
-    destroy() { this._ro.disconnect(); this.eng.stop(); this.eng.onState = () => {}; this.root.remove(); }
+    destroy() { this._ro.disconnect(); this.eng.stop(); this.eng.onState = () => {}; this.rig.destroy(); this.tv.destroy(); if (this.mon && this.mon.video) this.mon.video.pause(); this.root.remove(); }
     layout() {
-      const W = this.host.clientWidth, H = this.host.clientHeight; if (!W) return;
-      // the player keeps to the right of the stage; the left is where the board sticks out of its side slot
-      const pw = Math.min(W * 0.62, H * 1.25, 1000), ph = pw * 0.74;
-      Object.assign(this.player.style, { width: pw + 'px', height: ph + 'px', right: Math.max(16, W * 0.03) + 'px', top: Math.max(10, (H - ph) / 2) + 'px' });
-      this.pw = pw; this.ph = ph;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = this.host.clientWidth, H = this.host.clientHeight; if (!W || !H) return;
+      const R = this.rig, dpr = Math.min(2, window.devicePixelRatio || 1); R.size(W, H); this.k = R.k; this.root.style.setProperty('--k', R.k);
+      const put = (e, name, key, grow = 0) => { const r = R.rect(name, key, grow); Object.assign(e.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); return r; };
+      put(this.chipInfo, 'info', 'glass', 2); put(this.marquee, 'cab', 'marquee', 1.5); put(this.ctl, 'cab', 'strip'); put(this.sel, 'conn', 'panel'); this.fitChips();
+      const t = R.rect('cab', 'screen', 1); Object.assign(this.tv.root.style, { left: t.left + 'px', top: t.top + 'px' }); this.tv.size(Math.ceil(t.width));
+      { const c = R.rect('conn'), top = R.rect('play'); Object.assign(this.hint.style, { left: c.left + 'px', width: c.width + 'px', top: top.top + top.height + 'px', height: c.top - top.top - top.height + 'px' }); Object.assign(this.led.style, { left: c.left + 28 * R.k + 'px', top: c.top + 66 * R.k + 'px' }); }
       let mqSized = false;
       // only touch a canvas whose size really changed: setting its width wipes it, and the marquee then flashed blank until it was redrawn
-      for (const cv of [this.win, this.lcd, this.marquee.firstChild]) { const r = cv.getBoundingClientRect(); if (!r.width) continue; const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; if (cv === this.marquee.firstChild) mqSized = true; } }
-      this.placeBoard(); this.pcbStatic = null; if (mqSized) this.drawMarquee(this.game);
-      this.roll = null;
+      const fitCv = (cv, r) => { const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr); if (cv.width === w && cv.height === h) return false; cv.width = w; cv.height = h; return true; };
+      fitCv(this.play, put(this.play, 'play', 'glass', 2)); fitCv(this.vu, put(this.vu, 'cab', 'vu', 2));
+      fitCv(this.lcd, put(this.lcd, 'spec', 'glass', 2)); if (fitCv(this.win, put(this.win, 'chips', 'glass', 2))) this.pcbStatic = null; this.vuStatic = null;
+      if (fitCv(this.marquee.firstChild, R.rect('cab', 'marquee', 1.5))) mqSized = true;
+      this.placeBoard(); if (mqSized) this.drawMarquee(this.game);
+      // drawn again at once: the screens were just wiped, and would show empty until the next frame
+      this.drawVu(this.bands || new Float32Array(48)); this.drawChips(0, false, 0); this.drawPlay(0); this.drawNotes(0, null); this.tv.frame(0);
     }
-    // where a plugged board sits: its right end inside the slot on the player's left side
+    // where a plugged board stands: its foot down in the connector, just far enough to cover its contacts
     plugRect(g) {
-      const host = this.host.getBoundingClientRect(), pr = this.player.getBoundingClientRect(), F = FAM[(g || this.game || {}).family] || FAM.regular;
-      const asp = g || this.game ? plugAspect(g || this.game) : F.plug, avail = pr.left - host.left - 20, h = Math.min(this.ph * 0.66, avail * 1.05 / asp), w = h * asp, inside = w * ((g || this.game || {}).family === 'naomi' ? 0.12 : cartKind(g || this.game || {}) ? 0.3 : 0.16);
-      return { left: pr.left - host.left - w + inside, top: pr.top - host.top + this.ph * 0.5 - h / 2, width: w, height: h };
+      if (!this.k) this.layout(); g = g || this.game;
+      return this.rig.boardRect(g ? plugAspect(g) : 0.8, plugIn(g));
     }
     placeBoard() {
-      if (!this.game || this.board.hidden) { this.slot.style.top = ''; this.slot.style.height = ''; return; }
+      if (!this.game || this.board.hidden) return;
       const r = this.plugRect(); Object.assign(this.board.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-      // the slot is as tall as what's in it
-      const pr = this.player.getBoundingClientRect(), hr = this.host.getBoundingClientRect(); this.slot.style.top = (r.top + hr.top - pr.top + r.height * 0.03) + 'px'; this.slot.style.height = r.height * 0.94 + 'px';
     }
     async boardImage(g, w, h) {
-      if (isBoard(g)) { const p = await img(g.art.pcb); if (p) { const c = S.newCanvas(w, h), x = c.getContext('2d'); S.drawCover(x, boardRelief(p, +g.art.pcbRot || 0, S.arcade.raised !== false), 0, 0, w, h); return c; } return pcbCanvas(g, w, h); }
+      if (isBoard(g)) return boardCanvas(g, w, h);
       if (g.family === 'cps3') return cps3SetEl(g, w, h);
       if (g.family === 'naomi') return naomiSetEl(g, w, h);
       if (g.family === 'ms32') return ms32Set(g, w, h);
@@ -1326,7 +1392,7 @@
       return frontCanvas(g, w, h);
     }
     async plug(g, { quiet } = {}) {
-      this.eng.stop(); this.game = g; this.pcbStatic = null; this.roll = null;
+      this.eng.stop(); await boardReady(g); this.game = g; this.pcbStatic = this.vuStatic = null; this.roll = null;
       const r = this.plugRect(g), c = await this.boardImage(g, Math.round(r.width * 1.5), Math.round(r.height * 1.5));
       this.board.replaceChildren(c); this.board.className = 'arc-board fam-' + g.family; this.board.hidden = false; this.hint.hidden = true;
       this.placeBoard(); this.drawMarquee(g); this.showChips(g);
@@ -1337,15 +1403,17 @@
       for (const o of this.modeSel.options) o.disabled = !!g.musicOnly && o.value !== 'tracks';
       if (g.musicOnly) this.modeSel.value = 'tracks';
       this.renderInfo();
-      if (!quiet) this.start();
+      this.askDetails(g); if (!quiet) this.start();
     }
+    // what Arcade Database knows about its board (looked up once per game, unless that's switched off): shown as soon as it's here
+    async askDetails(g) { try { const hw = await window.api.arcadeDetails(g.name); if (hw && this.game && this.game.name === g.name) { this.game.hw = hw; this.showChips(this.game); this.renderInfo(); } } catch {} }
     // the music the board can play on its own: from reading its sound ROM (sound commands), music first then jingles
     tracks() { const s = this.game && this.game.sound; if (!s || !s.tracks) return []; const all = s.tracks.filter(t => t.kind === 'music' || this.showJingles); return all.length ? all : s.tracks; }
     // read the sound ROM: every sound command is tried (a minute or two the first time; kept afterwards)
     // other places a game's music can come from: a DSF set (Atomiswave / NAOMI rips), or the game's sound test shown by hand
     moreSources(g) {
       const out = [];
-      if (/atomiswave|naomi/.test(g.family) || /naomi|atomiswave/i.test((g.chips || []).join(' '))) out.push(el('button', { onclick: () => this.chooseDsf(g) }, 'Open a DSF set (zip or folder)…'));
+      if (aica(g)) out.push(el('button', { class: 'primary', onclick: () => S.arcade.findMusic(g) }, 'Find its music online…'), el('button', { onclick: () => this.chooseDsf(g) }, 'Open a DSF set (zip or folder)…'));
       out.push(el('button', { title: 'MAME opens in a window: go to the game\'s SOUND TEST, press the button that changes the song once, then the one that plays it, and close MAME', onclick: () => this.teachTest(g) }, 'Teach the sound test…'));
       return out;
     }
@@ -1404,7 +1472,7 @@
     }
     clearBoard() {
       if (this.reading) { window.api.arcadeCancelRead().catch(() => {}); this.reading = null; }
-      this.eng.stop(); this.game = null; this.board.hidden = true; this.hint.hidden = false; this.drawMarquee(null); this.showChips(null); this.pcbStatic = null;
+      this.eng.stop(); this.game = null; this.roll = null; this.board.hidden = true; this.hint.hidden = false; this.drawMarquee(null); this.showChips(null); this.pcbStatic = this.vuStatic = null;
       window.api.setSettings({ arcadeLast: '' }).catch(() => {}); this.renderInfo(); this.placeBoard();
     }
     async start() {
@@ -1433,12 +1501,17 @@
       if (s === 'ended' && this.modeSel.value === 'tracks' && this.tracks().length > 1) { setTimeout(() => { if (this.state === 'ended') this.step(1); }, 900); }
       this.renderInfo();
     }
+    // a board with a lot on it, or a small window: the lines closer together, then without the logo, then smaller, so it's all on the screen at once
+    fitChips() { const box = this.chipInfo; box.classList.remove('tight', 'full', 'mini'); for (const c of ['tight', 'full', 'mini']) if (box.clientHeight && box.scrollHeight > box.clientHeight + 1) box.classList.add(c); }
     showChips(g) {
       if (!g) { this.chipInfo.replaceChildren(el('div', { class: 'arc-chips-h' }, 'SOUND'), el('span', { class: 'dim' }, '—')); return; }
-      const F = FAM[g.family] || FAM.regular;
-      this.chipInfo.replaceChildren(el('div', { class: 'arc-chips-h' }, 'SOUND HARDWARE'), ...soundChips(g).map(c => el('div', { class: 'arc-chip' }, el('b', {}, c.label), el('span', {}, `${c.ch} ch · ${c.kind.toUpperCase()}`))),
-        el('div', { class: 'arc-chips-h' }, 'BOARD'), el('div', { class: 'arc-chip' }, el('b', {}, F.label), el('span', {}, F.cpu.join(' · '))),
-        ...(sysLogo(g) ? [el('div', { class: 'arc-syslogo fam-' + g.family }, el('img', { src: `../../assets/arcade/logos/${sysLogo(g)}`, alt: F.label, draggable: 'false' }))] : []));
+      const F = FAM[g.family] || FAM.regular, row = (b, t, title) => el('div', { class: 'arc-chip', title: title || `${b}${t ? ' - ' + t : ''}` }, el('b', {}, b), el('span', {}, t)), dots = l => l.filter(Boolean).join(' · ');
+      const logo = sysLogo(g) && el('div', { class: 'arc-syslogo fam-' + g.family }, el('img', { src: `../../assets/arcade/logos/${sysLogo(g)}`, alt: F.label, draggable: 'false' }));
+      this.chipInfo.replaceChildren(el('div', { class: 'arc-chips-h' }, 'SOUND HARDWARE'), ...soundChips(g).map(c => row(c.count + c.label, dots([c.voices && `${c.voices} ch`, c.what === 'ANALOG' ? '' : c.what, c.clock]))),
+        el('div', { class: 'arc-chips-h' }, 'PROCESSORS'), ...cpusOf(g).map(c => row(`${c.q > 1 ? c.q + ' × ' : ''}${c.n}`, dots([c.snd && 'sound', c.note, c.clock]))),
+        el('div', { class: 'arc-chips-h' }, 'BOARD'), el('div', { class: 'arc-chip' }, el('b', { class: 'long' }, boardName(g))), ...((g.hw && g.hw.ids) || []).slice(0, 2).map(t => el('div', { class: 'arc-chip' }, el('span', {}, t))),
+        ...(logo ? [logo] : []));
+      this.fitChips();
     }
     // the side panel (where the playlist is on the other decks): what is plugged in
     renderInfo() {
@@ -1453,8 +1526,9 @@
       const trackBox = this.reading ? [el('div', { class: 'sec' }, 'Reading the sound ROM'), el('div', { class: 'arc-progress' }, el('i', { style: `width:${Math.round(100 * (this.reading.done || 0) / (this.reading.total || 1))}%` })),
           el('p', { class: 'note' }, this.reading.phase === 'install' ? 'First time only: the board is copying the game from its CD into its memory, like the real CPS-3 does. This takes a few minutes.' : this.reading.phase === 'banks' ? 'Starting the game once in MAME to load its sound driver and find its music banks… About 10 seconds.' : this.reading.phase === 'watch' ? 'Its music tables are hidden, so MAME is playing the game for three minutes and noting the music it loads… About a minute.' : this.reading.phase === 'capture' && g.family === 'igs' ? `Walking the sound test and noting what the game sends for each number (${this.reading.done || 0} of ${this.reading.total})… About a minute, once per game.` : this.reading.phase === 2 && g.family === 'igs' ? `Trying each one in Digi-Deck's PGM sound core to find the music (${this.reading.done || 0} of ${this.reading.total})…` : this.reading.phase === 2 ? `Listening to the pieces that kept playing (${this.reading.done || 0} of ${this.reading.total})…` : ST_FAM.has(g.family) || (g.sound && g.sound.method === 'soundtest') ? `Walking the sound test: number ${this.reading.done || 0} of ${this.reading.total}… A few minutes, once per game.` : `Trying every sound command (${this.reading.done || 0} of ${this.reading.total})… This takes a minute or two, once per game.`),
           el('button', { onclick: () => window.api.arcadeCancelRead() }, 'Stop reading')]
+        : !snd && aica(g) ? [el('div', { class: 'sec' }, 'Tracks'), el('p', { class: 'note' }, 'This board\'s music plays from a DSF set: the music, ripped from the game. Digi-Deck hasn\'t found one for this game yet.'), ...this.moreSources(g), el('button', { onclick: () => { this.modeSel.value = 'tracks'; this.start(); } }, 'Look in the DSF sets folder')]
         : !snd ? [el('div', { class: 'sec' }, 'Tracks'), el('p', { class: 'note' }, ST_FAM.has(g.family) ? 'The track list hasn\'t been made yet: Digi-Deck walks the game\'s own sound test and keeps the numbers that are music (a few minutes, once per game - nothing is recorded).' : 'The sound ROM hasn\'t been read yet.'), el('button', { class: 'primary', onclick: () => { this.modeSel.value = 'tracks'; this.start(); } }, ST_FAM.has(g.family) ? 'Make the track list' : 'Read the sound ROM'), ...this.moreSources(g)]
-        : snd.method === 'none' ? [el('div', { class: 'sec' }, 'Tracks'), el('p', { class: 'note' }, snd.note || 'No separate tracks on this board.'), el('button', { onclick: () => this.readSound(true) }, 'Try reading again'), ...this.moreSources(g)]
+        : snd.method === 'none' ? [el('div', { class: 'sec' }, 'Tracks'), el('p', { class: 'note' }, snd.note || 'No separate tracks on this board.'), ...(aica(g) ? [...this.moreSources(g), el('button', { onclick: () => this.readSound(true) }, 'Look in the DSF sets folder again')] : [el('button', { onclick: () => this.readSound(true) }, 'Try reading again'), ...this.moreSources(g)])]
         : [el('div', { class: 'sec' }, `Music (${music.length})`), el('div', { class: 'arc-tracks' }, ...music.map((t, i) => trackRow(t, i, `Track ${i + 1}`))),
            jing.length ? el('div', { class: 'sec' }, el('label', {}, el('input', { type: 'checkbox', checked: !!this.showJingles, onchange: e => { this.showJingles = e.target.checked; this.trackIdx = 0; this.renderInfo(); } }), ` Other sounds and jingles (${jing.length})`)) : '',
            this.showJingles ? el('div', { class: 'arc-tracks' }, ...jing.map((t, i) => trackRow(t, music.length + i, `Sound ${i + 1}`))) : '',
@@ -1463,17 +1537,45 @@
            : snd.method === 'soundtest' ? el('div', {}, el('p', { class: 'note' }, snd.bundled ? 'Track list from the game\'s sound test (sent in by Digi-Deck users).' : 'Track list made from the game\'s own sound test. Settings > Arcade can export these lists so they can be built into Digi-Deck for everyone.'), el('button', { onclick: () => this.readSound(true) }, 'Walk the sound test again'), ...this.moreSources(g))
            : el('button', { onclick: () => this.readSound(true) }, 'Read the sound ROM again')];
       pl.replaceChildren(el('div', { class: 'arc-side' },
-        el('h3', {}, shortTitle(g)), el('div', { class: 'arc-meta' }, `${g.maker || ''}${g.year ? ' · ' + g.year : ''}`), el('div', { class: 'arc-meta' }, `${(FAM[g.family] || FAM.regular).label} · ${g.name}${g.parent ? ' (clone of ' + g.parent + ')' : ''}`),
+        el('h3', {}, shortTitle(g)), el('div', { class: 'arc-meta' }, `${g.maker || ''}${g.year ? ' · ' + g.year : ''}`), el('div', { class: 'arc-meta' }, `${boardName(g)} · ${g.name}${g.parent ? ' (clone of ' + g.parent + ')' : ''}`),
         el('button', { class: 'side-edit', title: 'The game\'s name and every picture it wears', onclick: () => S.arcade.editGame(g) }, '✎ Edit info'),
-        g.versions && g.versions.length > 1 ? el('label', { class: 'arc-version', title: 'This game\'s versions (regions, revisions). The one that plays is kept as the default; pick another if this one makes no sound.' }, 'Version ',
-          el('select', { onchange: e => this.useVersion(e.target.value, true) }, ...g.versions.map(v => el('option', { value: v.name, selected: v.name === g.name }, `${v.title} (${v.name})`))),
-          g.versionChosen === 'manual' ? el('span', { class: 'dim' }, ' · chosen') : g.versionChosen === 'auto' ? el('span', { class: 'dim' }, ' · the one that played') : '') : '',
+        this.versionMenu(g),
         g.preliminary && !(g.sound && g.sound.method === 'dsf') ? el('p', { class: 'note warn' }, 'MAME marks this game as not working yet - it may make no sound.') : '',
-        el('div', { class: 'sec' }, 'Sound chips'), ...soundChips(g).map(c => el('div', { class: 'arc-meta' }, `${c.name}`)),
+        el('div', { class: 'sec' }, 'Sound chips'), ...soundChips(g).map(c => el('div', { class: 'arc-meta' }, `${c.count}${c.what === 'ANALOG' ? 'Analog circuits' : c.name.replace(/ \(HLE\)$/, '')}${c.clock ? ' · ' + c.clock : ''}`)),
+        el('div', { class: 'sec' }, 'Board'), ...cpusOf(g).map(c => el('div', { class: 'arc-meta' }, `${c.q > 1 ? c.q + ' × ' : ''}${c.n}${c.note ? ` (${c.note})` : ''}${c.clock ? ' · ' + c.clock : ''}${c.snd ? ' · sound' : ''}`)),
+        ...((g.hw && g.hw.ids) || []).map(t => el('div', { class: 'arc-meta' }, t)),
+        g.hw && g.hw.ids && g.hw.ids.length ? el('div', { class: 'note' }, 'IDs: ', el('a', { href: '#', onclick: e => { e.preventDefault(); window.api.webOpenPage(`https://adb.arcadeitalia.net/?mame=${g.parent || g.name}`); } }, 'Arcade Database'), ', from Arcade-History (© Alexis Bousiges)') : '',
         el('div', { class: 'sec' }, 'Status'), el('div', { class: 'arc-meta' + (this.state === 'error' ? ' warn' : '') }, this.state === 'error' ? this.msg : st),
         ...trackBox,
         S.gpl ? S.gpl.section() : '',
         el('p', { class: 'note' }, '"Tracks" plays the music pieces one by one, the way a sound test would. "Start a game" drops a coin and presses start; "Attract mode" lets the board run its demo. ' + (snd && snd.method === 'pgmcore' ? 'Tracks are played by Digi-Deck\'s own PGM sound core, straight away and without MAME; Start a game and Attract mode still use MAME.' : 'Each piece is made by MAME the first time and kept, so it starts at once after that.'))));
+    }
+    // Version: the game's other versions on your shelves (switches to that board), and every version MAME knows for this ROM set
+    // to be run as (a set dumped for another MAME version, or a revision you'd rather hear). "Automatic" lets MAME's check decide.
+    versionMenu(g) {
+      const box = el('label', { class: 'arc-version', title: 'Which version of the game plays. "Run as" makes MAME treat this ROM set as another revision or region - for a set made for another MAME version, or one that plays silently. Automatic lets MAME\'s check of the files decide.' }, 'Version ');
+      const fill = v => {
+        const shelf = (g.versions || []).filter(x => x.name !== g.name);
+        const sel = el('select', { onchange: async e => {
+          const val = e.target.value;
+          if (val.startsWith('shelf:')) return this.useVersion(val.slice(6), true);
+          const as = val === 'auto' ? null : val.slice(3);
+          sel.disabled = true;
+          try {
+            const r = await window.api.arcadeSetRunAs(g.name, as);
+            S.toast(as === null ? 'Automatic: MAME picks the version your files make whole' : r.ok === false ? `MAME says your ROM set isn't complete for ${as} - it may not start. Try another version or Automatic.` : `This ROM set now plays as ${as}`);
+            if (this.game && this.game.name === g.name) { this.stop && this.stop(); }
+          } catch (x) { S.toast(x.message); }
+          fill(await window.api.arcadeVersions(g.name));
+        } });
+        const cur = v.manual ? (v.runAs === '' ? 'as:' + g.name : v.runAs ? 'as:' + v.runAs : 'auto') : 'auto';
+        sel.append(el('option', { value: 'auto', selected: cur === 'auto' }, `Automatic${!v.manual && v.runAs ? ' (playing as ' + v.runAs + ')' : ''}`));
+        if (v.list.length > 1) sel.append(el('optgroup', { label: 'Run this ROM set as' }, ...v.list.map(x => el('option', { value: 'as:' + x.name, selected: cur === 'as:' + x.name }, `${x.title}${x.year ? ' ' + x.year : ''} (${x.name})${x.name === g.name ? ' - this set' : ''}`))));
+        if (shelf.length) sel.append(el('optgroup', { label: 'Other versions on your shelves' }, ...shelf.map(x => el('option', { value: 'shelf:' + x.name }, `${x.title} (${x.name})`))));
+        box.replaceChildren('Version ', sel, v.manual ? el('span', { class: 'dim' }, ' · chosen') : g.versionChosen === 'auto' ? el('span', { class: 'dim' }, ' · the one that played') : '');
+      };
+      window.api.arcadeVersions(g.name).then(v => { if ((v.list || []).length > 1 || (g.versions || []).length > 1) fill(v); else box.remove(); }).catch(() => box.remove());
+      return box;
     }
     async drawMarquee(g) {
       const cv = this.marquee.firstChild, W = cv.width, H = cv.height; if (!W) return;
@@ -1491,40 +1593,53 @@
       if (this.game === g && cv.width === W && cv.height === H) { x.clearRect(0, 0, W, H); x.drawImage(m, 0, 0, W, H); const c = S.newCanvas(W, H); c.getContext('2d').drawImage(cv, 0, 0); this._mq = { key, c }; }
     }
 
-    // ---- the board in the window: a static picture of the PCB, with LED bars, activity lights and pulses drawn over it
+    // ---- the circuit board: Emmanuel's picture of one, its green in the colour of the game's board family, with the game's chips
+    // on it. A still picture; the chips' lights and the pulses running along its traces are drawn over it (frame)
     buildPcb() {
       const cv = this.win, W = cv.width, H = cv.height, g = this.game; if (!W || !H) return null;
-      const c = S.newCanvas(W, H), x = c.getContext('2d'), F = g ? FAM[g.family] || FAM.regular : FAM.regular, R = rng(hash(g ? g.name : 'none'));
-      const base = g ? F.pcb : '#1b2a22', gg = x.createLinearGradient(0, 0, W, H); gg.addColorStop(0, S.shade(base, 0.08)); gg.addColorStop(1, S.shade(base, -0.25)); x.fillStyle = gg; x.fillRect(0, 0, W, H);
-      const traces = [];
-      x.strokeStyle = S.shade(base, 0.2); x.globalAlpha = 0.5; x.lineWidth = Math.max(1, W / 500);
-      for (let i = 0; i < 46; i++) { const pts = [[R() * W, R() * H]]; for (let k = 0; k < 4; k++) { const [px, py] = pts[pts.length - 1]; pts.push(R() < 0.5 ? [px + (R() - 0.5) * W * 0.5, py] : [px, py + (R() - 0.5) * H * 0.6]); } x.beginPath(); pts.forEach(([a, b], k) => k ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke(); traces.push(pts); }
-      x.globalAlpha = 1;
-      const s = W / 640, chips = [];
-      if (!g) { x.fillStyle = '#ffffff55'; x.font = `600 ${16 * s}px Arial`; x.textAlign = 'center'; x.fillText('INSERT BOARD', W / 2, H / 2); return { c, chips, traces, leds: [] }; }
-      // CPUs along the top
-      let cx = 18 * s; const cpuH = 46 * s;
-      for (const n of F.cpu) { const w = 104 * s; chip(x, cx, 16 * s, w, cpuH, n, F.short); chips.push({ x: cx, y: 16 * s, w, h: cpuH, cpu: true }); cx += w + 16 * s; }
-      // ROM bank at top right
-      const rn = 3 + Math.floor(R() * 4); for (let i = 0; i < rn && cx + 40 * s < W; i++) { eprom(x, cx, 18 * s, 34 * s, 42 * s, 'ROM' + (i + 1)); cx += 42 * s; }
-      // sound chips with their LED bars underneath
-      const sc = soundChips(g), leds = [];
-      const n = sc.length, colW = (W - 30 * s) / Math.max(n, 1), cy = 82 * s;
+      const u = W / 424.7, HU = H / u, c = S.newCanvas(W, H), x = c.getContext('2d'), F = g ? FAM[g.family] || FAM.regular : FAM.regular, base = g ? F.pcb : '#1b2a22'; x.imageSmoothingQuality = 'high';
+      if (this.circuit) x.drawImage(circuitIn(this.circuit, base, g && F === FAM.regular), 0, 0, W, H); else { x.fillStyle = base; x.fillRect(0, 0, W, H); }
+      const traces = S.ArcadeRig.TRACES.map(t => { const pts = []; for (let k = 0; k < t.length; k += 2) pts.push([t[k] / 1000 * W, t[k + 1] / 1000 * H]); return pts; }), chips = [];
+      if (!g) { x.fillStyle = '#ffffff70'; x.font = `600 ${17 * u}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000'; x.shadowBlur = 5 * u; x.fillText('INSERT BOARD', W / 2, H / 2); return { c, chips, traces }; }
+      // rows: the CPUs with the ROMs beside them, then the sound chips, two or three to a row
+      const R = rng(hash(g.name)), sc = each(soundChips(g), 8), per = sc.length <= 3 ? sc.length : sc.length === 4 ? 2 : sc.length <= 6 ? 3 : 4, sw = per === 4 ? 86 : per === 3 ? 110 : 122, cpus = each(cpusOf(g), 6), cw = cpus.length < 4 ? 92 : cpus.length < 5 ? 86 : 72, rows = [cpus.map(c => ({ w: cw, h: 42, n: c.n, sub: [c.note, c.clock].filter(Boolean).join(' · ') || F.short, cpu: true }))];
+      { let w = cpus.length * (cw + 12); const n = 3 + Math.floor(R() * 4); for (let k = 0; k < n && w + 38 < 396; k++, w += 38) rows[0].push({ w: 28, h: 38, rom: 'ROM' + (k + 1) }); }
+      for (let k = 0; k < sc.length; k += per) rows.push(sc.slice(k, k + per).map(q => ({ w: sw, h: 38, n: (q.count || '') + q.label, sub: q.clock || q.what, snd: true })));
+      const GX = 12, GY = 19, wide = r => r.reduce((t, q) => t + q.w + GX, -GX), tall = rows.reduce((t, r) => t + r[0].h + GY, -GY), z = Math.min(1, 392 / Math.max(...rows.map(wide)), (HU - 44) / tall);
+      let y = (HU - tall * z) / 2; const all = [];
+      for (const r of rows) { let X = (424.7 - wide(r) * z) / 2; for (const q of r) { all.push({ ...q, X: X / z, Y: y / z }); X += (q.w + GX) * z; } y += (r[0].h + GY) * z; }
+      x.save(); x.scale(u * z, u * z);
+      // each stands on a patch of bare board inside a printed outline, clear of the traces under it
+      const patch = S.shade(base, -0.1); for (const q of all) { rr(x, q.X - 5, q.Y - 7.5, q.w + 10, q.h + 15, 3); x.globalAlpha = 0.93; x.fillStyle = patch; x.fill(); x.globalAlpha = 0.4; x.strokeStyle = '#e8f4e8'; x.lineWidth = 0.7; x.stroke(); x.globalAlpha = 1; }
+      for (const q of all) {
+        x.save(); x.shadowColor = '#000b'; x.shadowBlur = 5 * u * z; x.shadowOffsetY = 2 * u * z; x.fillStyle = '#111'; rr(x, q.X, q.Y, q.w, q.h, 2); x.fill(); x.restore();
+        if (q.rom) eprom(x, q.X, q.Y, q.w, q.h, q.rom); else chip(x, q.X, q.Y, q.w, q.h, q.n, q.sub);
+        if (!q.rom) chips.push({ x: q.X * u * z, y: q.Y * u * z, w: q.w * u * z, h: q.h * u * z, cpu: q.cpu, r: u * z });
+      }
+      x.restore();
+      return { c, chips, traces, clear: all.map(q => [(q.X - 6) * u * z, (q.Y - 9) * u * z, (q.w + 12) * u * z, (q.h + 18) * u * z]) };
+    }
+    // ---- the meters: a column of LED bars for each sound chip, one bar for each of its voices (up to 16)
+    buildVu() {
+      const cv = this.vu, W = cv.width, H = cv.height, g = this.game; if (!W || !H) return null;
+      const u = W / 301.4, HU = H / u, c = S.newCanvas(W, H), x = c.getContext('2d'), F = g ? FAM[g.family] || FAM.regular : FAM.regular, R = rng(hash(g ? g.name : 'none')), base = g ? F.pcb : '#1b2a22', leds = [];
+      const gg = x.createLinearGradient(0, 0, W, H); gg.addColorStop(0, S.shade(base, 0.08)); gg.addColorStop(1, S.shade(base, -0.25)); x.fillStyle = gg; x.fillRect(0, 0, W, H);
+      x.strokeStyle = S.shade(base, 0.2); x.globalAlpha = 0.5; x.lineWidth = Math.max(1, u * 0.8);
+      for (let i = 0; i < 40; i++) { let px = R() * W, py = R() * H; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 4; k++) { if (R() < 0.5) px += (R() - 0.5) * W * 0.5; else py += (R() - 0.5) * H * 0.6; x.lineTo(px, py); } x.stroke(); }
+      x.globalAlpha = 1; if (!g) return { c, leds };
+      const sc = soundChips(g), n = sc.length, cw = (301.4 - 14) / n, top = 15, bh = HU - top - 34, gap = 2.2; x.save(); x.scale(u, u);
       sc.forEach((ch, i) => {
-        const w = Math.min(colW - 18 * s, 150 * s), X = 15 * s + i * colW + (colW - w) / 2, h = 40 * s;
-        chip(x, X, cy, w, h, ch.label, ch.kind.toUpperCase()); chips.push({ x: X, y: cy, w, h, snd: true });
-        const bars = Math.min(ch.ch, 16), bw = S.clamp((w - (bars - 1) * 3 * s) / bars, 3 * s, 16 * s), gw = bars * bw + (bars - 1) * 3 * s, bx = X + (w - gw) / 2, top = cy + h + 14 * s, bh = H - top - 26 * s;
-        x.fillStyle = '#000a'; rr(x, bx - 5 * s, top - 5 * s, gw + 10 * s, bh + 10 * s, 4 * s); x.fill(); x.strokeStyle = '#ffffff14'; x.lineWidth = 1; x.stroke();
-        x.fillStyle = '#ffffff88'; x.font = `700 ${7 * s}px Arial`; x.textAlign = 'center'; x.fillText(`${ch.ch} VOICES`, X + w / 2, top + bh + 12 * s);
-        leds.push({ X: bx, w: gw, bars, bw, top, bh, kind: ch.kind, hue: ch.kind === 'fm' ? 150 : ch.kind === 'pcm' ? 28 : 195, seed: i });
+        const bars = Math.min(ch.voices || 3, 16), bw = S.clamp((cw - 16 - (bars - 1) * gap) / bars, 1.6, 13), gw = bars * bw + (bars - 1) * gap, bx = 7 + i * cw + (cw - gw) / 2, mid = 7 + (i + 0.5) * cw;
+        x.fillStyle = '#000c'; rr(x, bx - 4.5, top - 4.5, gw + 9, bh + 9, 3.5); x.fill(); x.strokeStyle = '#ffffff1c'; x.lineWidth = 0.8; x.stroke();
+        const f = q => `700 ${q}px "Helvetica Neue", Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000c'; x.shadowBlur = 3 * u;
+        const nm = ch.count + ch.label; x.font = f(fit(x, nm, cw - 6, 10, f)); x.fillStyle = '#ffffffd8'; x.fillText(nm, mid, top + bh + 14); const v = ch.voices ? `${ch.voices} VOICE${ch.voices === 1 ? '' : 'S'}` : ch.what; x.font = f(fit(x, v, cw - 6, 7, f)); x.fillStyle = '#ffffff80'; x.fillText(v, mid, top + bh + 25); x.shadowBlur = 0;
+        leds.push({ X: bx * u, w: gw * u, bars, bw: bw * u, step: (bw + gap) * u, top: top * u, bh: bh * u, segs: S.clamp(Math.round(bh / 9.5), 6, 18), kind: ch.kind, hue: ch.kind === 'fm' ? 150 : ch.kind === 'pcm' ? 28 : 195, seed: i });
       });
-      return { c, chips, traces, leds };
+      x.restore(); return { c, leds };
     }
     frame(dt) {
       this.eng.tick(); this.eng.vol(S.app.audio.volume);
-      const W = this.win.width, H = this.win.height; if (!W) return;
-      if (!this.pcbStatic) this.pcbStatic = this.buildPcb(); const P = this.pcbStatic; if (!P) return;
-      const x = this.win.getContext('2d'); x.drawImage(P.c, 0, 0);
+      const W = this.win.width; if (!W || !this.k) return;
       const playing = this.eng.playing && !this.eng.wait, sp = playing ? this.eng.spectrum() : null, lvl = playing ? this.eng.level() : 0;
       this.led.classList.toggle('on', !!this.game);
       const disc = this.board.querySelector('.arc-disc'); if (disc) disc.classList.toggle('spin', this.eng.playing);
@@ -1539,47 +1654,81 @@
       }
       this.peak = Math.max(peak, (this.peak || -60) - dt * 6);
       for (let b = 0; b < NB; b++) { const v = sp ? S.clamp((raw[b] - (this.peak - 42)) / 42, 0, 1) : 0; bands[b] = Math.max(v * v, bands[b] - dt * 2.4); }
-      // LED bars: each voice of each chip follows a slice of the spectrum (FM/PSG the tonal range, PCM the low and high ends)
-      for (const L of P.leds) {
-        for (let i = 0; i < L.bars; i++) {
-          const pos = L.kind === 'pcm' ? (i % 2 ? 0.75 + 0.25 * (i / L.bars) : 0.05 + 0.25 * (i / L.bars)) : 0.18 + 0.6 * ((i * 7 + L.seed * 3) % L.bars) / L.bars;
-          const v = bands[Math.min(NB - 1, Math.floor(pos * NB))], segs = S.clamp(Math.floor(L.bh / (7 * W / 640)), 6, 18), on = Math.round(v * segs);
-          const X = L.X + i * (L.bw + 3 * W / 640), sh = L.bh / segs;
-          for (let k = 0; k < segs; k++) {
-            const lit = k < on, y = L.top + L.bh - (k + 1) * sh, hue = k > segs * 0.8 ? 0 : k > segs * 0.6 ? 45 : L.hue;
-            x.fillStyle = lit ? `hsl(${hue},95%,${55 + 10 * (k / segs)}%)` : `hsla(${hue},40%,25%,.45)`; x.fillRect(X, y + 1, L.bw, sh - 2);
-          }
+      this.drawVu(bands); this.drawChips(dt, playing, lvl); this.drawPlay(dt); this.drawNotes(dt, sp); this.monitor(dt, playing); this.tv.frame(dt);
+    }
+    drawVu(bands) {
+      const cv = this.vu; if (!cv.width) return; const V = this.vuStatic || (this.vuStatic = this.buildVu()); if (!V) return;
+      const x = cv.getContext('2d'), NB = bands.length; x.drawImage(V.c, 0, 0);
+      // each voice of each chip follows a slice of the spectrum (FM/PSG the tonal range, PCM the low and high ends)
+      for (const L of V.leds) for (let i = 0; i < L.bars; i++) {
+        const pos = L.kind === 'pcm' ? (i % 2 ? 0.75 + 0.25 * (i / L.bars) : 0.05 + 0.25 * (i / L.bars)) : 0.18 + 0.6 * ((i * 7 + L.seed * 3) % L.bars) / L.bars;
+        const v = bands[Math.min(NB - 1, Math.floor(pos * NB))], on = Math.round(v * L.segs), X = L.X + i * L.step, sh = L.bh / L.segs, gap = Math.max(1, sh * 0.2);
+        for (let k = 0; k < L.segs; k++) {
+          const lit = k < on, y = L.top + L.bh - (k + 1) * sh, hue = k > L.segs * 0.8 ? 0 : k > L.segs * 0.6 ? 45 : L.hue;
+          x.fillStyle = lit ? `hsl(${hue},95%,${55 + 10 * (k / L.segs)}%)` : `hsla(${hue},40%,25%,.45)`; x.fillRect(X, y + gap / 2, L.bw, sh - gap);
         }
       }
+    }
+    drawChips(dt, playing, lvl) {
+      const cv = this.win, W = cv.width, H = cv.height, P = this.pcbStatic || (this.pcbStatic = this.buildPcb()); if (!P) return;
+      const x = cv.getContext('2d'), u = W / 424.7; x.drawImage(P.c, 0, 0);
       // activity lights on the chips, and pulses running along the traces
-      for (const c of P.chips) { const a = playing ? S.clamp(lvl * (c.cpu ? 4 : 7) * (0.6 + Math.random() * 0.8), 0, 1) : 0; x.beginPath(); x.arc(c.x + c.w - 7 * W / 640, c.y + 7 * W / 640, 3.2 * W / 640, 0, TAU); x.fillStyle = a > 0.25 ? `rgba(80,255,120,${0.4 + a * 0.6})` : '#0b2a12'; x.fill(); }
-      if (playing && Math.random() < lvl * 6 && this.pulses.length < 26) this.pulses.push({ t: P.traces[Math.floor(Math.random() * P.traces.length)], u: 0, sp: 0.5 + Math.random() });
-      this.pulses = this.pulses.filter(p => (p.u += dt * p.sp) < 1);
-      // (only on bare board: the chips and the LED meter panels are cut out, so no pulse ever runs over them)
-      const u = W / 640; x.save(); x.beginPath(); x.rect(0, 0, W, H);
-      for (const c of P.chips) x.rect(c.x - 4 * u, c.y - 4 * u, c.w + 8 * u, c.h + 8 * u);
-      for (const L of P.leds) x.rect(L.X - 10 * u, L.top - 10 * u, L.w + 20 * u, L.bh + 30 * u);
-      x.clip('evenodd');
+      for (const c of P.chips) { const a = playing ? S.clamp(lvl * (c.cpu ? 4 : 7) * (0.6 + Math.random() * 0.8), 0, 1) : 0; x.beginPath(); x.arc(c.x + c.w - 6 * c.r, c.y + 6 * c.r, 2.4 * c.r, 0, TAU); x.fillStyle = a > 0.25 ? `rgba(80,255,120,${0.4 + a * 0.6})` : '#0b2a12'; x.fill(); }
+      if (playing && Math.random() < lvl * 6 && this.pulses.length < 26) { const t = P.traces[Math.floor(Math.random() * P.traces.length)], d = [0]; for (let i = 1; i < t.length; i++) d.push(d[i - 1] + Math.hypot(t[i][0] - t[i - 1][0], t[i][1] - t[i - 1][1])); this.pulses.push({ t, d, at: 0, sp: (90 + Math.random() * 150) * u, back: Math.random() < 0.5 }); }
+      this.pulses = this.pulses.filter(p => (p.at += dt * p.sp) < p.d[p.d.length - 1]);
+      if (!this.pulses.length) return;
+      // (only on bare board: the chips are cut out, so no pulse ever runs over them)
+      x.save(); x.beginPath(); x.rect(0, 0, W, H); for (const c of P.clear || []) x.rect(...c); x.clip('evenodd'); x.globalCompositeOperation = 'lighter';
       for (const p of this.pulses) {
-        const pts = p.t, seg = p.u * (pts.length - 1), i = Math.floor(seg), f = seg - i, a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)];
-        const px = a[0] + (b[0] - a[0]) * f, py = a[1] + (b[1] - a[1]) * f, gr = x.createRadialGradient(px, py, 0, px, py, 7 * W / 640);
-        gr.addColorStop(0, '#fff8c0'); gr.addColorStop(1, '#ffd23a00'); x.fillStyle = gr; x.fillRect(px - 8 * W / 640, py - 8 * W / 640, 16 * W / 640, 16 * W / 640);
+        const L = p.d[p.d.length - 1], at = p.back ? L - p.at : p.at; let i = 1; while (i < p.d.length - 1 && p.d[i] < at) i++;
+        const f = (at - p.d[i - 1]) / Math.max(0.001, p.d[i] - p.d[i - 1]), a = p.t[i - 1], b = p.t[i], px = a[0] + (b[0] - a[0]) * f, py = a[1] + (b[1] - a[1]) * f, r = 7.5 * u, gr = x.createRadialGradient(px, py, 0, px, py, r);
+        gr.addColorStop(0, '#fff8c0'); gr.addColorStop(0.35, '#ffd23a99'); gr.addColorStop(1, '#ffd23a00'); x.fillStyle = gr; x.fillRect(px - r, py - r, r * 2, r * 2);
       }
       x.restore();
-      this.drawLcd(dt, sp);
     }
-    // the display: title, time and a scrolling piano roll of the notes found in the sound
-    drawLcd(dt, sp) {
+    // the two displays' colours: the theme's, or the arcade player's own sea green
+    lcdColours() {
+      if (this._lcd) return this._lcd; const b = S.skin && S.skin.lcd(); if (!b) return this._lcd = { ink: '#7dfbe6', glow: '#4ff7da', dim: '#4fbfae', bg: '#031210', line: '#0a2622', frame: '#1d5d55', well: '#0b3a34', bar: '#3fe0c6' };
+      const A = S.ArcadeRig, c = A.rgb(b), dk = f => A.css(A.mix([2, 3, 5], c, f)); return this._lcd = { ink: A.css(A.mix(c, [255, 255, 255], 0.28)), glow: b, dim: dk(0.74), bg: dk(0.055), line: dk(0.15), frame: dk(0.36), well: dk(0.22), bar: dk(0.88) };
+    }
+    // ---- the left display: the game's name on up to two lines, then what the board is doing, then the time
+    drawPlay(dt) {
+      const cv = this.play, W = cv.width, H = cv.height; if (!W) return;
+      const x = cv.getContext('2d'), u = W / 424.7, g = this.game, e = this.eng, C = this.lcdColours(), ML = 17, MW = 424.7 - ML * 2;
+      x.save(); x.fillStyle = C.bg; x.fillRect(0, 0, W, H); x.scale(u, u); x.textBaseline = 'middle'; x.textAlign = 'left';
+      const title = g ? shortTitle(g).toUpperCase() : 'NO BOARD', f = q => `700 ${q}px "Helvetica Neue", Arial, sans-serif`;
+      if (!this._ttl || this._ttl.t !== title) {
+        // the biggest lettering that gets it onto two lines; a name given twice ("Fatal Fury / Garou Densetsu") that would come out small: the first
+        const cutUp = (s, q) => { x.font = f(q); const out = []; let cur = ''; for (const w of s.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && x.measureText(t).width > MW) { out.push(cur); cur = w; } else cur = t; } out.push(cur); return out; };
+        let q, l; const size = (s, least) => { q = 37; for (;;) { l = cutUp(s, q); if (l.length <= 2 && l.every(t => x.measureText(t).width <= MW)) return true; if (q <= least) return false; q--; } };
+        if (!title.includes(' / ') || !size(title, 28)) size(title.split(' / ')[0], 21);
+        if (l.length > 2) l = [l[0], l.slice(1).join(' ')]; x.font = f(q); this._ttl = { t: title, q, l, w: l.map(t => x.measureText(t).width) }; this.tscroll = 0;
+      }
+      const T = this._ttl; x.font = f(T.q); x.fillStyle = C.ink; x.shadowColor = C.glow; x.shadowBlur = 7 * u;
+      T.l.forEach((t, i) => {
+        const y = T.l.length > 1 ? 32 + i * Math.min(38, T.q * 1.08) : 49;
+        // (one that still won't fit scrolls)
+        if (T.w[i] > MW + 1) { this.tscroll = ((this.tscroll || 0) + dt * 40) % (T.w[i] + 60); x.save(); x.beginPath(); x.rect(ML, y - 30, MW, 60); x.clip(); x.fillText(t + '   ·   ' + t, ML - this.tscroll, y); x.restore(); } else x.fillText(t, ML, y);
+      });
+      const stTxt = { loading: 'BOOTING BOARD…', playing: 'PLAYING', paused: 'PAUSED', ended: 'END', stopped: 'STOP', error: 'ERROR', reading: this.reading && this.reading.phase === 'install' ? `INSTALLING FROM CD ${Math.round(100 * (this.reading.done || 0) / (this.reading.total || 1))}%` : `READING SOUND ROM ${this.reading ? Math.round(100 * (this.reading.done || 0) / (this.reading.total || 1)) : 0}%`, empty: g ? 'READY' : 'INSERT BOARD' }[this.state] || '';
+      const tl = this.tracks(), modeTxt = this.modeSel.value === 'tracks' ? (tl.length ? `TRACK ${String(this.trackIdx % tl.length + 1).padStart(2, '0')}/${String(tl.length).padStart(2, '0')}` : 'TRACKS') : this.modeSel.value === 'game' ? 'GAME' : 'ATTRACT';
+      x.font = '600 20px "Helvetica Neue", Arial, sans-serif'; x.fillStyle = C.dim; x.shadowBlur = 5 * u; x.fillText(`${stTxt}${g && this.state !== 'reading' ? '  ·  ' + modeTxt : ''}`, ML, 101);
+      x.font = '700 33px "DSEG7", "Courier New", monospace'; x.fillStyle = C.ink; x.shadowBlur = 7 * u; x.fillText(S.fmt(e.time), ML, 139); x.shadowBlur = 0;
+      // how much of the board's sound has been made
+      if (g && e.total) { const X = 178, w = 424.7 - ML - X; x.fillStyle = C.well; x.fillRect(X, 135.5, w, 7); x.fillStyle = C.bar; x.fillRect(X, 135.5, w * S.clamp(e.dur / e.total, 0, 1), 7); }
+      x.restore();
+    }
+    // ---- the right display: a scrolling piano roll of the notes found in the sound
+    drawNotes(dt, sp) {
       const cv = this.lcd, W = cv.width, H = cv.height; if (!W) return;
-      const x = cv.getContext('2d'), top = H * 0.3, rh = H - top - H * 0.04, LO = 36, HI = 96, NN = HI - LO;
-      if (!this.roll || this.roll.width !== W) { this.roll = S.newCanvas(W, Math.round(rh)); this.rollAcc = 0; }
+      const x = cv.getContext('2d'), u = W / 424.7, C = this.lcdColours(), px = Math.round(10 * u), py = Math.round(9 * u), rw = W - px * 2, rh = H - py * 2, LO = 36, HI = 96, NN = HI - LO;
+      // (the notes on their own, see-through round them: they stay when the window changes size or the theme changes)
+      if (!this.roll || this.roll.width !== rw || this.roll.height !== rh) { const old = this.roll; this.roll = S.newCanvas(rw, rh); this.rollAcc = 0; if (old) this.roll.getContext('2d').drawImage(old, 0, 0, rw, rh); }
       // scroll the roll
-      const r = this.roll, rx = r.getContext('2d'), speed = W / 6;
-      this.rollAcc += dt * speed; const sh = Math.floor(this.rollAcc); this.rollAcc -= sh;
+      const r = this.roll, rx = r.getContext('2d'), speed = rw / 6;
+      this.rollAcc += dt * speed; const sh = Math.min(rw, Math.floor(this.rollAcc)); this.rollAcc -= sh;
       if (sh > 0) {
         rx.globalCompositeOperation = 'copy'; rx.drawImage(r, -sh, 0); rx.globalCompositeOperation = 'source-over';
-        rx.fillStyle = '#04110f'; rx.fillRect(W - sh, 0, sh, r.height);
-        for (let n = 0; n < NN; n++) if ((n + LO) % 12 === 0) { rx.fillStyle = '#0a2622'; rx.fillRect(W - sh, r.height - (n + 1) * r.height / NN, sh, 1); }
         if (sp && this.eng.playing && !this.eng.wait) {
           const bin = 48000 / 8192, mag = n => { const f = 440 * Math.pow(2, (n - 69) / 12), k = Math.round(f / bin); return Math.max(sp[k - 1] || -140, sp[k] || -140, sp[k + 1] || -140); };
           const m = []; for (let n = LO - 1; n <= HI + 1; n++) m.push(mag(n));
@@ -1587,30 +1736,58 @@
           for (let i = 1; i <= NN; i++) {
             const v = m[i]; if (v < floor || v < m[i - 1] || v < m[i + 1]) continue;
             const note = LO + i - 1, hue = (note % 12) * 30, a = S.clamp((v - floor) / 18, 0.3, 1);
-            rx.fillStyle = `hsla(${hue},95%,62%,${a})`; rx.fillRect(W - sh, r.height - (i) * r.height / NN, sh, Math.max(2, r.height / NN - 1));
+            rx.fillStyle = `hsla(${hue},95%,62%,${a})`; rx.fillRect(rw - sh, rh - i * rh / NN, sh, Math.max(2, rh / NN - 1));
           }
         }
       }
-      // panel
-      x.fillStyle = '#031210'; x.fillRect(0, 0, W, H);
-      x.drawImage(r, 0, top);
-      x.strokeStyle = '#1d5d55'; x.lineWidth = 1; x.strokeRect(0.5, top - 0.5, W - 1, rh + 1);
-      const g = this.game, e = this.eng, f = s => `600 ${s}px "DSEG14 Classic", "DSEG7 Classic", "Courier New", monospace`;
-      x.fillStyle = '#7dfbe6'; x.shadowColor = '#4ff7da'; x.shadowBlur = H * 0.03; x.textBaseline = 'middle';
-      const title = g ? shortTitle(g).toUpperCase() : 'NO BOARD';
-      x.textAlign = 'left'; x.font = `700 ${H * 0.1}px "Helvetica Neue", Arial, sans-serif`;
-      // long titles scroll
-      const tw = x.measureText(title).width, avail = W * 0.62;
-      if (tw > avail) { this.tscroll = ((this.tscroll || 0) + dt * 40) % (tw + 60); x.save(); x.beginPath(); x.rect(W * 0.03, 0, avail, top); x.clip(); x.fillText(title + '   ·   ' + title, W * 0.03 - this.tscroll, H * 0.1); x.restore(); }
-      else x.fillText(title, W * 0.03, H * 0.1);
-      x.font = `600 ${H * 0.07}px "Helvetica Neue", Arial, sans-serif`; x.fillStyle = '#4fbfae';
-      const stTxt = { loading: 'BOOTING BOARD…', playing: 'PLAYING', paused: 'PAUSED', ended: 'END', stopped: 'STOP', error: 'ERROR', reading: this.reading && this.reading.phase === 'install' ? `INSTALLING FROM CD ${Math.round(100 * (this.reading.done || 0) / (this.reading.total || 1))}%` : `READING SOUND ROM ${this.reading ? Math.round(100 * (this.reading.done || 0) / (this.reading.total || 1)) : 0}%`, empty: g ? 'READY' : 'INSERT BOARD' }[this.state] || '';
-      const tl = this.tracks(), modeTxt = this.modeSel.value === 'tracks' ? (tl.length ? `TRACK ${String(this.trackIdx % tl.length + 1).padStart(2, '0')}/${String(tl.length).padStart(2, '0')}` : 'TRACKS') : this.modeSel.value === 'game' ? 'GAME' : 'ATTRACT';
-      x.fillText(`${stTxt}${g && this.state !== 'reading' ? '  ·  ' + modeTxt : ''}`, W * 0.03, H * 0.2);
-      x.textAlign = 'right'; x.font = f(H * 0.13); x.fillStyle = '#7dfbe6'; x.fillText(S.fmt(e.time), W * 0.97, H * 0.13);
-      x.shadowBlur = 0;
-      // buffer gauge: how much of the board's sound has been made
-      if (g && e.total) { const fr = S.clamp(e.dur / e.total, 0, 1); x.fillStyle = '#0b3a34'; x.fillRect(W * 0.66, H * 0.22, W * 0.31, H * 0.025); x.fillStyle = '#3fe0c6'; x.fillRect(W * 0.66, H * 0.22, W * 0.31 * fr, H * 0.025); }
+      x.fillStyle = C.bg; x.fillRect(0, 0, W, H); x.fillStyle = C.line; for (let n = 0; n < NN; n++) if ((n + LO) % 12 === 0) x.fillRect(px, py + rh - (n + 1) * rh / NN, rw, Math.max(1, u * 0.8));
+      x.drawImage(r, px, py);
+      x.strokeStyle = C.frame; x.lineWidth = Math.max(1, u); x.strokeRect(px - 0.5, py - 0.5, rw + 1, rh + 1);
+    }
+    // ---- the cabinet's monitor: what a machine left on shows - the game's title screen, then some play (its video, or a screenshot), and
+    // round again. It goes with the music: it holds still while that's paused, and goes back to the title when it's stopped. A game
+    // with no pictures gets a title card.
+    monitor(dt, playing) {
+      const g = this.game, a = g && g.art || {}, key = g ? [g.name, a.title, a.snap, a.video].join('|') : ''; let M = this.mon;
+      if (!M || M.key !== key) {
+        if (M && M.video) { M.video.pause(); M.video.removeAttribute('src'); M.video.load(); }
+        M = this.mon = { key, t: 0, i: 0, show: [], clock: 0 }; this.tv.pow = Math.min(this.tv.pow, M.key || this._monOnce ? 0.02 : 1); this._monOnce = true;          // (the picture comes up again, as when a machine is switched on)
+        if (g) Promise.all([img(a.title), img(a.snap)]).then(([title, snap]) => {
+          if (this.mon !== M) return;
+          if (title) M.show.push({ im: title, secs: 9 });
+          if (a.video) { const v = M.video = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = S.fileUrl(a.video); const it = { v }; v.onerror = () => { M.show = M.show.filter(q => q !== it); M.i = 0; M.t = 0; if (snap && !M.show.some(q => q.im === snap)) M.show.push({ im: snap, secs: 9 }); }; M.show.push(it); }
+          else if (snap) M.show.push({ im: snap, secs: 9 });
+        });
+        this.tv.setSignal(null, [320, 240], (x, W, H, text) => this.drawMonitor(this.mon, x, W, H, text));
+      }
+      M.clock += dt; const n = M.show.length, cur = M.show[M.i % Math.max(1, n)]; if (!cur) return;
+      const next = () => { if (cur.v) { cur.v.pause(); try { cur.v.currentTime = 0; } catch {} } M.i = (M.i + 1) % n; M.t = 0; };
+      if (playing) {
+        M.t += dt;
+        if (cur.v) { if (cur.v.ended || (n > 1 && M.t > 75)) { if (n > 1) next(); else { cur.v.currentTime = 0; cur.v.play().catch(() => {}); } } else if (cur.v.paused) cur.v.play().catch(() => {}); }
+        else if (n > 1 && M.t > cur.secs) next();
+      } else {
+        if (cur.v && !cur.v.paused) cur.v.pause();
+        if (/stopped|ended|empty|error/.test(this.state) && M.i) { if (cur.v) { try { cur.v.currentTime = 0; } catch {} } M.i = 0; M.t = 0; }
+      }
+    }
+    drawMonitor(M, x, W, H, text) {
+      x.fillStyle = '#000'; x.fillRect(0, 0, W, H); const g = this.game, px = Math.max(1, Math.round(H / 224)), mid = (t, y, k, col) => text(x, null, t, Math.round((W - t.length * 6 * px * k) / 2), Math.round(y), px * k, col);
+      const cur = M && M.show[M.i % Math.max(1, M.show.length)], v = cur && cur.v, im = cur && cur.im, w = v ? v.videoWidth : im ? im.naturalWidth || im.width : 0, h = v ? v.videoHeight : im ? im.naturalHeight || im.height : 0;
+      if (w && h && (!v || v.readyState >= 2)) {
+        const r = w / h;
+        // an upright game stands in the middle of the screen; a wide clip (from YouTube) fills it, its sides cut off; anything else is the
+        // game's own picture, which an arcade monitor always stretches to its 4:3
+        if (r < 0.95) { const dw = H * 0.75; x.drawImage(v || im, (W - dw) / 2, 0, dw, H); } else if (v && Math.abs(r - 16 / 9) < 0.05) { const dw = H * r; x.drawImage(v, (W - dw) / 2, 0, dw, H); } else x.drawImage(v || im, 0, 0, W, H);
+        return;
+      }
+      // no picture: stars going by, and the name (or INSERT BOARD)
+      const t = M ? M.clock : 0, R = rng(hash(g ? g.name : 'stars')); for (let i = 0; i < 60; i++) { const sx = R() * W, sp = 6 + R() * 22, sy = (R() * H + t * sp) % H, on = (t * (1 + R() * 3) + R() * 6) % 2 < 1.5; if (on) { x.fillStyle = `hsl(${Math.floor(R() * 6) * 60},90%,70%)`; x.fillRect(Math.round(sx), Math.round(sy), px, px); } }
+      const blink = t % 1.1 < 0.7;
+      if (!g) { mid('DIGI-DECK', H * 0.3, 2, '#ff5fd0'); if (blink) mid('INSERT BOARD', H * 0.52, 2, '#ffffff'); mid('CREDIT 00', H * 0.86, 1, '#7fd4ff'); return; }
+      const per = Math.floor(W * 0.88 / (12 * px)), lines = []; let c = ''; for (const q of shortTitle(g).split(' / ')[0].toUpperCase().split(/\s+/)) { if ((c + ' ' + q).trim().length > per) { if (c) lines.push(c); c = q; } else c = (c + ' ' + q).trim(); } if (c) lines.push(c);
+      const L = lines.slice(0, 5), y0 = H * 0.36 - L.length * 9 * px; L.forEach((q, i) => mid(q.slice(0, per + 4), y0 + i * 19 * px, 2, '#ffd23a'));
+      const who = `${g.year ? g.year + ' ' : ''}${(g.maker || '').split(/[(/]/)[0].trim().toUpperCase()}`.trim(); if (who) mid(who.slice(0, Math.floor(W / (6 * px)) - 2), y0 + L.length * 19 * px + 8 * px, 1, '#9fb4ff'); if (blink) mid('INSERT COIN', H * 0.78, 1, '#ffffff'); mid('CREDIT 00', H * 0.88, 1, '#7fd4ff');
     }
     // transport for the bottom bar
     transport() { const e = this.eng; return { time: e.time, dur: e.total && !e.ended ? Math.max(e.dur, e.total) : e.dur, playing: e.playing && !e.wait }; }
@@ -1634,14 +1811,19 @@
       const sh = $('#shelf'), games = await S.arcade.list(), eng = await window.api.arcadeEngine().catch(() => null);
       // redrawing after a change keeps your place: the scroll position and the search
       const old = sh.hidden ? null : sh.querySelector('.arc-shelves'), keepTop = old ? old.scrollTop : 0, keepQ = old && sh.querySelector('.arc-search') ? sh.querySelector('.arc-search').value : '';
-      { const st = await window.api.getSettings().catch(() => ({})); S.arcade.neoDefault = st.arcadeNeoDefault || 'mvs'; S.arcade.raised = st.arcadeRaised !== false; }
+      { const st = await window.api.getSettings().catch(() => ({})); S.arcade.neoDefault = st.arcadeNeoDefault || 'mvs'; }
       const body = el('div', { class: 'shelf-body arc-shelves' });
       const tabs = el('div', { class: 'arc-tabs' });
       const close = () => { S.arcade.unpop(); sh.hidden = true; sh.replaceChildren(); window.removeEventListener('keydown', esc); };
       const esc = e => { if (e.key === 'Escape' && !sh.querySelector('.pv-ov') && $('#modal').hidden && !document.querySelector('.crop-ov, .crop')) close(); };
       window.addEventListener('keydown', esc);
       const q = el('input', { class: 'arc-search', placeholder: 'Search games…', value: keepQ, oninput: () => draw() });
-      const top = el('div', { class: 'shelf-top' }, el('h2', {}, 'Arcade shelves'), tabs, el('div', { class: 'spacer' }), q,
+      // what's missing from the web, for games the user has nothing of their own for (see mediajob.js): pictures and videos, each a job of its own
+      const artStatus = el('span', {}), vidStatus = el('span', {}); S.arcade._artStatus = artStatus; S.arcade._vidStatus = vidStatus; S.arcade._games = games;
+      const artBtn = el('button', { title: 'Find the pictures your games don\'t have yet: flyer, marquee, title screen, screenshot and board photo. Your own pictures, packs and folders always come first.', onclick: () => S.arcade.getArt() }, 'Get art…');
+      const vidBtn = el('button', { title: 'Find a small gameplay video for every game that has none: on ScreenScraper and Arcade Database, then on YouTube', onclick: () => S.arcade.videos() }, 'Get videos…');
+      const musBtn = el('button', { title: 'Find the music of NAOMI and Atomiswave games on Modland, JoshW\'s archive or Zophar, and put it on the shelves', onclick: () => S.arcade.findMusic() }, 'Download music…');
+      const top = el('div', { class: 'shelf-top con-top' }, el('h2', {}, 'Arcade shelves'), tabs, el('div', { class: 'spacer' }), el('span', { class: 'con-status note' }, artStatus, vidStatus), q, artBtn, vidBtn, musBtn,
         el('button', { onclick: () => S.arcade.add('files') }, 'Add ROMs…'), el('button', { onclick: () => S.arcade.add('folder') }, 'Add ROM folder…'),
         el('button', { title: 'Look through your ROM folders again: new sets are added and games whose file has gone are taken off', onclick: async e => {
           const b = e.currentTarget; b.disabled = true; b.textContent = 'Rescanning…';
@@ -1649,9 +1831,7 @@
           catch (x) { S.toast(x.message); }
           S.arcade.shelves();
         } }, 'Rescan ROMs'),
-        el('button', { title: 'Make photos of the boards taken at an angle flat and square-on, edge connector on the right (only the photos\' own pixels are moved; the originals are kept)', onclick: async () => {
-          S.straighten.batch(await S.arcade.list(), { onDone: () => S.arcade.shelves() });
-        } }, 'Straighten board photos'),
+        el('button', { title: 'Every board with a photo, as it stands in the player: turn one, mark its connector, or put the original photo back', onclick: () => S.arcade.boardPhotos() }, 'Board photos…'),
         el('button', { class: 'danger', onclick: async () => {
           if (!games.length) return;
           if (!confirm(`Remove ALL ${games.length} game${games.length === 1 ? '' : 's'} from the arcade shelves?\n(Your ROM files, artwork and photos are not touched, and Digi-Deck remembers each game's pictures and settings: add the same games again and they come back.)`)) return;
@@ -1679,12 +1859,92 @@
       await draw();
       if (keepTop) body.scrollTop = keepTop;
     },
+    // Download music…: NAOMI and Atomiswave games play from a DSF set (the music as it was on the board), and those are to be had on the web.
+    // For one game (from its panel in the player), or any
+    findMusic(g = null) {
+      let open = true, dirty = false; const redraw = () => { if (!$('#shelf').hidden && $('#shelf .arc-shelves')) S.arcade.shelves(); };
+      return S.musicDownload({ con: 'arcade', game: g && { name: g.name, title: shortTitle(g) }, added: r => { S.arcade.musicCame(r.set); if (open) dirty = true; else if ($('#modal').hidden) redraw(); }, closed: () => { open = false; if (dirty) redraw(); } });
+    },
+    // (the game in the player has its music now)
+    async musicCame(set) {
+      const st = stage(), g = st && st.game; if (!g) return; const fresh = await window.api.arcadeGame(g.name).catch(() => null); if (!fresh || st.game !== g || !fresh.sound || JSON.stringify(fresh.sound) === JSON.stringify(g.sound)) return;
+      g.sound = fresh.sound; g.musicOnly = fresh.musicOnly; st.trackIdx = 0; st.modeSel.value = 'tracks'; st.renderInfo();
+    },
+    // Get art… and Get videos…: what's missing, for every game: two jobs, each with its window
+    getArt() {
+      const what = { marquee: 'marquee', title: 'title screen', snap: 'screenshot', flyer: 'flyer', cover: 'box', pcb: 'board photo' };
+      return S.fetchJob.window({
+        id: 'arcadeArt', title: 'Get arcade art', intro: 'Finds the pictures your games don\'t have yet: the flyer (a game\'s main picture), marquee, title screen and screenshot, a photo of an ordinary game\'s board, and the box of a Neo Geo game. Each game is looked up by its ROM\'s name or by its title, on ScreenScraper first, then in the LaunchBox Games Database, then on Arcade Database, each for what the ones before it didn\'t have. Your own pictures always come first; nothing of yours is replaced.', credit: 'arcadedb',
+        options: [{ key: 'again', label: 'Look again for things that weren\'t found in the last month', on: false, keep: false }],
+        counts: st => !st.games ? 'There are no games on the arcade shelves yet.' : `${S.count(st.games, 'game')}: ${st.flyer} have a flyer, ${st.marquee} a marquee, ${st.title} a title screen and ${st.snap} a screenshot.${st.boards ? ` ${st.pcb} of the ${S.count(st.boards, 'board')} ${st.pcb === 1 ? 'has' : 'have'} a photo.` : ''}${st.bytes ? ` Downloaded so far: ${S.bytes(st.bytes)}.` : ''}`,
+        idle: st => !st.games, nothing: 'Nothing to look for: every game has its pictures, or they weren\'t found in the last month (tick "Look again" to try those once more).',
+        soFar: p => S.count(p.pictures, 'picture'), got: r => `${S.count(r.pictures, 'picture')} added${r.bytes ? ` (${S.bytes(r.bytes)})` : ''}`,
+        missing: r => `${S.count(r.missing.length, 'game')} with something nobody had. Edit info lets you choose one yourself:`,
+        row: m => ({ title: m.title, sub: 'no ' + m.kinds.map(k => what[k] || k).join(', no '), button: 'Edit info', find: async () => { const g = (await S.arcade.list()).find(x => x.name === m.name) || await window.api.arcadeGame(m.name); if (g) S.arcade.editGame(g); } })
+      });
+    },
+    videos() {
+      return S.fetchJob.window({
+        id: 'arcadeVideos', title: 'Get arcade videos', intro: 'Finds a short gameplay video for every game that doesn\'t have one, always in the smallest version there is. ScreenScraper is asked by the ROM\'s name, or else by the game\'s title, and then Arcade Database. It plays on the cabinet\'s monitor while you listen. Your own videos always come first.', credit: 'arcadedb',
+        options: [{ key: 'web', label: 'If neither has a game, take a minute of someone playing it from YouTube' }, { key: 'again', label: 'Look again for games nothing was found for in the last month', on: false, keep: false }],
+        counts: st => { const need = st.games - st.video - st.off; return !st.games ? 'There are no games on the arcade shelves yet.' : `${S.count(st.games, 'game')}: ${st.video} ${st.video === 1 ? 'has' : 'have'} a video${st.videoBytes ? ` (${S.bytes(st.videoBytes)} downloaded)` : ''}, ${need} ${need === 1 ? 'doesn\'t' : 'don\'t'}.${st.off ? ` ${S.count(st.off, 'game')} you took the video off ${st.off === 1 ? 'is' : 'are'} left alone.` : ''}`; },
+        idle: st => st.games - st.video - st.off < 1, nothing: 'Nothing to look for: every game has a video, or none was found in the last month (tick "Look again" to try those once more).',
+        soFar: p => S.count(p.videos, 'video'), got: r => `${S.count(r.videos, 'video')} added${r.bytes ? ` (${S.bytes(r.bytes)})` : ''}`,
+        missing: r => `Nothing found for ${S.count(r.missing.length, 'game')}. Find… looks for one with you choosing:`,
+        row: m => ({ title: m.title, sub: '', button: 'Find…', find: async row => {
+          const f = await S.webVideo.pick(`${m.title} arcade gameplay`, { title: `Gameplay video - ${m.title}`, con: 'arcade', game: m.title, rom: m.name }); if (!f) return;
+          try { await window.api.arcadeUpdate(m.name, { art: { video: f } }); const fresh = await window.api.arcadeGame(m.name); for (const g of S.arcade._games || []) if (g.name === m.name && fresh) g.art.video = fresh.art.video; row.querySelector('button').replaceWith(el('span', { class: 'note' }, 'Added')); } catch (e) { S.toast(e.message); }
+        } })
+      });
+    },
+    // Board photos…: all the boards with a photo (ordinary and Sega Model 1/2/3), each as it stands in the player
+    async boardPhotos() {
+      let list = (await S.arcade.list()).filter(g => isBoard(g) && (g.pcbOrig || g.art.pcb)), shut = false;
+      if (!list.length) return S.toast('No board photos yet - add a board photo pack in Settings > Arcade, or a photo in a game\'s Edit info.');
+      const grid = el('div', { class: 'st-grid' }), stat = el('div', { class: 'note' }), reset = el('button', { class: 'primary' });
+      const close = () => { shut = true; seen.disconnect(); ov.remove(); S.arcade.shelves(); };
+      const changed = g => !!(g.pcbOrig || +g.art.pcbRot || +g.art.pcbIn);
+      const fresh = async () => { const all = new Map((await S.arcade.list()).map(g => [g.name, g])); list = list.map(g => all.get(g.name) || g); };
+      const count = () => { const n = list.filter(changed).length; reset.textContent = n > 1 ? `Reset all ${n} to the original photos` : n ? 'Reset 1 to the original photo' : 'All as the original photos'; reset.disabled = !n; };
+      // (each is drawn when it scrolls into view: reading a photo for its connector takes a moment)
+      const queue = []; let busy = false;
+      const run = async () => {
+        if (busy) return; busy = true;
+        while (queue.length && !shut) { const [box, g] = queue.shift(); if (!box.isConnected) continue; try { await boardReady(g); const a = plugAspect(g), W = Math.min(320, 260 * a); box.replaceChildren(await boardCanvas(g, Math.round(W), Math.round(W / a))); } catch { box.replaceChildren(); } await new Promise(r => setTimeout(r, 0)); }
+        busy = false;
+      };
+      const seen = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seen.unobserve(e.target); queue.push([e.target, e.target._game]); } run(); }, { rootMargin: '250px' });
+      const tile = g => {
+        const pic = el('div', { class: 'st-img' }); pic._game = g; seen.observe(pic);
+        const again = async () => { await fresh(); t.replaceWith(tile(list.find(x => x.name === g.name))); count(); };
+        const back = async () => { const r = await window.api.arcadeResetBoards([g.name]); if (r.kept) S.toast('The original photo isn\'t there any more, and no other one was found for this game'); again(); };
+        const turnIt = async () => { await boardReady(g); await window.api.arcadeUpdate(g.name, { art: { pcbRot: rotFor((plugTurn(g) + 90) % 360), pcbIn: null } }); again(); };
+        const adjust = async () => { try { const r = await adjustBoard(g); if (r) { await window.api.arcadeUpdate(g.name, r); again(); } } catch (e) { S.toast('Could not save it: ' + e.message); } };
+        const t = el('div', { class: 'st-tile', 'data-name': g.name }, pic, el('b', {}, g.title || g.name), el('small', { class: 'note' }, g.pcbOrig ? 'adjusted' : +g.art.pcbRot || +g.art.pcbIn ? 'set by hand' : 'original photo'),
+          el('div', { class: 'sb' }, changed(g) ? el('button', { class: 'primary', title: 'The photo as it was: not adjusted or turned', onclick: back }, 'Reset') : null,
+            el('button', { title: 'A quarter turn to the right. Boards go into the player with their bottom edge', onclick: turnIt }, 'Turn'),
+            el('button', { title: 'Mark where the connector is, and move, zoom, turn, crop or unwarp the photo', onclick: adjust }, 'Adjust…')));
+        return t;
+      };
+      const drawAll = () => { grid.replaceChildren(...list.map(tile)); count(); };
+      reset.onclick = async () => {
+        const n = list.filter(changed).length; if (!confirm(`Put ${n} board photo${n === 1 ? '' : 's'} back to the original?\n\nThe adjusted copies are deleted, and so are the turns and connector markers set by hand. Your own photos are not touched.`)) return;
+        reset.disabled = true; stat.textContent = 'Putting the original photos back…';
+        try { await window.api.arcadeResetBoards(null); await fresh(); drawAll(); const still = list.filter(changed).length; stat.textContent = `Done: ${n - still} board${n - still === 1 ? '' : 's'} put back to the original photo${still ? `. ${still} left as ${still === 1 ? 'it is' : 'they are'}: the original isn't there any more, and no other photo was found` : ''}.`; }
+        catch (e) { stat.textContent = 'Could not put them back: ' + e.message; count(); }
+      };
+      const ov = el('div', { class: 'crop-ov st-ov' }, el('div', { class: 'crop-box st-box st-batch' },
+        el('h3', {}, 'Board photos'),
+        el('div', { class: 'note' }, `${S.count(list.length, 'board')} with photos, shown as they stand in the player: connector down. Digi-Deck finds the connector by its contacts. When it can't make one out, open Adjust… and drag the marker onto it. Reset shows the original photo again; your photos themselves are never changed.`),
+        stat, grid, el('div', { class: 'crop-foot' }, el('button', { onclick: close }, 'Close'), reset)));
+      drawAll(); document.body.append(ov);
+    },
     // one thing on a shelf
     async item(g, close) {
-      const F = FAM[g.family] || FAM.regular, tip = `${shortTitle(g)}\n${g.maker || ''} ${g.year || ''}\n${soundChips(g).map(c => c.label).join(' · ')}${g.exists ? '' : '\n(ROM file missing)'}`;
+      const F = FAM[g.family] || FAM.regular, tip = `${shortTitle(g)}\n${g.maker || ''} ${g.year || ''}\n${boardName(g)}\n${soundChips(g).map(c => c.count + c.label).join(' · ')}${g.exists ? '' : '\n(ROM file missing)'}`;
       let it;
       if (F.shelf === 'slots') {
-        const mq = el('canvas', { class: 'arc-mq' }); mq.width = 392; mq.height = 108; S.whenSeen(mq, () => marqueeCanvas(g, 392, 108).then(c => mq.getContext('2d').drawImage(c, 0, 0)));      // (drawn when it comes into view, like everything else on the shelves)
+        const mq = el('canvas', { class: 'arc-mq' }); mq.width = 392; mq.height = 108; mq.dataset.name = g.name; mq._draw = () => marqueeCanvas(g, 392, 108).then(c => { const x = mq.getContext('2d'); x.clearRect(0, 0, 392, 108); x.drawImage(c, 0, 0); }); S.whenSeen(mq, mq._draw);      // (drawn when it comes into view, like everything else on the shelves)
         const boardEdge = el('div', { class: 'arc-edge' });
         it = el('div', { class: 'arc-slotblock', title: tip }, mq, el('div', { class: 'arc-slotunit' }, el('i', { class: 'n l' }), boardEdge, el('i', { class: 'n r' })));
       } else if (isAes(g)) {
@@ -1716,7 +1976,7 @@
     // hovering a game pulls out a larger, easy-to-read copy of what faces out (redrawn at the bigger size so text stays crisp):
     // the marquee over a board's slot, a cart's end label, an AES box's spine, a case's front
     async pop(g, it) {
-      S.arcade.unpop(); const tok = ++S.arcade._popTok;
+      S.arcade.unpop(); const tok = ++S.arcade._popTok; if (document.querySelector('.arc-fly, .arc-fly3d')) return;          // (not while a board is on its way to the player)
       const F = FAM[g.family] || FAM.regular, node = F.shelf === 'slots' ? it.querySelector('.arc-mq') : it.querySelector('canvas') || it;
       const r = node.getBoundingClientRect(); if (!r.width) return;
       const sc = F.shelf === 'slots' ? Math.min(3.2, (innerWidth - 40) / r.width) : Math.max(1.4, Math.min(2.8, (innerHeight - 120) / r.height));
@@ -1726,7 +1986,7 @@
       else if (isAes(g)) c = await boxSpine(g, W, H);
       else if (F.shelf === 'spines') c = await spineCanvas(g, W, H);
       else c = await frontCanvas(g, W, H);
-      if (tok !== S.arcade._popTok || !it.isConnected || !it.matches(':hover')) return;
+      if (tok !== S.arcade._popTok || !it.isConnected || !it.matches(':hover') || document.querySelector('.arc-fly, .arc-fly3d')) return;
       c.className = 'spine-pop'; c.style.width = pw + 'px'; c.style.height = ph + 'px'; c.style.zIndex = 60;      // above the shelf overlay
       const top = F.shelf === 'slots' ? Math.max(8, Math.min(innerHeight - ph - 8, r.top + r.height / 2 - ph / 2)) : Math.max(66, Math.min(r.bottom - ph, innerHeight - ph - 8));
       c.style.left = Math.max(4, Math.min(innerWidth - pw - 4, r.left + r.width / 2 - pw / 2)) + 'px'; c.style.top = top + 'px';
@@ -1738,31 +1998,39 @@
       const sh = $('#shelf'), F = FAM[g.family] || FAM.regular;
       const close = () => { ov.remove(); window.removeEventListener('keydown', onKey, true); };
       const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-      const art = el('div', { class: 'pv-art free' });
-      // the views: the thing itself, and the marquee / end label / box spine when it has one
-      const views = [['Board', async (w, h) => { const st = stage(); return st ? st.boardImage(g, w, h) : isBoard(g) ? pcbCanvas(g, w, h) : frontCanvas(g, w, h); }, F.shelf === 'slots' ? F.plug : null]];
+      const art = el('div', { class: 'pv-art free' }); await boardReady(g);
+      // the views: its flyer first when there is one (an AES game has its box), then the thing itself, the marquee / end label / box spine
+      // when it has one, then its screens and video
+      const views = [['Board', async (w, h) => isBoard(g) ? boardCanvas(g, w, h) : frontCanvas(g, w, h), F.shelf === 'slots' ? plugAspect(g) : null]];
       if (isAes(g)) views[0] = ['Box', (w, h) => boxFront(g, w, h), BOX.w / BOX.h];
       else if (cartKind(g)) views[0] = ['Cartridge', (w, h) => cartCanvas(g, w, h), CART[cartKind(g)].w / CART[cartKind(g)].h];
       else if (F.shelf !== 'slots') views[0] = ['Front', (w, h) => frontCanvas(g, w, h), F.w / F.h];
       if (F.shelf === 'slots' || g.art.marquee) views.push(['Marquee', (w, h) => marqueeCanvas(g, w, h), 300 / 84]);
       if (cartKind(g) === 'mvs' || cartKind(g) === 'igs') views.push(['End label', async (w, h) => { const lab = await img(g.art.label); return lab ? fitted(lab, w, h) : spineCanvas(g, w, h); }, 4]);
+      // (each in its own shape; the video plays by itself, silently, for as long as it's on show)
+      for (const [k, name] of [['title', 'Title screen'], ['snap', 'Screenshot'], ['flyer', 'Flyer']]) {
+        const im = g.art[k] && await img(g.art[k]); if (!im) continue;
+        const v = [name, async (w, h) => { const c = S.newCanvas(w, h), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, w, h); return c; }, im.naturalWidth / im.naturalHeight]; if (k === 'flyer' && !isAes(g)) views.unshift(v); else views.push(v);
+      }
+      if (g.art.video) views.push(['Gameplay video', async () => clipEl(g.art.video), 4 / 3]);
       let vi = 0, tok = 0;
       const show = async () => {
         const t = ++tok, [, fn, asp0] = views[vi], asp = asp0 || 1.45;
         const maxW = Math.min(innerWidth * 0.52, 640), maxH = Math.min(innerHeight * 0.7, 560), w = Math.min(maxW, maxH * asp), h = w / asp;
         const c = await fn(Math.round(w * 2), Math.round(h * 2)); if (t !== tok) return;
         c.classList.add('pv-img'); c.style.width = Math.round(w) + 'px'; c.style.height = Math.round(h) + 'px'; art.replaceChildren(c);
-        if (flip) flip.textContent = 'Show ' + views[(vi + 1) % views.length][0].toLowerCase();
+        if (flip) { flip.textContent = 'Show ' + views[(vi + 1) % views.length][0].toLowerCase(); flip.title = `${vi + 1} of ${views.length}: ${views.map(v => v[0].toLowerCase()).join(', ')}`; }
       };
       const flip = views.length > 1 ? el('button', { onclick: () => { vi = (vi + 1) % views.length; show(); } }) : null;
-      const chips = soundChips(g).map(c => c.label).join(' · ');
+      const chips = soundChips(g).map(c => c.count + c.label).join(' · ');
       const tracks = g.sound && g.sound.tracks ? g.sound.tracks.filter(t => t.kind !== 'jingle').length : 0;
-      const what = isAes(g) ? 'Neo Geo AES cartridge' : cartKind(g) === 'mvs' ? 'Neo Geo MVS cartridge' : F.label.replace(/s$/, '');
+      const what = isAes(g) ? 'Neo Geo AES cartridge' : cartKind(g) === 'mvs' ? 'Neo Geo MVS cartridge' : boardName(g), hwNote = el('div', { class: 'note' });
+      const hwText = q => { hwNote.textContent = [cpusOf(q).map(c => `${c.q > 1 ? c.q + ' × ' : ''}${c.n}${c.note ? ` (${c.note})` : ''}${c.clock ? ' ' + c.clock : ''}`).join(' · '), ...((q.hw && q.hw.ids) || [])].filter(Boolean).join(' · '); }; hwText(g);
       const ov = el('div', { class: 'pv-ov', onclick: e => { if (e.target === ov) close(); } },
         el('div', { class: 'pv-card' }, art,
           el('div', { class: 'pv-info' },
             el('h3', {}, shortTitle(g)), el('div', { class: 'pv-artist' }, [g.maker, g.year].filter(Boolean).join(' · ')),
-            el('div', { class: 'note' }, [what, g.path ? g.path.split(/[\\/]/).pop() : g.name + '.zip', chips].filter(Boolean).join(' · ')),
+            el('div', { class: 'note' }, [what, g.path ? g.path.split(/[\\/]/).pop() : g.name + '.zip', chips].filter(Boolean).join(' · ')), hwNote,
             el('div', { class: 'note' }, tracks ? `${tracks} piece${tracks === 1 ? '' : 's'} of music` : g.sound ? 'Music list: ' + (g.sound.method === 'soundtest' ? 'from the sound test' : 'ready') : 'The music list is made the first time it is played'),
             g.exists ? null : el('div', { class: 'note', style: { color: '#ff8a7a' } }, 'The ROM file is missing: ' + (g.path || '')),
             el('div', { class: 'pv-btns' },
@@ -1775,19 +2043,19 @@
               } }, 'Remove'),
               el('button', { onclick: close }, 'Close')))));
       window.addEventListener('keydown', onKey, true);
-      sh.append(ov); show();
+      sh.append(ov); show(); window.api.arcadeDetails(g.name).then(hw => { if (hw && ov.isConnected) { g.hw = hw; hwText(g); } }).catch(() => {});
     },
-    // taking it off the shelf, then plugging it into the side of the player
+    // taking it off the shelf, then plugging it into the player's connector
     async take(g, it, close) {
-      const F = FAM[g.family] || FAM.regular, anim = !S.transit || S.transit.enabled();
+      const F = FAM[g.family] || FAM.regular, anim = !S.transit || S.transit.enabled(); await boardReady(g);
       const r = it.getBoundingClientRect(), fly = el('div', { class: 'arc-fly' });
-      document.body.append(fly);
+      document.body.append(fly); S.arcade.unpop();
       const pic = async (w, h) => { const st = stage(); return st ? st.boardImage(g, w, h) : (isBoard(g) ? pcbCanvas(g, w, h) : frontCanvas(g, w, h)); };
       const ease = 'cubic-bezier(.3,.7,.2,1)';
       if (anim) {
         if (F.shelf === 'slots') {
           // the board lies flat in its slot: it slides out toward you along the notches, then tips up to face you
-          const unit = it.querySelector('.arc-slotunit').getBoundingClientRect(), bw = Math.max(unit.width * 1.25, 190), bh = bw / F.plug;
+          const unit = it.querySelector('.arc-slotunit').getBoundingClientRect(), bw = Math.max(unit.width * 1.25, 190), bh = bw / plugAspect(g);
           const c = await pic(Math.round(bw * 2), Math.round(bh * 2)); fly.append(c);
           Object.assign(fly.style, { left: unit.left + unit.width / 2 - bw / 2 + 'px', top: unit.top + unit.height / 2 - bh / 2 + 'px', width: bw + 'px', height: bh + 'px', transformOrigin: '50% 0%' });
           it.querySelector('.arc-edge').style.opacity = '0';
@@ -1817,19 +2085,19 @@
       }
       fly.remove(); close(); document.querySelectorAll('.arc-fly3d').forEach(e => e.remove());
       const st = stage(); if (!st) { fly.remove(); return; }
-      // switch to the player: the board comes in from the left and slides into the side slot
-      st.eng.stop();
-      const dest = st.plugRect(g), host = st.host.getBoundingClientRect();
+      // switch to the player: the board comes in from the left, held up over the connector, and is pushed down into it
+      st.eng.stop(); st.layout();
+      const dest = st.plugRect(g);
       if (anim) {
         st.board.hidden = true; st.hint.hidden = true;
         const f2 = el('div', { class: 'arc-board arc-plugging fam-' + g.family }), c = await st.boardImage(g, Math.round(dest.width * 1.5), Math.round(dest.height * 1.5)); f2.append(c);
         const d2 = f2.querySelector('.arc-disc'); if (d2) d2.classList.add('spin');
         Object.assign(f2.style, { left: dest.left + 'px', top: dest.top + 'px', width: dest.width + 'px', height: dest.height + 'px' });
-        st.root.insertBefore(f2, st.player);
-        const from = -(dest.left + dest.width + 40);
-        await f2.animate([{ transform: `translateX(${from}px) translateY(-24px) rotate(-3deg)` }, { transform: `translateX(${-dest.width * 0.18}px) translateY(0) rotate(0)`, offset: 0.7 }, { transform: 'translateX(0)' }], { duration: 1150, easing: 'cubic-bezier(.25,.8,.3,1)', fill: 'forwards' }).finished;
-        st.player.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(-1px)' }, { transform: 'translateX(0)' }], { duration: 220 });
-        f2.remove(); void host;
+        st.box.insertBefore(f2, st.rig.front);
+        const from = -(dest.left + dest.width + 40), up = -(dest.height * plugIn(g) + 34 * st.k);
+        await f2.animate([{ transform: `translate(${from}px, ${up}px) rotate(-4deg)`, easing: 'cubic-bezier(.2,.75,.3,1)' }, { transform: `translate(0px, ${up}px) rotate(0deg)`, offset: 0.62, easing: 'cubic-bezier(.6,0,.9,.6)' }, { transform: `translate(0px, ${up * 0.3}px)`, offset: 0.8, easing: 'cubic-bezier(.4,0,.7,1)' }, { transform: 'translate(0px, 0px)' }], { duration: 1350, fill: 'forwards' }).finished;
+        st.box.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(2.5px)' }, { transform: 'translateY(-1px)' }, { transform: 'translateY(0)' }], { duration: 200 });
+        await st.plug(g); f2.remove(); return;
       }
       await st.plug(g);
     },
@@ -1854,13 +2122,13 @@
       await layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished;
       layer.remove();
     },
-    // back again: out of the slot, then (AES) into the open box, which closes and goes back toward the shelves
+    // back again: up out of the connector, then (AES) into the open box, which closes and goes back toward the shelves
     async putBack(st, g) {
-      const r = st.plugRect(g), ease = 'cubic-bezier(.4,0,.2,1)';
+      const r = st.plugRect(g), ease = 'cubic-bezier(.4,0,.2,1)', up = -(r.height * plugIn(g) + 34 * st.k);
       const f2 = el('div', { class: 'arc-board arc-plugging fam-' + g.family }); f2.append(await st.boardImage(g, Math.round(r.width * 1.5), Math.round(r.height * 1.5)));
       Object.assign(f2.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-      st.root.insertBefore(f2, st.player); st.board.hidden = true;
-      await f2.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-r.width * 0.35}px)`, offset: 0.4 }, { transform: `translateX(${-(r.left + r.width + 60)}px) translateY(-20px) rotate(-3deg)` }], { duration: 900, easing: ease, fill: 'forwards' }).finished;
+      st.box.insertBefore(f2, st.rig.front); st.board.hidden = true;
+      await f2.animate([{ transform: 'translate(0px, 0px)', easing: 'cubic-bezier(.3,0,.4,1)' }, { transform: `translate(0px, ${up}px)`, offset: 0.4, easing: 'cubic-bezier(.6,0,.9,.6)' }, { transform: `translate(${-(r.left + r.width + 60)}px, ${up * 1.4}px) rotate(-4deg)` }], { duration: 1000, fill: 'forwards' }).finished;
       f2.remove();
       const lib = document.getElementById('btnLibrary').getBoundingClientRect();
       if (isAes(g)) {
@@ -1875,7 +2143,7 @@
         layer.remove();
       } else {
         // a board or cartridge just goes back toward the shelves
-        const fly = el('div', { class: 'arc-fly' }), w = Math.min(window.innerWidth * 0.3, 360), h = w / plugAspect(g) * (cartKind(g) ? 1 : 1);
+        const fly = el('div', { class: 'arc-fly' }), w = Math.min(window.innerWidth * 0.3, 360), h = w / plugAspect(g);
         fly.append(await st.boardImage(g, Math.round(w * 2), Math.round(h * 2)));
         const cx = window.innerWidth / 2 - w / 2, cy = window.innerHeight / 2 - h / 2;
         Object.assign(fly.style, { left: cx + 'px', top: cy + 'px', width: w + 'px', height: h + 'px' }); document.body.append(fly);
@@ -1888,10 +2156,11 @@
     // Edit info: the game's name, every picture it wears (with Choose / Adjust / Clear, and the guide for the shape it is drawn
     // at), and how it is shown. Nothing changes until Save.
     async editGame(g) {
-      const F = FAM[g.family] || FAM.regular, pending = {}; let title = g.title, pcbOrig;
-      const cur = k => (k in pending ? pending[k] : g.art[k]) || null;
-      const own = k => k in pending ? !!pending[k] : (g.art.own || []).includes(k);
-      const g2 = () => { const art = { ...g.art }; for (const [k, v] of Object.entries(pending)) art[k] = v; return { ...g, title, art }; };
+      const F = FAM[g.family] || FAM.regular, pending = {}, auto = g.art.auto || {}; let title = g.title, pcbOrig;
+      // (a picture taken off gives way to the one found for the game, if there is one)
+      const cur = k => (k in pending ? pending[k] || (own0(k) ? auto[k] : null) : g.art[k]) || null, own0 = k => (g.art.own || []).includes(k);
+      const own = k => k in pending ? !!pending[k] : own0(k);
+      const g2 = () => { const art = { ...g.art }; for (const [k, v] of Object.entries(pending)) art[k] = v || (own0(k) ? auto[k] : null) || null; return { ...g, title, art, pcbOrig: pcbOrig !== undefined ? pcbOrig : g.pcbOrig }; };
       const aes = () => g.family === 'neogeo' && (cur('variant') || S.arcade.neoDefault || 'mvs') === 'aes';
       const slots = () => {
         const out = [];
@@ -1901,7 +2170,7 @@
         else if (!isBoard(g)) out.push(['label', 'Cart label']);
         if (g.family === 'cps3') out.push(['disc', 'CD (disc art)']);
         if (g.family === 'naomi' && g.gdrom) out.push(['disc', 'GD-ROM (disc art)']);
-        out.push(['marquee', 'Marquee']);
+        out.push(['marquee', 'Marquee'], ['title', 'Title screen'], ['snap', 'Screenshot'], ['flyer', 'Flyer'], ['video', 'Gameplay video']);
         return out;
       };
       // the shape and guide each picture is drawn with
@@ -1912,7 +2181,7 @@
       };
       const shapeFor = async (k, src) => {
         if (k === 'marquee') return { aspect: 392 / 108 };
-        if (k === 'pcb') return { aspect: F.plug || 1.45, guide: { boxes: [[0.9, 0.3, 1, 0.7, 'edge →']] } };
+        if (k === 'title' || k === 'snap' || k === 'flyer') { const im = await img(src); return { aspect: im ? im.naturalWidth / im.naturalHeight : 4 / 3 }; }
         if (k === 'disc') return { aspect: 1, guide: { circle: 0.99, hole: 0.2 } };
         if (k === 'cover') {
           // a wraparound scan is cut back | spine | front at the real box's widths, so the guide shows exactly where each falls
@@ -1931,38 +2200,46 @@
         try {
           if (isAes(x)) c = await boxFront(x, W, Math.round(W * BOX.h / BOX.w));
           else if (k) c = await cartCanvas(x, W, Math.round(W / (CART[k].w / CART[k].h)));
-          else if (isBoard(x)) { const st = stage(); c = st ? await st.boardImage(x, W, Math.round(W / (F.plug || 1.45))) : await pcbCanvas(x, W, Math.round(W / 1.45)); }
+          else if (isBoard(x)) { await boardReady(x); c = await boardCanvas(x, W, Math.round(W / plugAspect(x))); }
           else c = await frontCanvas(x, W, H);
         } catch { c = null; }
-        const m = await playerMarquee(x, 392, 108);
-        preview.replaceChildren(...[c, m].filter(Boolean));
+        // the flyer, with the board or cartridge and the marquee under it; without one (and for an AES game, which has its box) those two alone
+        const m = await playerMarquee(x, 392, 108), fl = !isAes(x) && x.art.flyer && await img(x.art.flyer);
+        if (fl) preview.replaceChildren(el('img', { class: 'main', src: S.fileUrl(x.art.flyer) }), el('div', { class: 'arc-ed-row' }, ...[c, m].filter(Boolean))); else preview.replaceChildren(...[c, m].filter(Boolean));
       };
       const slotsEl = el('div', { class: 'slots arc-ed-slots' });
-      const renderSlots = () => { renderSlots0(); const ks = slots(); [...slotsEl.children].forEach((n, i) => ks[i] && S.webImage.dropTarget(n, f => { pending[ks[i][0]] = f; changed(); })); };
+      const renderSlots = () => { renderSlots0(); const ks = slots(); [...slotsEl.children].forEach((n, i) => ks[i] && ks[i][0] !== 'video' && S.webImage.dropTarget(n, f => { pending[ks[i][0]] = f; if (ks[i][0] === 'pcb') newBoard(); changed(); })); };
       const renderSlots0 = () => slotsEl.replaceChildren(...slots().map(([k, name]) => {
-        const p = cur(k), pv = el('div', { class: 'pv' });
-        if (p) pv.append(el('img', { src: S.fileUrl(p) })); else pv.textContent = 'drawn by the app';
-        return el('div', { class: 'slot' }, el('b', {}, name), pv, el('small', { class: 'note' }, !p ? '' : own(k) ? 'your picture' : 'found automatically'),
+        const p = cur(k), pv = el('div', { class: 'pv' }), isVid = k === 'video', got = !(k in pending) && (g.art.fetched || []).includes(k);
+        if (p) pv.append(isVid ? clipEl(p) : el('img', { src: S.fileUrl(p) })); else pv.textContent = isVid ? 'none' : ['title', 'snap', 'flyer'].includes(k) ? 'none' : 'drawn by the app';
+        // a board photo that was adjusted, turned or had its connector marked can go back to how it was
+        const changedBoard = k === 'pcb' && p && ((pcbOrig !== undefined ? pcbOrig : g.pcbOrig) || +cur('pcbRot') || +cur('pcbIn') || 0);
+        return el('div', { class: 'slot' }, el('b', {}, name), pv, el('small', { class: 'note' }, !p ? '' : own(k) ? (isVid ? 'your video' : 'your picture') : got ? 'downloaded' : 'found automatically'),
           el('div', { class: 'sb' },
-            el('button', { onclick: async () => { const f = await window.api.pickImage(); if (f) { pending[k] = f; changed(); } } }, 'Choose…'),
-            el('button', { title: 'Search the web for this picture, or paste its web address', onclick: async () => { const f = await S.webImage.pick(`${g.title || g.name} arcade ${String(name).toLowerCase()}`, { title: `${name} - from the web`, game: g.title || g.name, platform: 'Arcade' }); if (f) { pending[k] = f; changed(); } } }, 'Web…'),
-            k === 'pcb' && p ? el('button', { title: 'Make a photo taken at an angle flat and square-on, the edge connector on the right', onclick: async () => {
-              const from = (pcbOrig !== undefined ? pcbOrig : g.pcbOrig) || p, r = await S.straighten.editor(from); if (!r) return;
-              try { pending.pcb = await window.api.artSaveData(r.canvas.toDataURL('image/jpeg', 0.93), `${g.name}-pcb-straight`, 'arcade'); pcbOrig = from; changed(); } catch (e) { S.toast('Could not save the image: ' + e.message); }
-            } }, 'Straighten…') : null,
-            p ? el('button', { title: 'Move / zoom / re-crop it to the shape it is drawn at', onclick: async () => {
-              const sh = await shapeFor(k, p);
-              const out = await S.cropImage(p, { title: `Adjust – ${name}`, aspect: String(sh.aspect), guide: sh.guide || null });
-              if (!out) return;
-              try { pending[k] = await window.api.artSaveData(out, `${g.name}-${k}`, 'arcade'); changed(); } catch (e) { S.toast('Could not save the image: ' + e.message); }
+            el('button', { onclick: async () => { const f = await window.api.pickImage(isVid ? 'video' : undefined); if (f) { pending[k] = f; if (k === 'pcb') newBoard(); changed(); } } }, 'Choose…'),
+            el('button', { title: isVid ? 'Find a gameplay video on the web, or paste its address' : 'Search the web for this picture, or paste its web address', onclick: async () => {
+              const nm = shortTitle({ title: g.title || g.name }), f = isVid ? await S.webVideo.pick(`${nm} arcade gameplay`, { con: 'arcade', game: nm, rom: g.name }) : await S.webImage.pick(`${nm} arcade ${String(name).toLowerCase()}`, { title: `${name} - from the web`, game: nm, platform: 'Arcade', con: 'arcade', slot: k, rom: g.name, what: String(name).toLowerCase() });
+              if (f) { pending[k] = f; if (k === 'pcb') newBoard(); changed(); } } }, 'Web…'),
+            changedBoard ? el('button', { class: 'primary', title: 'The photo as it was: not adjusted or turned', onclick: async () => {
+              const o = pcbOrig !== undefined ? pcbOrig : g.pcbOrig, r = o ? await window.api.arcadeBoardOriginal(g.name, o) : null; if (o && !r) return S.toast('The original photo isn\'t there any more, and no other one was found for this game');
+              if (o) { pending.pcb = r.file && !r.auto ? r.file : null; if (r.auto) auto.pcb = r.file; } newBoard(); changed();
+            } }, 'Reset') : null,
+            p && !isVid ? el('button', { title: k === 'pcb' ? 'Mark where the board\'s connector is, and move, zoom, turn, crop or unwarp the photo' : 'Move / zoom / re-crop it to the shape it is drawn at', onclick: async () => {
+              try {
+                if (k === 'pcb') { const r = await adjustBoard(g2()); if (!r) return; Object.assign(pending, r.art); if (r.pcbOrig) pcbOrig = r.pcbOrig; showTurn(); return changed(); }
+                const sh = await shapeFor(k, p), out = await S.cropImage(p, { title: `Adjust – ${name}`, aspect: String(sh.aspect), guide: sh.guide || null }); if (!out) return;
+                pending[k] = await window.api.artSaveData(out, `${g.name}-${k}`, 'arcade'); changed();
+              } catch (e) { S.toast('Could not save the image: ' + e.message); }
             } }, 'Adjust…') : null,
-            own(k) ? el('button', { onclick: () => { pending[k] = null; changed(); } }, 'Clear') : null));
+            own(k) || got || (isVid && p) ? el('button', { title: isVid ? 'No video for this game (a fetched one isn\'t fetched again)' : '', onclick: () => { pending[k] = null; if (got) g.art.fetched = g.art.fetched.filter(x => x !== k); if (k === 'pcb') newBoard(); changed(); } }, 'Clear') : null));
       }));
       const changed = () => { renderSlots(); drawPreview(); };
+      // the list saying which way round the board stands, kept to what's set; another photo starts afresh, on the connector found in it
+      const showTurn = () => { const l = dlg_ && dlg_.querySelector('select[data-k=pcbRot]'); if (l) l.value = String(+pending.pcbRot || 0); }, newBoard = () => { pcbOrig = null; pending.pcbRot = pending.pcbIn = null; showTurn(); };
       // how it is shown
       const opts = [];
-      const opt = (label, key, choices, value, toStore = v => v) => { const sel = el('select', { onchange: () => { pending[key] = toStore(sel.value); changed(); if (key === 'variant') { renderSlots(); } } }, ...choices.map(([v, t]) => el('option', { value: v }, t))); sel.value = value; opts.push(el('label', {}, label + ' ', sel)); };
-      if (isBoard(g)) opt('Board photo', 'pcbRot', [[0, 'As it is'], [90, 'Turned right'], [180, 'Upside down'], [270, 'Turned left']], String(+g.art.pcbRot || 0), v => +v || null);
+      const opt = (label, key, choices, value, toStore = v => v) => { const sel = el('select', { 'data-k': key, onchange: () => { pending[key] = toStore(sel.value); if (key === 'pcbRot') pending.pcbIn = null; changed(); if (key === 'variant') { renderSlots(); } } }, ...choices.map(([v, t]) => el('option', { value: v }, t))); sel.value = value; opts.push(el('label', {}, label + ' ', sel)); };
+      if (isBoard(g)) opt('Board photo', 'pcbRot', [[0, 'Connector down (automatic)'], [270, 'As photographed'], [360, 'Turned right'], [90, 'Upside down'], [180, 'Turned left']], String(+g.art.pcbRot || 0), v => +v || null);      // (the turn that brings the edge that plugs in to the right; the player turns that edge down)
       if (g.family === 'neogeo') {
         opt('Shown as', 'variant', [['mvs', 'MVS cartridge (arcade)'], ['aes', 'AES cartridge in its box (home)']], isAes(g) ? 'aes' : 'mvs');
         opt('MVS cart colour', 'shell', MVS_SHELL_NAMES, g.art.shell || 'black', v => v === 'black' ? null : v);
@@ -1977,11 +2254,15 @@
           el('div', { class: 'arc-ed-right' },
             el('label', { class: 'note', style: { display: 'flex', flexDirection: 'column', gap: '3px' } }, 'Name', name),
             el('div', { class: 'note' }, [g.path ? g.path.split(/[\\/]/).pop() : g.name + '.zip', g.mameTitle && g.mameTitle !== g.title ? `MAME: ${g.mameTitle}` : '', g.maker, g.year, F.label.replace(/s$/, '')].filter(Boolean).join(' · ')),
-            el('div', { class: 'note' }, g.path || ''),
-            ...opts)),
+            ...opts,
+            // where the game's music comes from: the ROM set MAME plays, and a music set (DSF / GENH) if it has one
+            el('div', { class: 'file-box' }, el('div', { class: 'sec' }, 'Music files'),
+              g.musicOnly ? '' : S.fileRow('ROM set (MAME plays the music from this)', g.path, g.exists === false ? 'Not found there - the file has been moved or its drive isn\'t connected.' : ''),
+              g.sound && g.sound.src ? S.fileRow(g.sound.method === 'dsf' ? 'Music set (DSF)' : 'Music set', g.sound.src) : '',
+              g.musicOnly && !(g.sound && g.sound.src) ? S.fileRow('Music set', g.path) : ''))),
         el('h4', {}, 'Artwork'), slotsEl,
-        el('p', { class: 'note' }, 'Pictures you choose are copied into Digi-Deck\'s own arcade artwork folder. Adjust crops a picture to the exact shape it is drawn at. Pictures found automatically come from the folders in Settings > Arcade.')];
-      changed();
+        el('p', { class: 'note' }, 'Your own pictures always come first: the ones chosen here, then the packs and folders in Settings > Arcade. Only what\'s still missing is downloaded (Get art… and Get videos… on the shelves). Pictures you choose are copied into Digi-Deck\'s own arcade artwork folder.')];
+      let dlg_ = null; changed();
       const dlg = S.modal(`Edit info – ${shortTitle(g)}`, body, [
         el('button', { class: 'danger', onclick: async () => { if (!confirm(`Remove "${shortTitle(g)}" from the arcade shelves?\n(The ROM file is not touched.)`)) return; await window.api.arcadeRemove(g.name); dlg.close(); S.arcade.shelves(); } }, 'Remove'),
         el('button', { onclick: () => dlg.close() }, 'Cancel'),
@@ -1992,9 +2273,9 @@
             await window.api.arcadeUpdate(g.name, changes);
             dlg.close(); S.toast('Saved');
             if (!$('#shelf').hidden) await S.arcade.shelves();
-            const st = stage(); if (st && st.game && st.game.name === g.name) { const fresh = (await S.arcade.list()).find(x => x.name === g.name) || await window.api.arcadeGame(g.name); if (fresh) { st.game = { ...st.game, ...fresh, versions: st.game.versions, versionKey: st.game.versionKey, versionChosen: st.game.versionChosen }; st.drawMarquee(st.game); const r = st.plugRect(st.game), c = await st.boardImage(st.game, Math.round(r.width * 1.5), Math.round(r.height * 1.5)); st.board.replaceChildren(c); st.placeBoard(); st.renderInfo(); } }
+            const st = stage(); if (st && st.game && st.game.name === g.name) { const fresh = (await S.arcade.list()).find(x => x.name === g.name) || await window.api.arcadeGame(g.name); if (fresh) { await boardReady(fresh); st.game = { ...st.game, ...fresh, versions: st.game.versions, versionKey: st.game.versionKey, versionChosen: st.game.versionChosen }; st.drawMarquee(st.game); const r = st.plugRect(st.game), c = await st.boardImage(st.game, Math.round(r.width * 1.5), Math.round(r.height * 1.5)); st.board.replaceChildren(c); st.placeBoard(); st.renderInfo(); } }
           } catch (e) { S.toast('Could not save: ' + e.message); }
-        } }, 'Save')], { noEsc: true });
+        } }, 'Save')], { noEsc: true }); dlg_ = preview.closest('.dlg');
     },
     // the Arcade section in Settings
     settingsSection(st) {
@@ -2019,23 +2300,25 @@
       window.api.arcadeEngine(true).then(e => { info.textContent = e ? `Sound engine: MAME ${e.version}${e.bundled ? ' (bundled)' : ''}` : 'Sound engine: MAME not found'; }).catch(() => { info.textContent = ''; });
       const neo = el('select', { onchange: async () => { S.arcade.neoDefault = neo.value; await window.api.setSettings({ arcadeNeoDefault: neo.value }); } }, el('option', { value: 'mvs' }, 'MVS cartridges (arcade)'), el('option', { value: 'aes' }, 'AES cartridges in their boxes (home)'));
       neo.value = st.arcadeNeoDefault || 'mvs';
+      const details = el('input', { type: 'checkbox', checked: st.arcadeDetails !== false, onchange: () => window.api.setSettings({ arcadeDetails: details.checked }) });
       const all = el('input', { type: 'checkbox', checked: st.arcadeAllGames !== true, onchange: async () => { await window.api.setSettings({ arcadeAllGames: !all.checked }); if (!$('#shelf').hidden) S.arcade.shelves(); } });
       const keep = el('input', { type: 'checkbox', checked: st.arcadeKeepCache === true, onchange: async () => { await window.api.setSettings({ arcadeKeepCache: keep.checked }); } });
       const dsf = el('input', { value: st.dsfDir || '', placeholder: 'No DSF folder', readOnly: true });
       // pictures from a folder or zip in any layout, matched by set name / parent / title: board photos, marquees, cart labels
       const artRow = (art, name, what) => {
         const note = el('div', { class: 'note' }, what);
-        const stat = r => { if (r) note.textContent = `${r.pictures} picture${r.pictures === 1 ? '' : 's'} in ${r.src}; ${r.matched} of the ${r.games} games on the shelves matched. Games added later find theirs too.`; };
+        const stat = r => { if (r) note.textContent = `${r.pictures} ${art === 'video' ? 'video' : 'picture'}${r.pictures === 1 ? '' : 's'} in ${r.src}; ${r.matched} of the ${r.games} games on the shelves matched. Games added later find theirs too.`; };
         window.api.arcadeBoardPhotoStats(art).then(stat).catch(() => {});
         const pick = kind => async () => { note.textContent = 'Looking through the pictures…'; try { const r = await window.api.arcadeBoardPhotos(kind, art); if (r) stat(r); else { note.textContent = what; window.api.arcadeBoardPhotoStats(art).then(stat); } if (!$('#shelf').hidden) S.arcade.shelves(); } catch (e) { note.textContent = 'Couldn\'t read them: ' + e.message; } };
-        return [el('label', {}, name, el('button', { onclick: pick('folder') }, 'Folder…'), el('button', { onclick: pick('zip') }, 'Zip…'), el('button', { onclick: async () => { await window.api.arcadeClearBoardPhotos(art); note.textContent = what; if (!$('#shelf').hidden) S.arcade.shelves(); } }, 'Clear')), note];
+        return [el('label', {}, name, el('button', { onclick: pick('folder') }, 'Folder…'), art === 'video' ? '' : el('button', { onclick: pick('zip') }, 'Zip…'), el('button', { onclick: async () => { await window.api.arcadeClearBoardPhotos(art); note.textContent = what; if (!$('#shelf').hidden) S.arcade.shelves(); } }, 'Clear')), note];
       };
       const artRows = [...artRow('pcb', 'Board photos', 'Photos of the real boards. Used for the board on the shelf and in the player.'),
-        ...artRow('marquee', 'Marquees', 'Shown across the top of the player for boards and cases.'),
+        ...artRow('marquee', 'Marquees', 'On the player\'s cabinet, and over each board\'s slot on the shelves. (An MVS or PGM cart shows its end label instead.)'),
         ...artRow('label', 'Cart labels', 'Neo Geo MVS and IGS PGM end labels (also shown across the top of the player when the cart is plugged in). An MVS cart only uses a label named for its set, never one marked AES.'),
         ...artRow('cover', 'Box art', 'Neo Geo AES boxes (and other boxed games): the set name first, then the game\'s name. A scan of the whole wrap (back, spine and front) goes right round the box.'),
-        el('div', { class: 'note' }, 'Each is a folder or zip in any layout: pictures are matched to games by set name (the file or folder name), the parent set or the title.')];
-      const raised = el('input', { type: 'checkbox', checked: st.arcadeRaised !== false, onchange: async () => { S.arcade.raised = raised.checked; await window.api.setSettings({ arcadeRaised: raised.checked }); if (!$('#shelf').hidden) S.arcade.shelves(); } });
+        ...artRow('title', 'Title screens', 'Shown on the game\'s card (click a game on the shelves), and behind marquees Digi-Deck draws itself.'), ...artRow('snap', 'Screenshots', 'Shown on the game\'s card.'), ...artRow('flyer', 'Flyers', 'The main picture on the game\'s card, and on labels Digi-Deck draws itself.'),
+        ...artRow('video', 'Gameplay videos', 'Played on the game\'s card (MP4 or WebM, in a folder).'),
+        el('div', { class: 'note' }, 'Each is a folder or zip in any layout (videos: a folder): files are matched to games by set name (the file or folder name), the parent set or the title. These always come before anything downloaded.')];
       // build every track list in one go (IGS PGM, CPS-3 and taught games): leave it running, it takes a few minutes a game
       const buildNote = el('div', { class: 'note arc-build-note' }, 'Walks the sound test of every game on the shelves that needs it (IGS PGM, CPS-3, and games whose sound test you taught) and keeps the numbers that are music. A few minutes a game; nothing is recorded.');
       let building = false;
@@ -2047,18 +2330,44 @@
         catch (e) { buildNote.textContent = 'Stopped: ' + e.message; }
         building = false; buildBtn.textContent = 'Make all track lists';
       } }, 'Make all track lists');
+      // the sound check: plays every game on the shelves for a moment and reports any that make no sound
+      const chkNote = el('div', { class: 'note arc-check-note' }, 'Plays a piece of music from every game on the shelves (or Game mode, for games without a track list) and listens for sound. Leave it running: it takes a few seconds a game, several games at once. The report lists any that stayed silent or would not start; games that played are skipped next time, so after an update only the rest are tried again.');
+      let checking = false;
+      const chkBtn = el('button', { onclick: async () => {
+        if (checking) { window.api.arcadeSoundCheckStop(); chkBtn.textContent = 'Stopping…'; return; }
+        checking = true; chkBtn.textContent = 'Stop the sound check';
+        if (!S.arcade._checkHooked) { S.arcade._checkHooked = true; window.api.onArcadeCheckProgress(p => { const n = document.querySelector('.arc-check-note'); if (n) n.textContent = `Checked ${p.i} of ${p.n}${p.status ? '' : ` - now: ${p.title}`}`; }); }
+        try { const r = await window.api.arcadeSoundCheck(false); chkNote.textContent = `${r.cancelled ? 'Stopped. ' : 'Done. '}${r.plays} play, ${r.silent} silent, ${r.error} would not start, ${r.incomplete || 0} empty or incomplete ROM sets, ${r.missing} missing (of ${r.total} checked). The report: ${r.file}`; }
+        catch (e) { chkNote.textContent = 'Stopped: ' + e.message; }
+        checking = false; chkBtn.textContent = 'Check every game\'s sound';
+      } }, 'Check every game\'s sound');
+      const chkOpen = el('button', { onclick: async () => { if (!(await window.api.arcadeSoundCheckOpen())) S.toast('No sound check has been run yet'); } }, 'Open the report');
       const exp = el('button', { onclick: async () => { const r = await window.api.arcadeExportSoundTests(); if (!r) return; S.toast(r.n ? `Saved the track lists of ${r.n} game${r.n === 1 ? '' : 's'} to ${r.file}` : 'No track lists made yet'); } }, 'Export track lists…');
       return el('div', { class: 'arc-settings' },
         el('label', {}, all, ' Only games in M1\'s database (the arcade music player\'s list of documented games, with named tracks)'),
         el('label', {}, keep, ' Keep what is played (a sound cache, about 10 MB a minute; off: the music is made again each time and nothing is stored)'),
         el('label', {}, 'DSF sets folder', dsf, el('button', { onclick: async () => { const p = await window.api.pickFolder(); if (p) { dsf.value = p; await window.api.setSettings({ dsfDir: p }); } } }, 'Choose…'), el('button', { onclick: async () => { dsf.value = ''; await window.api.setSettings({ dsfDir: '' }); } }, 'Clear')),
-        el('div', { class: 'note' }, 'Atomiswave / NAOMI music rips (.dsf). Name each zip or folder after the game\'s MAME set or title ("dolphin.zip", "Dolphin Blue.zip") and its tracks are used. A set can also be opened for one game from its panel.'),
+        el('div', { class: 'note' }, 'Atomiswave / NAOMI music rips (.dsf). "Download music…" on the shelves puts them here. Ones you add yourself: name each zip or folder after the game\'s MAME set or title ("dolphin.zip", "Dolphin Blue.zip") and its tracks are used. A set can also be opened for one game from its panel.'),
+        chkBtn, chkOpen, chkNote,
         buildBtn, buildNote, exp, el('div', { class: 'note' }, 'Sound test lists are the track numbers Digi-Deck found by walking a game\'s own sound test. Send the exported file in and they can be built into Digi-Deck, so nobody has to make them again.'),
-        ...artRows, el('label', {}, raised, ' Raised parts on board photos (chips, sockets and connectors stand up off the board, with shadows)'),
+        ...artRows,
+        el('label', {}, details, ' Look up each game\'s board on Arcade Database (its name and ID numbers) the first time it\'s opened. Only the ROM set\'s name is sent. The processors, sound chips and speeds come with Digi-Deck, from MAME.'),
         el('label', {}, 'Neo Geo games are ', neo, el('span', { class: 'note' }, '(right-click a game on the shelf to change just that one)')),
         el('label', {}, 'Artwork folder', art, el('button', { onclick: async () => { const p = await window.api.pickFolder(); if (p) { art.value = p; await window.api.setSettings({ arcadeArtDir: p }); } } }, 'Choose…'), el('button', { onclick: async () => { art.value = ''; await window.api.setSettings({ arcadeArtDir: '' }); } }, 'Clear')),
         el('label', {}, 'MAME program', mame, el('button', { onclick: async () => { const p = await window.api.pickMame(); if (p) { mame.value = p; await window.api.setSettings({ mamePath: p }); window.api.arcadeEngine(true).then(e => { info.textContent = e ? `Sound engine: MAME ${e.version}` : 'That program did not answer as MAME'; }); } } }, 'Choose…'), el('button', { onclick: async () => { mame.value = ''; await window.api.setSettings({ mamePath: '' }); } }, 'Use bundled')),
+        // the ROM Checker: a companion app that checks the ROM sets in these folders against this MAME
+        el('label', {}, 'ROM sets', el('button', { title: 'Opens Digi-Deck ROM Checker: it compares the ROM sets and CHDs in your arcade folders with this MAME, and lists what is out of date, incomplete or missing', onclick: async () => {
+          try { const r = await window.api.romChecker(); if (r && r.started) S.toast('Opening the ROM Checker…'); } catch (e) { S.toast(e.message); } } }, 'Check my ROMs… (ROM Checker)'),
+          el('button', { title: 'Point to the ROM Checker program if it is somewhere else', onclick: async () => { try { const r = await window.api.romChecker(true); if (r && r.started) S.toast('Opening the ROM Checker…'); } catch (e) { S.toast(e.message); } } }, 'Locate…')),
         info, mvsBtn, mvsNote, el('button', { onclick: async () => { const n = await window.api.arcadeClearCache(); S.toast(`Removed ${n} cached recording${n === 1 ? '' : 's'}`); } }, 'Clear the sound cache'));
     }
   };
+  // something that has come: the game on the shelf (and the one plugged in) has it straight away
+  const onPiece = p => {
+    if (!p.got) return; const st = S.app.mode === 'arcade' && S.app.stage;
+    for (const g of [...(S.arcade._games || []), st && st.game].filter(Boolean)) if (g.name === p.got.name && g.art && !g.art[p.got.kind]) { g.art[p.got.kind] = p.got.file; (g.art.fetched = g.art.fetched || []).push(p.got.kind); }
+    if (p.got.kind === 'marquee') { const mq = document.querySelector(`#shelf .arc-mq[data-name="${CSS.escape(p.got.name)}"]`); if (mq && mq._draw) mq._draw(); if (st && st.game && st.game.name === p.got.name && st.drawMarquee) st.drawMarquee(st.game); }
+  };
+  S.fetchJob.watch('arcadeArt', 'Arcade art', () => S.arcade._artStatus, { onPiece });
+  S.fetchJob.watch('arcadeVideos', 'Arcade videos', () => S.arcade._vidStatus, { onPiece });
 })(window.S);

@@ -34,18 +34,16 @@ function make(dir) {
   fs.writeFileSync(path.join(dir, 'Streets of Rage 2 (Genesis).zip'), zipOf([['01 Go Straight.vgz', zlib.gzipSync(vgm({ ym2612: 7670453, sn: 3579545, title: 'Go Straight', game: 'Streets of Rage 2', system: 'Sega Mega Drive / Genesis' }))], ['02 Never Return Alive.vgm', vgm({ ym2612: 7670453, title: 'Never Return Alive', game: 'Streets of Rage 2', system: 'Sega Mega Drive / Genesis' })]]));
   fs.writeFileSync(path.join(dir, 'Sonic (GG).zip'), zipOf([['01.vgm', vgm({ sn: 3579545, title: 'Green Hills', game: 'Sonic the Hedgehog', system: 'Sega Game Gear' })]]));
   fs.writeFileSync(path.join(dir, 'ff7.zip'), zipOf([['ff7/ff7.psflib', psf(1, {})], ['ff7/101 Prelude.minipsf', psf(1, { _lib: 'ff7.psflib', title: 'Prelude', game: 'Final Fantasy VII', artist: 'Nobuo Uematsu', year: '1997', length: '2:45', fade: '10' })], ['ff7/102 Opening.minipsf', psf(1, { _lib: 'ff7.psflib', title: 'Opening - Bombing Mission', game: 'Final Fantasy VII', length: '4:00' })]]));
-  // LaunchBox's database, cut down: three games on our consoles, one elsewhere, pictures for two
+  // LaunchBox's database, cut down: four games on our consoles, one in the arcade, pictures for three
   const xml = `<?xml version="1.0" standalone="yes"?>\n<LaunchBox>\n` +
     [['1', 'Mega Man 2', 'Nintendo Entertainment System', '1989', 'Capcom'], ['2', 'Super Mario World', 'Super Nintendo Entertainment System', '1991', 'Nintendo'],
      ['3', 'Streets of Rage 2', 'Sega Genesis', '1992', 'Sega'], ['4', 'Mega Man 2', 'Arcade', '1996', 'Capcom'], ['5', 'Final Fantasy VII', 'Sony Playstation', '1997', 'Square']]
       .map(([id, n, p, y, pub]) => `  <Game>\n    <Name>${n}</Name>\n    <ReleaseYear>${y}</ReleaseYear>\n    <Platform>${p}</Platform>\n    <DatabaseID>${id}</DatabaseID>\n    <Publisher>${pub}</Publisher>\n  </Game>`).join('\n') +
     `\n  <GameAlternateName>\n    <AlternateName>Bare Knuckle II</AlternateName>\n    <DatabaseID>3</DatabaseID>\n  </GameAlternateName>` +
-    [['1', 'Box - Front', 'Europe', 'mm2-eu.jpg'], ['1', 'Box - Front', 'North America', 'mm2-us.jpg'], ['1', 'Box - Spine', '', 'mm2-spine.jpg'], ['1', 'Cart - Front', 'North America', 'mm2-cart.png'], ['2', 'Box - Front', 'Japan', 'smw-jp.jpg'], ['2', 'Fanart - Background', '', 'smw-bg.jpg']]
+    [['1', 'Box - Front', 'Europe', 'mm2-eu.jpg'], ['1', 'Box - Front', 'North America', 'mm2-us.jpg'], ['1', 'Box - Spine', '', 'mm2-spine.jpg'], ['1', 'Cart - Front', 'North America', 'mm2-cart.png'], ['2', 'Box - Front', 'Japan', 'smw-jp.jpg'], ['2', 'Fanart - Background', '', 'smw-bg.jpg'], ['4', 'Advertisement Flyer - Front', 'Japan', 'mm2-flyer.jpg'], ['4', 'Arcade - Marquee', 'North America', 'mm2-marquee.png']]
       .map(([id, t, r, f]) => `\n  <GameImage>\n    <DatabaseID>${id}</DatabaseID>\n    <FileName>${f}</FileName>\n    <Type>${t}</Type>\n    <Region>${r}</Region>\n  </GameImage>`).join('') + `\n</LaunchBox>\n`;
-  const zx = zlib.deflateRawSync(Buffer.from(xml)), name = Buffer.from('Metadata.xml'), lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(zx.length, 18); lh.writeUInt32LE(xml.length, 22); lh.writeUInt16LE(name.length, 26);
-  const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(zx.length, 20); c.writeUInt32LE(Buffer.byteLength(xml), 24); c.writeUInt16LE(name.length, 28);
-  const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(1, 8); e.writeUInt16LE(1, 10); e.writeUInt32LE(46 + name.length, 12); e.writeUInt32LE(30 + name.length + zx.length, 16);
-  fs.writeFileSync(path.join(dir, 'Metadata.zip'), Buffer.concat([lh, name, zx, c, name, e]));
+  const mame = `<?xml version="1.0" standalone="yes"?>\n<LaunchBox>` + [['mm2a', 'Mega Man 2', ''], ['mm2ax', 'Rockman 2 (Asia)', 'mm2a'], ['zz', 'Nobody Knows', '']].map(([f, n, c]) => `\n  <MameFile>\n    <FileName>${f}</FileName>\n    <Name>${n}</Name>${c ? `\n    <CloneOf>${c}</CloneOf>` : ''}\n    <Status>good</Status>\n  </MameFile>`).join('') + '\n</LaunchBox>\n';
+  fs.writeFileSync(path.join(dir, 'Metadata.zip'), zipOf([['Metadata.xml', Buffer.from(xml)], ['Mame.xml', Buffer.from(mame)]]));
 }
 
 // small tracks that make sound, for the playback test - all made here, no game's music:
@@ -66,4 +64,4 @@ function makeSound(dir) {
   h.writeUInt16BE(d[0], 0x3e); fs.writeFileSync(path.join(dir, 'beep.dsp'), Buffer.concat([h, d]));
 }
 
-module.exports = { make, makeSound };
+module.exports = { make, makeSound, vgm, zipOf, nsf, spc };

@@ -319,7 +319,7 @@ class Library {
   load(mode, id) {
     const a = this.store.getById(mode, id);
     if (!a) return null;
-    a.tracks = a.tracks.map(t => ({ ...t, missing: !!t.path && !fs.existsSync(t.path) }));
+    a.tracks = a.tracks.map(t => ({ ...t, missing: !!t.path && !fs.existsSync(require('./tracker').realPath(t.path)) }));
     this.store.touch(mode, id);
     return a;
   }

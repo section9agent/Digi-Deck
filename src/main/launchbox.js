@@ -8,12 +8,15 @@
 const fs = require('fs'), path = require('path'), https = require('https'), http = require('http'), zlib = require('zlib');
 
 const META_URL = 'https://gamesdb.launchbox-app.com/Metadata.zip', IMG_URL = 'https://images.launchbox-app.com/';
-const PLATFORMS = new Set(['Nintendo Entertainment System', 'Super Nintendo Entertainment System', 'Nintendo 64', 'Nintendo GameCube', 'Nintendo Game Boy',
+// (LaunchBox keeps nearly every board under Arcade, Neo Geo cartridges too; the home Neo Geo games are apart)
+const ARCADE_PLATFORMS = ['Arcade', 'SNK Neo Geo AES', 'SNK Neo Geo MVS', 'SNK Neo Geo CD'];
+const PLATFORMS = new Set([...ARCADE_PLATFORMS, 'Nintendo Entertainment System', 'Super Nintendo Entertainment System', 'Nintendo 64', 'Nintendo GameCube', 'Nintendo Game Boy',
   'Nintendo Game Boy Color', 'Nintendo Game Boy Advance', 'Nintendo DS', 'Nintendo 3DS', 'Sega Master System', 'Sega Genesis', 'Sega Game Gear', 'Sega Saturn',
   'Sega Dreamcast', 'Sony Playstation', 'Sony Playstation 2', 'Sega 32X', 'Nintendo Virtual Boy']);
 // the picture types kept, and the slot each fills
 const TYPES = { 'Box - Front': 'front', 'Box - Back': 'back', 'Box - Spine': 'spine', 'Cart - Front': 'cart', 'Cart - Back': 'cartBack', 'Disc': 'disc', 'Box - Front - Reconstructed': 'front2', 'Clear Logo': 'logo',
-  'Screenshot - Game Title': 'title', 'Screenshot - Gameplay': 'shot' };   // the two screenshots are what the CRT TV shows
+  'Screenshot - Game Title': 'title', 'Screenshot - Gameplay': 'shot',
+  'Arcade - Marquee': 'marquee', 'Advertisement Flyer - Front': 'flyer', 'Arcade - Circuit Board': 'pcb' };   // (these three for the arcade player)   // the two screenshots are what the CRT TV shows
 // US releases first, then worldwide, then anything
 const REGION_RANK = r => !r ? 2 : /^(north america|united states|usa)$/i.test(r) ? 0 : /world/i.test(r) ? 1 : /canada/i.test(r) ? 1.5 : 3;
 const MONTH = 30 * 864e5;
@@ -71,18 +74,9 @@ function zipEntryStream(file, want) {
 const tag = (block, t) => { const a = block.indexOf('<' + t + '>'); if (a < 0) return ''; const b = block.indexOf('</' + t + '>', a); return b < 0 ? '' : unxml(block.slice(a + t.length + 2, b)); };
 const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&amp;/g, '&').trim();
 
-// reads Metadata.xml: <Game>, <GameAlternateName> and <GameImage> blocks, keeping only Digi-Deck's consoles
-async function buildIndex(zipFile, onProgress) {
-  const { stream, size } = zipEntryStream(zipFile, 'Metadata.xml');
-  const games = new Map(), alts = [], images = [];
-  let buf = '', seen = 0;
-  const take = blk => {
-    if (blk.startsWith('<Game>')) {
-      const plat = tag(blk, 'Platform'); if (!PLATFORMS.has(plat)) return;
-      const id = tag(blk, 'DatabaseID'); games.set(id, { id, name: tag(blk, 'Name'), platform: plat, year: (tag(blk, 'ReleaseYear') || tag(blk, 'ReleaseDate')).slice(0, 4), publisher: tag(blk, 'Publisher'), developer: tag(blk, 'Developer'), alts: [], images: {} });
-    } else if (blk.startsWith('<GameAlternateName>')) alts.push([tag(blk, 'DatabaseID'), tag(blk, 'AlternateName')]);
-    else if (blk.startsWith('<GameImage>')) { const ty = TYPES[tag(blk, 'Type')]; if (ty) images.push([tag(blk, 'DatabaseID'), ty, tag(blk, 'FileName'), tag(blk, 'Region')]); }
-  };
+// a big XML file in Metadata.zip gone through as a stream: each <Tag>…</Tag> of these kinds is handed over as it comes
+async function eachBlock(zipFile, entry, tags, take, onProgress) {
+  const { stream, size } = zipEntryStream(zipFile, entry), open = new RegExp(`^<(${tags.join('|')})>`); let buf = '', seen = 0;
   await new Promise((res, rej) => {
     stream.setEncoding('utf8');
     stream.on('data', chunk => {
@@ -90,7 +84,7 @@ async function buildIndex(zipFile, onProgress) {
       let p = 0;
       for (;;) {
         const a = buf.indexOf('<', p); if (a < 0) { p = buf.length; break; }
-        const m = /^<(Game|GameAlternateName|GameImage)>/.exec(buf.slice(a, a + 24));
+        const m = open.exec(buf.slice(a, a + 24));
         if (!m) { const c = buf.indexOf('>', a); if (c < 0) { p = a; break; } p = c + 1; continue; }
         const end = buf.indexOf('</' + m[1] + '>', a); if (end < 0) { p = a; break; }
         take(buf.slice(a, end + m[1].length + 3)); p = end + m[1].length + 3;
@@ -100,6 +94,19 @@ async function buildIndex(zipFile, onProgress) {
     });
     stream.on('end', res); stream.on('error', rej);
   });
+}
+// reads Metadata.xml: <Game>, <GameAlternateName> and <GameImage> blocks, keeping only Digi-Deck's consoles and the arcade. The rows'
+// `roms` says which game an arcade ROM set is (from Mame.xml, its list of MAME's sets and their names)
+async function buildIndex(zipFile, onProgress) {
+  const games = new Map(), alts = [], images = [];
+  const take = blk => {
+    if (blk.startsWith('<Game>')) {
+      const plat = tag(blk, 'Platform'); if (!PLATFORMS.has(plat)) return;
+      const id = tag(blk, 'DatabaseID'); games.set(id, { id, name: tag(blk, 'Name'), platform: plat, year: (tag(blk, 'ReleaseYear') || tag(blk, 'ReleaseDate')).slice(0, 4), publisher: tag(blk, 'Publisher'), developer: tag(blk, 'Developer'), alts: [], images: {} });
+    } else if (blk.startsWith('<GameAlternateName>')) alts.push([tag(blk, 'DatabaseID'), tag(blk, 'AlternateName')]);
+    else if (blk.startsWith('<GameImage>')) { const ty = TYPES[tag(blk, 'Type')]; if (ty) images.push([tag(blk, 'DatabaseID'), ty, tag(blk, 'FileName'), tag(blk, 'Region')]); }
+  };
+  await eachBlock(zipFile, 'Metadata.xml', ['Game', 'GameAlternateName', 'GameImage'], take, onProgress);
   for (const [id, n] of alts) { const g = games.get(id); if (g && n) g.alts.push(n); }
   for (const [id, slot, file, region] of images) {
     const g = games.get(id); if (!g || !file) continue;
@@ -115,29 +122,39 @@ async function buildIndex(zipFile, onProgress) {
     if (g.images.front2 && (!g.images.front || g.images.front2[1] < g.images.front[1])) im.front = im.front2; delete im.front2;
     out.push([g.id, g.name, g.platform, g.year, g.publisher, g.developer, g.alts, im]);
   }
-  return out;
+  // the arcade's ROM sets: by the name LaunchBox has for each, or its parent set's
+  const by = new Map(), of = new Map(), up = new Map(), roms = {};
+  for (const g of games.values()) { const k = ARCADE_PLATFORMS.indexOf(g.platform); if (k >= 0) for (const n of [g.name, ...g.alts].map(norm)) if (!by.has(n) || k < by.get(n)[1]) by.set(n, [g.id, k]); }
+  try { await eachBlock(zipFile, 'Mame.xml', ['MameFile'], blk => { const set = tag(blk, 'FileName').toLowerCase(), hit = by.get(norm(tag(blk, 'Name'))), p = tag(blk, 'CloneOf').toLowerCase(); if (hit) of.set(set, hit[0]); if (p) up.set(set, p); }); } catch {}      // (a Metadata.zip without that list will do)
+  for (const [set, id] of of) roms[set] = id; for (const [set, p] of up) if (!roms[set] && of.has(p)) roms[set] = of.get(p);
+  out.roms = roms; return out;
 }
 
 class LaunchBox {
-  constructor({ dir, log }) { this.dir = dir; this.log = log || (() => {}); this.zip = path.join(dir, 'Metadata.zip'); this.indexFile = path.join(dir, 'launchbox-index-4.json'); }   // -4: with the 32X and Virtual Boy, US fronts first, up to six gameplay screenshots (an older index is rebuilt from Metadata.zip)
-  // the index ready to search: built from Metadata.zip, downloading it first when there is none (or it's a month old)
-  async ready({ onProgress, refresh } = {}) {
+  constructor({ dir, log }) { this.dir = dir; this.log = log || (() => {}); this.zip = path.join(dir, 'Metadata.zip'); this.indexFile = path.join(dir, 'launchbox-index-7.json'); }   // -7: photos of the arcade's boards; -6: arcade games, by name and by ROM set (until then their marquees and flyers were never kept); -4: with the 32X and Virtual Boy, US fronts first, up to six gameplay screenshots (an older index is rebuilt from Metadata.zip)
+  // the index ready to search: built from Metadata.zip, downloading it first when there is none (or it's a month old). (Asked for
+  // by two jobs at once, it's still only made once. local: from the Metadata.zip that's here, however old: nothing is downloaded.)
+  ready(o) { if (!this._making) this._making = this.make(o).finally(() => { this._making = null; }); return this._making; }
+  async make({ onProgress, refresh, local } = {}) {
     if (this.games && !refresh) return;
     let st = null; try { st = fs.statSync(this.indexFile); } catch {}
     if (st && !refresh && Date.now() - st.mtimeMs < MONTH) { this.load(); return; }
     let zs = null; try { zs = fs.statSync(this.zip); } catch {}
-    if (!zs || refresh || Date.now() - zs.mtimeMs > MONTH) {
+    if (!zs || refresh || (Date.now() - zs.mtimeMs > MONTH && !local)) {
       try { await download(META_URL, this.zip, (got, total) => onProgress && onProgress({ phase: 'download', done: got, total })); }
       catch (e) { if (!zs) throw new Error('Could not download the LaunchBox Games Database: ' + e.message); this.log('launchbox refresh failed, using the old copy:', e.message); }
     }
     const rows = await buildIndex(this.zip, onProgress);
-    fs.writeFileSync(this.indexFile, JSON.stringify(rows)); this.load(rows);
+    this.keep(rows);
+    for (const n of fs.readdirSync(this.dir)) if (/^launchbox-index-\d+\.json$/.test(n) && n !== path.basename(this.indexFile)) try { fs.unlinkSync(path.join(this.dir, n)); } catch {}      // (an older version's)
   }
   // or from a Metadata.zip you already have
-  async importZip(file, onProgress) { fs.copyFileSync(file, this.zip); const rows = await buildIndex(this.zip, onProgress); fs.writeFileSync(this.indexFile, JSON.stringify(rows)); this.load(rows); return rows.length; }
+  async importZip(file, onProgress) { fs.copyFileSync(file, this.zip); const rows = await buildIndex(this.zip, onProgress); this.keep(rows); return rows.length; }
+  keep(rows) { fs.writeFileSync(this.indexFile, JSON.stringify({ games: rows, roms: rows.roms || {} })); this.load(rows); }
   load(rows) {
-    rows = rows || JSON.parse(fs.readFileSync(this.indexFile, 'utf8'));
+    if (!rows) { const j = JSON.parse(fs.readFileSync(this.indexFile, 'utf8')); rows = Object.assign(j.games, { roms: j.roms }); }
     this.games = rows.map(([id, name, platform, year, publisher, developer, alts, images]) => ({ id, name, platform, year, publisher, developer, images, keys: [name, ...alts].map(norm), short: norm(String(name).split(/\s[-:]\s|:\s/)[0]) }));
+    this.roms = rows.roms || {}; this.byId = new Map(this.games.map(g => [g.id, g]));
     this.byKey = new Map(); for (const g of this.games) for (const k of g.keys) { const a = this.byKey.get(k) || []; a.push(g); this.byKey.set(k, a); }
   }
   // the best match for a title on one of these platforms: exact (after tidying), then close (Dice >= 0.86), with the subtitle
@@ -154,6 +171,15 @@ class LaunchBox {
     for (const g of this.games) { if (!on(g)) continue; for (const gk of g.keys) { const m = marks(gk); const s = Math.max(m === mk ? dice(k, gk) : 0, k2 !== k && m === mk2 ? dice(k2, gk) * 0.97 : 0, g.short && g.short !== gk && marks(g.short) === mk ? dice(k, g.short) * 0.96 : 0); if (s > bs) { bs = s; best = g; } } }
     return bs >= 0.86 ? this.withUrls(best) : null;
   }
+  // an arcade game: by its ROM set's name (or its parent's: sets, in that order), or by its title (titles: "3 Count Bout / Fire Suplex" has
+  // two). A Neo Geo game can be there twice, as an arcade and as a home one: each has pictures the other doesn't, so they're put together
+  findArcade(sets, titles) {
+    if (!this.games) return null;
+    const rom = sets.map(s => this.byId.get(this.roms[String(s || '').toLowerCase()])).find(Boolean), at = g => ARCADE_PLATFORMS.indexOf(g.platform);
+    const same = [...new Set([...(rom ? [rom.name] : []), ...titles].map(norm))].flatMap(k => this.byKey.get(k) || []).filter(g => at(g) >= 0).sort((a, b) => at(a) - at(b));
+    const hits = [...new Set([rom, ...same].filter(Boolean))]; if (!hits.length) for (const t of titles) { const g = this.find(t, ARCADE_PLATFORMS); if (g) return g; }
+    return hits.length ? this.withUrls({ ...hits[0], images: Object.assign({}, ...hits.map(g => g.images).reverse()) }) : null;
+  }
   // the closest few games to a name, on these platforms (or any), for picking pictures by hand
   candidates(title, platforms, n = 6) {
     if (!this.games) return [];
@@ -165,4 +191,4 @@ class LaunchBox {
   download(url, dst) { return download(url, dst); }
 }
 
-module.exports = { LaunchBox, buildIndex, norm, dice, PLATFORMS };
+module.exports = { LaunchBox, buildIndex, norm, dice, PLATFORMS, ARCADE_PLATFORMS };

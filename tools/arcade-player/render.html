@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:#111">
+<script src="../../src/renderer/vendor/three.min.js"></script><script src="../../src/renderer/vendor/gltfloader.min.js"></script>
+<script>
+// a plain bright room to light it with (a big light above and in front, softer ones to the sides)
+const room = r => {
+  const s = new THREE.Scene(), add = (w, h, d, x, y, z, c, side) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c, c, c), side: side || THREE.FrontSide })); m.position.set(x, y, z); s.add(m); };
+  add(20, 12, 20, 0, 4, 0, 0.42, THREE.BackSide); add(9, 0.2, 9, 0, 9.6, 1, 2.6); add(0.2, 5, 8, -9.6, 4, 2, 1.7); add(0.2, 5, 8, 9.6, 4, 2, 1.2); add(12, 3, 0.2, 0, 7.5, 9.6, 1.3);
+  return new THREE.PMREMGenerator(r).fromScene(s, 0.03).texture;
+};
+window.shot = async (file, W, H) => {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H); r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.NoToneMapping; r.physicallyCorrectLights = false;
+  const sc = new THREE.Scene(); sc.environment = room(r); const key = new THREE.DirectionalLight(0xffffff, 0.72); key.position.set(-1.6, 2.4, 3); sc.add(key);
+  const g = new THREE.Group(); g.add(await new Promise((res, rej) => new THREE.GLTFLoader().load(file, x => res(x.scene), null, rej))); sc.add(g); g.updateMatrixWorld(true);
+  g.traverse(o => { if (o.isMesh) { o.material.envMapIntensity = 1.02; o.material.side = THREE.DoubleSide; for (const k of ['map', 'normalMap', 'roughnessMap']) if (o.material[k]) o.material[k].anisotropy = 16; } });
+  // from a little above, a long way back
+  const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(14.6, W / H, 0.1, 50), D = 4.3, e = 8 * Math.PI / 180; cam.position.set(c.x, c.y + Math.sin(e) * D, c.z + Math.cos(e) * D); cam.lookAt(c);
+  r.setClearColor(0, 0); r.clear(); r.render(sc, cam); return r.domElement.toDataURL('image/png');
+};
+</script></body></html>

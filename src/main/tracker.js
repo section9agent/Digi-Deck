@@ -13,8 +13,11 @@ const TRACKER_EXT = new Set(('mod mptm s3m xm it 667 669 amf ams c67 cba dbm dig
   'sa2 sat sci sng sop xad xms xsm wlf adlib vgm vgz').split(' ').map(e => '.' + e));
 // Amiga-style names put the format first: mod.songname, fnk.tune, stim.song, ahx.title
 const PREFIX = /^(mod|fnk|liq|stim|ahx|thx|hvl|med|okt|xm|s3m|it|669|mtm|ptm|ult|far|dmf|psm|gdm|mdl|rtm|stm|stx)\.[^.]+$/i;
-const isTracker = p => { const b = path.basename(String(p)); return TRACKER_EXT.has(path.extname(b).toLowerCase()) || PREFIX.test(b); };
-const VERSION = 'v1';
+// one song of a module with several in it is "file.mo3#3": the real file, plus libopenmpt's sub-song number
+const SUB = /#(\d+)$/;
+const realPath = p => String(p).replace(SUB, '');
+const isTracker = p => { const b = path.basename(realPath(p)); return TRACKER_EXT.has(path.extname(b).toLowerCase()) || PREFIX.test(b); };
+const VERSION = 'v2';
 
 class Tracker {
   constructor({ userData, log }) {
@@ -44,20 +47,28 @@ class Tracker {
 
   // title, format and length (kept for the session)
   async info(file) {
-    const st = await fs.promises.stat(file), k = this.key(file, st);
+    const st = await fs.promises.stat(realPath(file)), k = this.key(file, st);
     if (this.infos.has(k)) return this.infos.get(k);
     const p = this.call('info', { file }); this.infos.set(k, p);
     try { return await p; } catch (e) { this.infos.delete(k); throw e; }
   }
   async tags(file) {
-    const t = { title: path.basename(file).replace(PREFIX.test(path.basename(file)) ? /^[^.]+\./ : /\.[^.]+$/, ''), duration: 0, artist: '' };
-    try { const i = await this.info(file); if (i.title && i.title.trim()) t.title = i.title.trim().slice(0, 80); t.duration = Math.round(i.duration * 100) / 100; t.artist = i.author || ''; t.format = i.format; }
-    catch (e) { this.log('tracker: unreadable', file, e.message); }
+    const b = path.basename(realPath(file));
+    const t = { title: b.replace(PREFIX.test(b) ? /^[^.]+\./ : /\.[^.]+$/, ''), duration: 0, artist: '' };
+    try {
+      const i = await this.info(file); if (i.title && i.title.trim()) t.title = i.title.trim().slice(0, 80); t.duration = Math.round(i.duration * 100) / 100; t.artist = i.author || ''; t.format = i.format;
+      // several songs in one file: each becomes its own track ("file.mo3#2"). Near-silent stubs a game uses as a "stop" song
+      // (often the first one, a second or two long) are left out, and so is the whole file when every song is one of those
+      if (i.subsongs) {
+        const subs = i.subsongs.filter(x => x.duration >= 3);
+        t.subs = subs.map((x, k) => ({ path: realPath(file) + '#' + x.sub, title: x.name ? x.name.slice(0, 80) : `${t.title} - song ${k + 1}`, duration: Math.round(x.duration * 100) / 100 }));
+      }
+    } catch (e) { this.log('tracker: unreadable', file, e.message); }
     return t;
   }
   // the tracker screen's data, cached as JSON beside the audio
   async display(file) {
-    const st = await fs.promises.stat(file), out = path.join(this.dir, this.key(file, st) + '.json');
+    const st = await fs.promises.stat(realPath(file)), out = path.join(this.dir, this.key(file, st) + '.json');
     try { return JSON.parse(await fs.promises.readFile(out, 'utf8'), reviver); } catch {}
     const d = await this.call('display', { file });
     fs.promises.writeFile(out, JSON.stringify(d, (k, v) => ArrayBuffer.isView(v) ? { $t: v.constructor.name, d: Array.from(v) } : v)).catch(() => {});
@@ -65,7 +76,7 @@ class Tracker {
   }
   // the rendered WAV: { file, complete } now, or a job that is filling it
   async open(file) {
-    const st = await fs.promises.stat(file), key = this.key(file, st), out = path.join(this.dir, key + '.wav');
+    const st = await fs.promises.stat(realPath(file)), key = this.key(file, st), out = path.join(this.dir, key + '.wav');
     if (fs.existsSync(out)) { const now = new Date(); fs.utimes(out, now, now, () => {}); return { file: out, complete: true }; }
     if (this.jobs.has(key)) return this.jobs.get(key);
     for (const j of this.jobs.values()) this.worker && this.worker.postMessage({ cmd: 'cancel', id: j.id });
@@ -87,4 +98,4 @@ const TYPED = { Float32Array, Int16Array, Uint8Array, Int32Array };
 const reviver = (k, v) => v && v.$t && TYPED[v.$t] ? TYPED[v.$t].from(v.d) : v;
 
 const shared = { tracker: null };
-module.exports = { Tracker, isTracker, TRACKER_EXT, shared };
+module.exports = { Tracker, isTracker, realPath, TRACKER_EXT, shared };

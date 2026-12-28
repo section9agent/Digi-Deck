@@ -27,7 +27,9 @@ const CONSOLES = {
   ps1:       { label: 'PlayStation', short: 'PlayStation', lb: 'Sony Playstation', media: 'jewel' },
   ps2:       { label: 'PlayStation 2', short: 'PS2', lb: 'Sony Playstation 2', media: 'dvd' },
 };
-const ORDER = Object.keys(CONSOLES);
+const ORDER = Object.keys(CONSOLES), MONTH = 30 * 864e5;
+const ART_NAME = { front: 'box', back: 'box back', spine: 'box spine', cart: 'cartridge', disc: 'disc', title: 'title screen', shot: 'screenshot', logo: 'title logo' };
+const V_why = e => { try { return require('./videosearch').ssWhy(e); } catch { return e.message; } };
 
 // the PSF family: version byte -> console (the libraries, .xxxlib, are loaded by the minis and aren't tracks)
 const PSF_VERSION = { 0x01: 'ps1', 0x02: 'ps2', 0x11: 'saturn', 0x12: 'dreamcast', 0x21: 'n64', 0x22: 'gba', 0x24: 'ds', 0x25: 'ds', 0x23: 'snes' };
@@ -323,13 +325,15 @@ class Consoles {
       if (moved) this.save(); }
     return this._j; }
   save() { const t = this.file + '.tmp'; fs.writeFileSync(t, JSON.stringify(this._j)); fs.renameSync(t, this.file); }
-  // pictures from the LaunchBox Games Database for the Web… picker: every picture of the closest games (the index is loaded from
-  // disk only - it's made the first time Get box art runs)
-  async lbPictures(title, platformLabel) {
-    if (!this.lb.games) { try { this.lb.load(); } catch { throw new Error('the LaunchBox database isn\'t on this computer yet - use Get box art once'); } }
-    const con = Object.values(CONSOLES).find(c => c.label === platformLabel), plats = con ? [con.lb, ...(con.alt || [])].filter(Boolean) : [];
+  // pictures from the LaunchBox Games Database for the Web… picker: every picture of the closest games (from the database that's on
+  // this computer: it's downloaded the first time Get art runs)
+  // sets: for an arcade game, its ROM set and its parent's; a ROM set's name can be typed too
+  async lbPictures(title, platformLabel, sets = []) {
+    if (!this.lb.games) { try { if (!fs.existsSync(this.lb.indexFile) && fs.existsSync(this.lb.zip)) await this.lb.ready({ local: true }); else this.lb.load(); } catch { throw new Error('the LaunchBox database isn\'t on this computer yet - use Get art… on the shelves once'); } }
+    const con = Object.values(CONSOLES).find(c => c.label === platformLabel), plats = platformLabel === 'Arcade' ? require('./launchbox').ARCADE_PLATFORMS : con ? [con.lb, ...(con.alt || [])].filter(Boolean) : [];
     let games = this.lb.candidates(title, plats); if (!games.length && plats.length) games = this.lb.candidates(title, []);
-    const NAMES = { front: 'Box front', back: 'Box back', spine: 'Spine', cart: 'Cartridge', cartBack: 'Cartridge back', disc: 'Disc', logo: 'Logo', title: 'Title screen' };
+    if (platformLabel === 'Arcade') { const typed = require('./ssart')._romName(title), hit = this.lb.findArcade([typed, ...sets], sets.length ? [title] : []); if (hit) games = [hit, ...games.filter(g => g.id !== hit.id)]; }
+    const NAMES = { front: 'Box front', back: 'Box back', spine: 'Spine', cart: 'Cartridge', cartBack: 'Cartridge back', disc: 'Disc', logo: 'Logo', title: 'Title screen', marquee: 'Marquee', flyer: 'Flyer' };
     const out = [];
     for (const g of games) for (const [k, u] of Object.entries(g.images)) out.push({ image: u, thumb: u, title: `${g.name} (${g.platform}${g.year ? ', ' + g.year : ''}) - ${NAMES[k] || (/^shot/.test(k) ? 'Gameplay' : k)}`, source: 'https://gamesdb.launchbox-app.com/' });
     return out;
@@ -354,12 +358,14 @@ class Consoles {
     if (mem) {
       for (const [k, p] of Object.entries(mem.art || {})) if (p && fs.existsSync(p)) out.art[k] = p;
       for (const k of ['edited', 'mine', 'lb', 'artist', 'year', 'publisher', 'added', 'lengths']) if (mem[k] !== undefined) out[k] = mem[k];
+      // the originals behind adjusted pictures, and their Adjust settings
+      const orig = Object.fromEntries(Object.entries(mem.orig || {}).filter(([k, p]) => p && out.art[k] && fs.existsSync(p))); if (Object.keys(orig).length) { out.orig = orig; out.adj = Object.fromEntries(Object.keys(orig).map(k => [k, (mem.adj || {})[k]]).filter(([, v]) => v)); }
       delete j.memory[mem.id]; for (const [k, id] of Object.entries(j.memoryKey || {})) if (id === mem.id) delete j.memoryKey[k];
     }
     // and whatever is still in the folders under this game's id (a shelf cleared before Digi-Deck kept a memory): the newest of each
     const ids = [g.id, mem && mem.id].filter(Boolean);
     for (const dir of [this.artDir(), this.videoDir()]) { let names = []; try { names = fs.readdirSync(dir); } catch {}
-      for (const n of names.sort()) { const m = /^([0-9a-f]{16})-([a-zA-Z]+)-([0-9a-z]+)\.\w+$/.exec(n); if (!m || !ids.includes(m[1]) || out.art[m[2]]) continue;
+      for (const n of names.sort()) { const m = /^([0-9a-f]{16})-([a-zA-Z]+)-([0-9a-z]+)\.\w+$/.exec(n); if (!m || !ids.includes(m[1]) || out.art[m[2]] || /orig$/.test(m[2])) continue;
         const same = names.filter(x => x.startsWith(`${m[1]}-${m[2]}-`)).sort((a, b) => parseInt(b.split('-')[2], 36) - parseInt(a.split('-')[2], 36));
         out.art[m[2]] = path.join(dir, same[0]); } }
     return Object.keys(out.art).length || mem ? out : null;
@@ -411,45 +417,174 @@ class Consoles {
   removeAll() { const j = this.load(); for (const g of Object.values(j.games)) this.remember(j, g); j.games = {}; this.save(); return true; }
   // hand edits (title, year, publisher, console...) are kept apart, so a rescan never undoes them
   update(id, changes) { const j = this.load(), g = j.games[id]; if (!g) return null; g.edited = { ...(g.edited || {}), ...changes }; this.save(); return true; }
-  setArt(id, slot, file) {
+  // adjust: { from, z, x, y, rot } when the picture is an Adjust of another (from: the picture it was made from). That original is
+  // kept beside it with the settings, so Adjust can be opened again on the original, where it was left. A new picture for the
+  // slot (chosen, from the web, cleared) drops both.
+  setArt(id, slot, file, adjust = null) {
     const j = this.load(), g = j.games[id]; if (!g) return null;
-    g.art = g.art || {};
-    g.mine = g.mine || {};                                    // slots set by hand: Get box art leaves them alone
-    if (!file) { delete g.art[slot]; g.mine[slot] = true; this.save(); return true; }
+    g.art = g.art || {}; g.orig = g.orig || {}; g.adj = g.adj || {};
+    g.mine = g.mine || {};                                    // slots set by hand: Get art leaves them alone
+    const own = p => p && (p.startsWith(this.artDir()) || p.startsWith(this.videoDir()));
+    const drop = p => { if (own(p) && p !== g.art[slot] && p !== g.orig[slot]) try { fs.unlinkSync(p); } catch {} };
+    if (!file) { const o = g.orig[slot], a = g.art[slot]; delete g.art[slot]; delete g.orig[slot]; delete g.adj[slot]; g.mine[slot] = true; this.save(); drop(a); drop(o); return true; }
     // a new name each time: the app's picture cache would otherwise keep showing the old one under the same name
     // (a gameplay clip goes in the videos folder, a picture in the art folder: both in Digi-Deck's own data, whatever they came from)
-    const ext = path.extname(file).toLowerCase() || (slot === 'video' ? '.mp4' : '.png'), dst = path.join(slot === 'video' ? this.videoDir() : this.artDir(), `${id}-${slot}-${Date.now().toString(36)}${ext}`), old = g.art[slot];
-    fs.copyFileSync(file, dst); g.art[slot] = dst; g.mine[slot] = true; this.save();
-    if (old && old !== dst && (old.startsWith(this.artDir()) || old.startsWith(this.videoDir())) && old !== file) try { fs.unlinkSync(old); } catch {}
+    const ext = path.extname(file).toLowerCase() || (slot === 'video' ? '.mp4' : '.png'), dst = path.join(slot === 'video' ? this.videoDir() : this.artDir(), `${id}-${slot}-${Date.now().toString(36)}${ext}`), old = g.art[slot], oldOrig = g.orig[slot];
+    fs.copyFileSync(file, dst); g.art[slot] = dst; g.mine[slot] = true;
+    if (adjust && adjust.from) {
+      // the original: the one already kept, or (the first Adjust) the picture that was in the slot - copied in if it lives elsewhere
+      let o = oldOrig && fs.existsSync(oldOrig) ? oldOrig : adjust.from;
+      if (!own(o) && fs.existsSync(o)) { const k = path.join(this.artDir(), `${id}-${slot}orig-${Date.now().toString(36)}${path.extname(o).toLowerCase() || '.png'}`); fs.copyFileSync(o, k); o = k; }
+      g.orig[slot] = o; g.adj[slot] = { z: +adjust.z || 1, x: +adjust.x || 0, y: +adjust.y || 0, rot: +adjust.rot || 0 };
+    } else { delete g.orig[slot]; delete g.adj[slot]; }
+    this.save();
+    if (old && old !== dst && old !== file) drop(old);
+    if (oldOrig && oldOrig !== g.orig[slot]) drop(oldOrig);
     if (isDownload(file)) { try { fs.rmSync(path.dirname(file), { recursive: true, force: true }); } catch {} }      // (a clip just downloaded: its temporary copy goes)
     return dst;
   }
-  // box art from the LaunchBox Games Database: its metadata is downloaded once (and refreshed after a month), the pictures for
-  // each game are fetched once and kept here. Pictures set by hand are never replaced.
-  async fetchArt(ids, { onProgress, force, isCancelled } = {}) {
-    const j = this.load(), list = (ids && ids.length ? ids : Object.keys(j.games)).map(id => j.games[id]).filter(Boolean);
-    await this.lb.ready({ onProgress });
-    let found = 0, missed = 0, done = 0;
-    for (const g of list) {
-      if (isCancelled && isCancelled()) break;
-      const e = g.edited || {}, con = CONSOLES[e.console || g.console];
-      const hit = this.lb.find(e.title || g.title, [con.lb, ...(con.alt || [])]);
+  // ---- pictures: ScreenScraper first (box front, back and spine, cartridge or disc, title screen, screenshot, title logo), then the
+  // LaunchBox Games Database for any that ScreenScraper didn't have (or every one, when ScreenScraper can't be reached or the day's
+  // lookups are used up). Pictures set by hand are never replaced. Where each picture came from is kept (g.src), so a game matched to a
+  // different one later only loses that source's pictures.
+  artSlots(g) { const con = CONSOLES[(g.edited && g.edited.console) || g.console]; return ['front', 'back', 'spine', ['cart', 'handheld'].includes(con.media) ? 'cart' : 'disc', 'title', 'shot', 'logo']; }      // (logo: the game's title logo, for the boxes Digi-Deck draws)
+  hasArt(g, s) { return !!(g.art && g.art[s] && fs.existsSync(g.art[s])); }
+  // one game's. at: { ssOn, lbOn } says which of the two can be asked: ScreenScraper goes off, with the reason in at.ssNote, when it turns
+  // Digi-Deck away or stops answering. only: just these slots (else every one that's missing, or all of them with force); ask: how
+  // ScreenScraper is asked (mediafetch.js); got(slot, file): a picture has come. -> { ss, lb: whether each had the game, failed: slots that wouldn't download }
+  async gameArt(g, at, { SS = require('./ssart'), cred, force = false, fresh = force, only = null, ask = fn => fn(), say = () => {}, got = () => {}, isCancelled = () => false } = {}) {
+    const e = g.edited || {}, key = e.console || g.console, con = CONSOLES[key], title = e.title || g.title, two = require('./videosearch').clipNames(title), names = two.length ? two : [title], mine = g.mine || {}, out = { ss: false, lb: false, failed: [] };
+    g.art = g.art || {}; g.src = g.src || {};
+    const has = s => this.hasArt(g, s), need = () => this.artSlots(g).filter(s => !mine[s] && (force || !has(s)) && (!only || only.includes(s)));
+    const forget = src => { for (const s of Object.keys(g.art)) if (!mine[s] && g.src[s] === src) { delete g.art[s]; delete g.src[s]; } };
+    const file = s => path.join(this.artDir(), `${g.id}-${s}-${Date.now().toString(36)}`), put = (s, f, src) => { const old = g.art[s]; g.art[s] = f; g.src[s] = src; if (old && old !== f && old.startsWith(this.artDir())) try { fs.unlinkSync(old); } catch {} got(s, f); };
+    // 1. ScreenScraper
+    if (at.ssOn && need().length) {
+      try {
+        say('Looking on ScreenScraper'); let hit = null; for (const n of names) { hit = await ask(() => SS.findConsole(n, SS.SS_SYS[key], cred, { fresh })); if (hit || isCancelled()) break; }      // ("Streets of Rage / Bare Knuckle": either name)
+        if (!hit && isCancelled()) return out;
+        if (hit) {
+          if (g.ss && g.ss.id !== hit.id) forget('ss');
+          g.ss = { id: hit.id, name: hit.name }; out.ss = true;
+          for (const s of need()) {
+            const m = SS.pick(hit, SS.CONSOLE_KINDS[s], (e.jp !== undefined ? e.jp : g.jp) === true); if (!m) continue; if (isCancelled()) return out;
+            say(`Downloading its ${ART_NAME[s]} from ScreenScraper`); try { const f = await ask(() => SS.download(m, file(s))); if (f) put(s, f, 'ss'); } catch (x) { if (x instanceof SS.QuotaError || isCancelled()) throw x; out.failed.push(s); this.log('art: screenscraper', s, x.message); }
+          }
+        } else if (g.ss) { forget('ss'); delete g.ss; }
+        at.bad = 0;
+      } catch (x) {
+        if (isCancelled()) return out;
+        // the day's lookups used up, the site closed, busy or not answering: LaunchBox does the rest of this run
+        if (x instanceof SS.QuotaError || (at.bad = (at.bad || 0) + 1) >= 4) { at.ssOn = false; at.ssNote = x instanceof SS.QuotaError ? V_why(x) : `it isn't answering (${x.message})`; }
+        this.log('art: screenscraper', title, x.message, x.body || '');
+      }
+    }
+    // 2. the LaunchBox Games Database, for whatever is still missing
+    if (at.lbOn && !isCancelled() && need().length) {
+      say('Looking on LaunchBox'); let hit = null; for (const n of names) if ((hit = this.lb.find(n, [con.lb, ...(con.alt || [])]))) break;
       if (hit) {
-        // matched to a different game than last time (an older, looser match - a sequel's box on the first game): its pictures go
-        const moved = g.lb && g.lb.id !== hit.id, mine = g.mine || {};
-        if (moved) for (const slot of Object.keys(g.art || {})) if (!mine[slot]) delete g.art[slot];
-        found++; g.lb = { id: hit.id, name: hit.name, platform: hit.platform, year: hit.year, publisher: hit.publisher, developer: hit.developer };
+        if (g.lb && g.lb.id !== hit.id) forget('lb');
+        out.lb = true; g.lb = { id: hit.id, name: hit.name, platform: hit.platform, year: hit.year, publisher: hit.publisher, developer: hit.developer };
         for (const [slot, url] of Object.entries(hit.images)) {
-          if (mine[slot] || (g.art && g.art[slot] && !force && fs.existsSync(g.art[slot]))) continue;
-          try { const dst = path.join(this.artDir(), `${g.id}-${slot}-${Date.now().toString(36)}${path.extname(url) || '.jpg'}`); await this.lb.download(url, dst); g.art = g.art || {}; g.art[slot] = dst; } catch (x) { this.log('art', url, x.message); }
+          if (mine[slot] || (has(slot) && !(force && g.src[slot] !== 'ss'))) continue; if (isCancelled()) return out;
+          say(`Downloading its ${ART_NAME[slot] || 'screenshots'} from LaunchBox`); try { const f = file(slot) + (path.extname(url) || '.jpg'); await this.lb.download(url, f); put(slot, f, 'lb'); } catch (x) { out.failed.push(slot); this.log('art', url, x.message); }
         }
         if (!g.year && hit.year) g.year = hit.year; if (!g.publisher && hit.publisher) g.publisher = hit.publisher;
-      } else { missed++; if (g.lb) { const mine = g.mine || {}; for (const slot of Object.keys(g.art || {})) if (!mine[slot]) delete g.art[slot]; delete g.lb; } }   // no longer matched: the old guess goes
-      done++; if (onProgress) onProgress({ phase: 'art', done, total: list.length, title: e.title || g.title });
-      if (done % 10 === 0) this.save();
+      } else if (g.lb) { forget('lb'); delete g.lb; }   // no longer matched: the old guess goes
     }
-    this.save(); return { found, missed };
+    return out;
   }
+  artCred() { const t = (this.getSettings && this.getSettings()) || {}; return { ssDevId: t.ssDevId, ssDevPassword: t.ssDevPassword, ssUser: t.ssUser, ssPassword: t.ssPassword }; }
+  // some games', at once (a game's card: Find box art). force: all of them again
+  async fetchArt(ids, { onProgress, force, isCancelled } = {}) {
+    const SS = require('./ssart'), j = this.load(), list = (ids && ids.length ? ids : Object.keys(j.games)).map(id => j.games[id]).filter(Boolean), cred = this.artCred(), at = { ssOn: SS.available(cred), lbOn: true, ssNote: '' };
+    try { await this.lb.ready({ onProgress }); } catch (e) { if (!at.ssOn) throw e; at.lbOn = false; this.log('launchbox unavailable:', e.message); }
+    const out = { found: 0, missed: 0, screenscraper: 0, launchbox: 0 }; let done = 0;
+    for (const g of list) {
+      if (isCancelled && isCancelled()) break;
+      const r = await this.gameArt(g, at, { cred, force, isCancelled }); if (r.ss) out.screenscraper++; if (r.lb) out.launchbox++; if (r.ss || r.lb) out.found++; else out.missed++;
+      done++; if (onProgress) onProgress({ phase: 'art', done, total: list.length, title: (g.edited && g.edited.title) || g.title });
+    }
+    this.save(); return { ...out, ssNote: at.ssNote };
+  }
+  // how the shelves stand: how many games have each kind of picture, and how much room they take
+  artCounts() {
+    const gs = Object.values(this.load().games), dir = this.artDir(), size = new Map(); let bytes = 0;
+    try { for (const n of fs.readdirSync(dir)) size.set(n, 0); } catch {} const has = (g, s) => { const p = g.art && g.art[s]; return !!p && (path.dirname(p) === dir ? size.has(path.basename(p)) : fs.existsSync(p)); }, n = (...s) => gs.filter(g => s.some(k => has(g, k))).length;
+    for (const f of size.keys()) try { bytes += fs.statSync(path.join(dir, f)).size; } catch {}
+    return { games: gs.length, front: n('front'), media: n('cart', 'disc'), title: n('title'), shot: n('shot'), bytes };
+  }
+  // Get art, for the whole shelf: what's missing, one game after another. What neither had isn't looked for again for a month, unless
+  // `again`. It can be stopped at any time: started again, it goes on with what's missing.
+  async fetchAllArt({ again = false, onProgress = () => {}, isCancelled = () => false, SS = require('./ssart'), V = require('./videosearch'), pace = 1000 } = {}) {
+    const { Fetcher, reporter } = require('./mediafetch'), j = this.load(), cred = this.artCred(), con = g => (g.edited && g.edited.console) || g.console, name = g => (g.edited && g.edited.title) || g.title;
+    const want = g => this.artSlots(g).filter(s => !(g.mine && g.mine[s]) && !this.hasArt(g, s) && (again || !(g.noArt && Date.now() - g.noArt[s] < MONTH)));
+    const todo = Object.values(j.games).filter(g => want(g).length).sort((a, b) => ORDER.indexOf(con(a)) - ORDER.indexOf(con(b)) || natural(name(a), name(b)));
+    const out = { total: todo.length, done: 0, pictures: 0, bytes: 0, missing: [], tally: () => ({ pictures: out.pictures, bytes: out.bytes }) }, rep = reporter(out, onProgress);
+    const F = new Fetcher({ SS, V, cred, web: false, say: rep.say, log: this.log, isCancelled, pace }), at = { ssOn: F.ssOn, lbOn: false, ssNote: '' }; let lbNote = '';
+    if (todo.length) try { await this.lb.ready({ onProgress: p => rep.say(p.phase === 'index' ? 'Reading the LaunchBox database' : 'Downloading the LaunchBox database (once a month)', p.total ? p.done / p.total : -1) }); at.lbOn = true; }
+      catch (e) { if (!at.ssOn) throw e; lbNote = `The LaunchBox database couldn't be used (${e.message}).`; this.log('launchbox unavailable:', e.message); }
+    for (const g of todo) {
+      if (isCancelled() || !F.room(this.dir)) break;
+      const only = want(g); rep.game = { title: name(g), console: CONSOLES[con(g)].label };
+      const r = await this.gameArt(g, at, { SS, cred, only, fresh: again, ask: fn => F.ask(fn), say: rep.say, isCancelled, got: (kind, file) => { out.pictures++; try { out.bytes += fs.statSync(file).size; } catch {} onProgress({ got: { id: g.id, kind, file } }); } });
+      if (isCancelled()) break;
+      // (one of the two out of reach: tomorrow. One that was there but wouldn't download: next time)
+      const none = only.filter(s => !this.hasArt(g, s)); if (none.length && (at.ssOn || at.lbOn)) { g.noArt = g.noArt || {}; for (const s of none) if (!r.failed.includes(s)) g.noArt[s] = at.ssOn && at.lbOn ? Date.now() : Date.now() - MONTH + 864e5; }
+      if (none.includes('front')) out.missing.push({ id: g.id, title: name(g), console: CONSOLES[con(g)].label, kinds: none.filter(s => !/^(back|spine|logo)$/.test(s)) });
+      if (++out.done % 5 === 0) this.save(); if (at.ssOn) await F.sleep(pace / 4);
+    }
+    this.save(); delete out.tally; Object.assign(out, { note: F.note, webNote: [at.ssNote && `ScreenScraper stopped part way: ${at.ssNote}. LaunchBox did the rest.`, lbNote].filter(Boolean).join(' '), stopped: !!isCancelled(), left: out.total - out.done }); out.finished = !out.stopped && !out.note;
+    this.log('console art:', out.pictures, 'pictures,', Math.round(out.bytes / 1048576), 'MB,', out.missing.length, 'games with no box found,', out.left, 'left', out.note, out.webNote);
+    return out;
+  }
+
+  // ---- gameplay clips for the whole shelf: every game that has none gets a small one, one game after another - ScreenScraper's
+  // (the smallest file of the versions it keeps), then, unless that's switched off, a minute of someone playing it from YouTube.
+  // A clip the user chose, or took off, is left alone. It can be stopped at any time: started again, it goes on with what's missing.
+  hasClip(g) { return !!(g.art && g.art.video && fs.existsSync(g.art.video)); }
+  clipCounts() {
+    const gs = Object.values(this.load().games), have = gs.filter(g => this.hasClip(g)), off = gs.filter(g => !this.hasClip(g) && g.mine && g.mine.video).length;
+    let bytes = 0; for (const g of have) try { bytes += fs.statSync(g.art.video).size; } catch {}
+    return { games: gs.length, have: have.length, off, need: gs.length - have.length - off, bytes };
+  }
+  async fetchVideos({ web = true, onProgress = () => {}, isCancelled = () => false, ffmpeg, ytdlpPath, SS = require('./ssart'), V = require('./videosearch'), pace = 1000 } = {}) {
+    const { Fetcher, reporter } = require('./mediafetch'), j = this.load(), t = (this.getSettings && this.getSettings()) || {}, cred = { ssDevId: t.ssDevId, ssDevPassword: t.ssDevPassword, ssUser: t.ssUser, ssPassword: t.ssPassword };
+    const now = g => ({ ...g, ...(g.edited || {}) });
+    const todo = Object.values(j.games).filter(g => !this.hasClip(g) && !(g.mine && g.mine.video)).map(now).sort((a, b) => ORDER.indexOf(a.console) - ORDER.indexOf(b.console) || natural(a.title, b.title));
+    const out = { total: todo.length, done: 0, got: 0, bytes: 0, screenscraper: 0, youtube: 0, missing: [], tally: () => ({ got: out.got, bytes: out.bytes }) }, rep = reporter(out, onProgress);
+    const F = new Fetcher({ SS, V, cred, web, say: rep.say, log: this.log, isCancelled, pace, ffmpeg, ytdlpPath });
+    if (!F.ssOn && !web) throw new Error('This copy of Digi-Deck has no ScreenScraper developer key, and YouTube is switched off, so there is nowhere to look');
+    for (const g of todo) {
+      if (isCancelled() || !F.room(this.videoDir())) break;
+      rep.game = { title: g.title, console: CONSOLES[g.console].label }; const names = V.clipNames(g.title); let clip = null;
+      try {
+        // 1. ScreenScraper
+        if (F.ssOn && SS.SS_SYS[g.console]) {
+          rep.say('Looking on ScreenScraper');
+          try { let hit = null; for (const n of names) { hit = await F.ask(() => SS.findConsole(n, SS.SS_SYS[g.console], cred)); if (hit || isCancelled()) break; } clip = await F.ssClip(hit); }
+          catch (e) { if (isCancelled() || F.ssFailed(e, g.title)) break; }
+        }
+        // 2. YouTube
+        if (!clip) { clip = await F.webClip(names, g.console, g.title); if (F.ytBad >= 3 && !F.ssOn) { F.note = F.webNote; F.webNote = ''; break; } }
+        if (isCancelled() && !clip) break;
+        if (clip) {
+          // (the shelf may have changed in the meantime: a rescan, the game taken off, a clip chosen by hand)
+          const at = this.load().games[g.id];
+          if (at && !this.hasClip(at) && !(at.mine && at.mine.video)) {
+            const dst = path.join(this.videoDir(), `${g.id}-video-${Date.now().toString(36)}${path.extname(clip.file).toLowerCase() || '.mp4'}`), size = fs.statSync(clip.file).size;
+            fs.copyFileSync(clip.file, dst); at.art = at.art || {}; at.art.video = dst; at.src = at.src || {}; at.src.video = clip.from; this.save();
+            out.got++; out.bytes += size; out[clip.from === 'ss' ? 'screenscraper' : 'youtube']++; onProgress({ clip: { id: g.id, file: dst } });
+          }
+        } else out.missing.push({ id: g.id, title: g.title, console: CONSOLES[g.console].label });
+      } finally { F.drop(clip); }
+      out.done++; await F.sleep(pace);
+    }
+    delete out.tally; Object.assign(out, { note: F.note, webNote: F.webNote, stopped: !!isCancelled(), left: out.total - out.done }); out.finished = !out.stopped && !out.note;
+    this.log('videos:', out.got, 'clips,', Math.round(out.bytes / 1048576), 'MB,', out.missing.length, 'not found,', out.left, 'left', out.note, out.webNote);
+    return out;
+  }
+
   // ---- playing a track: its file (and the libraries or companion files it needs) handed to the render thread for its format
   engineFor(file, buf, t) {
     if (t && t.cd) return 'cdda';

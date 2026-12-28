@@ -526,6 +526,7 @@
       const target = st.playing && !this.busy && this.cur ? 1 : 0;
       this.spin += (target - this.spin) * (1 - Math.exp(-dt * (target ? 3.0 : 1.2)));
       if (!target && this.spin < 0.002) this.spin = 0;
+      this.unstick(dt, st);
       const f = S.clamp(st.sideFrac || 0, 0, 1);
       this.rpm = RPM_START / Math.sqrt(1 + K * f);
       this.angle = (this.angle + this.rpm * 6 * dt * this.spin) % 360;
@@ -535,6 +536,23 @@
       const pos = onDisc.indexOf(st.trackIndex);
       this.drawRemoteDisplay(st, dt, onDisc, pos, multi);
       this.root.classList.toggle('playing', !!st.playing);
+    }
+    // safety net: music playing and no library animation running, but the disc was left where the hand-over parks it (below
+    // the player, or hidden) - after a moment it slides in on its own. (A slow machine could finish the hand-over before the
+    // disc was ready for it, and the disc then waited at the bottom for a cue that had already gone.)
+    unstick(dt, st) {
+      const d = this.cur, T = S.transit;
+      const parked = d && (this.waiting || d.el.style.visibility === 'hidden' || d.el.getAnimations().some(a => a.playState === 'finished'));
+      // (busy without waiting is the player taking the disc out on purpose - that's left alone)
+      if (!st.playing || !parked || (this.busy && !this.waiting) || (T && T._run) || this._unsticking) { this._stuck = 0; return; }
+      if ((this._stuck = (this._stuck || 0) + dt) < 1.2) return;
+      this._stuck = 0; this._unsticking = true; console.warn('minidisc: the disc was left out of the player - bringing it in');
+      (async () => {
+        try {
+          if (this.waiting) { this.quiet = false; await this.finishArrive(); }
+          else { d.el.style.visibility = ''; this.busy = true; await this.slideIn(d, this.outside(0)); this.busy = false; }
+        } finally { this._unsticking = false; }
+      })();
     }
     destroy() { this._ro.disconnect(); this.root.remove(); }
   }

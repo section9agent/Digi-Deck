@@ -1,0 +1,18 @@
+{
+ "type": "glb",
+ "file": "<models>/e6a25b1c-fallout_television_set.glb",
+ "glass": [
+  "Material.000001",
+  "Material.00002e",
+  "Material.00005b"
+ ],
+ "finish": {
+  "power": [
+   0.12,
+   0.455,
+   0.075,
+   0.04
+  ],
+  "width": 1000
+ }
+}

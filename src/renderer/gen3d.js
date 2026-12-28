@@ -28,7 +28,7 @@
   // cartridge's top edge, GENESIS standing up the red strip on the left, the art, SEGA along the foot) - or the cartridge photo
   async function genLabel(g, img) {
     const W = 872, H = 805, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart);
+    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart, W / H);
     if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, 0, W, H); return c; }
     const front = g.art && g.art.front ? await img(g.art.front) : null, red = '#d0202a';
     x.fillStyle = red; x.fillRect(0, 0, W, H);
@@ -44,7 +44,7 @@
   // a 32X cartridge's label: the cartridge photo, else the box front's art under the black band with the 32X logo
   async function x32Label(g, img) {
     const L = C32.label, px = 10, W = Math.round((L.x1 - L.x0) * px), H = Math.round((L.z1 - L.z0) * px), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart);
+    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart, W / H);
     if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, 0, W, H); return c; }
     const front = g.art && g.art.front ? await img(g.art.front) : null, band = H * 0.2;
     x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, W, H);
@@ -80,8 +80,25 @@
       this.tray.matrix.decompose(this.tray.position, this.tray.quaternion, this.tray.scale); this.tray.position.set(0, (CASE.spine + CASE.open) / 2, CASE.floor + 2); root.add(this.tray);
       root.visible = false;
     }
+    // on the School TV the case stands on the cart's bottom shelf, its front toward the viewer; it tips back onto its back (about its
+    // front foot) to open and give up the cartridge, and stands again once it's back
+    toShelf(spot) {
+      const r = this.root; if (!r) return; this.shelf = spot || null; this.q0 = this.q0 || r.quaternion.clone();
+      if (!this.dims) { const q = r.quaternion.clone(), p = r.position.clone(); r.quaternion.copy(this.q0); r.position.set(0, 0, 0); r.updateMatrixWorld(true); const b = new T.Box3().setFromObject(r), z = b.getSize(new T.Vector3()); this.dims = { L: z.z, Th: z.y }; r.quaternion.copy(q); r.position.copy(p); }
+      if (!spot) { this.A = null; r.quaternion.copy(this.q0); r.position.set(...this.at); if (!this.deck.cartIn) r.visible = false; this.deck.dirty = true; return; }
+      const L = this.dims.L, p = this.deck.spotAt(spot.fx, spot.fy, L, spot.pxmm ? L * spot.pxmm : spot.px), ry = this.deck.yawTo(p);
+      this.A = { x: p.x - Math.sin(ry) * L / 2, y: p.y, z: p.z - Math.cos(ry) * L / 2, ry }; this.up = 1 + this.deck.leanAt(p) / (Math.PI / 2);
+      if (!this.deck.cartIn) { this.pose(this.up); r.visible = !!this.game; }
+    }
+    pose(tip) {
+      const r = this.root, a = this.A, { L, Th } = this.dims, th = tip * Math.PI / 2, Y = new T.Vector3(0, 1, 0), X = new T.Vector3(1, 0, 0);
+      const o = new T.Vector3(0, Th / 2, -L / 2).applyAxisAngle(X, th).add(new T.Vector3(0, 0, L / 2)).applyAxisAngle(Y, a.ry);
+      r.quaternion.copy(new T.Quaternion().setFromAxisAngle(Y, a.ry).multiply(new T.Quaternion().setFromAxisAngle(X, th)).multiply(this.q0));
+      r.position.set(a.x + o.x, a.y + o.y, a.z + o.z); this.deck.dirty = true;
+    }
     // the sleeve: back | spine | front across, the top of the case at the top
     async setGame(g, img) {
+      this.game = g; if (this.A && !this.deck.cartIn) { this.pose(this.up); this.root.visible = true; }
       const W = 1800, H = 1200, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), bw = Math.round(W * 0.44), sw = Math.round(W * 0.11);
       x.fillStyle = '#0d0d10'; x.fillRect(0, 0, W, H);
       const back = g.art && g.art.back ? await img(g.art.back) : null;
@@ -98,6 +115,10 @@
     async show(on, carry) {
       const r = this.root, x0 = this.at[0], d = this.deck;
       const follow = () => { if (carry) { const M = this.trayMatrix(carry); M.decompose(carry.position, carry.quaternion, carry.scale); } };
+      if (this.A) { const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; r.visible = true;
+        if (on) { if (carry) carry.visible = true; await d.anim(0.5, k => { this.pose(this.up * (1 - ease(k))); follow(); }); }
+        else { await d.anim(0.5, k => { this.pose(this.up * ease(k)); follow(); }); if (carry) carry.visible = false; }
+        return; }
       if (on) { r.visible = true; if (carry) carry.visible = true; await d.anim(0.45, k => { r.position.x = x0 + 260 * Math.pow(1 - k, 3); follow(); }); }
       else { await d.anim(0.4, k => { r.position.x = x0 + 260 * k * k; follow(); }); r.visible = false; if (carry) carry.visible = false; }
     }

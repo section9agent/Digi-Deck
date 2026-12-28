@@ -28,7 +28,7 @@
   // a card label: the cartridge scan when there is one, else the box front, with the DS / 3DS logo band along the top
   async function makeLabel(g, img) {
     const d = DEV[g.console] || DEV.ds, L = d.card.label, px = 16, W = Math.round(L.w * px), H = Math.round(L.h * px), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart);
+    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart, W / H);
     if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, 0, W, H); return c; }
     const front = g.art && g.art.front ? await img(g.art.front) : null, band = H * 0.16;
     x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);

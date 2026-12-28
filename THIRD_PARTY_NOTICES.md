@@ -2,6 +2,8 @@
 
 Digi-Deck is built on the open-source software below. Each component keeps its own licence.
 
+**Creators:** Digi-Deck is free, open source and will never be sold. Everything in it that isn't ours is credited to its creator where we know who that is, and we claim no ownership of it. If you made something that's included here (a model, picture, sound or anything else) and would like it credited differently or taken out, open an issue at https://github.com/section9agent/Digi-Deck/issues and it will be fixed or removed.
+
 ## Electron (and the Chromium and Node.js it bundles)
 MIT licence, (c) Electron contributors / GitHub Inc. https://www.electronjs.org - the full Electron, Chromium and Node.js licence notices ship with the application (LICENSE.electron.txt, LICENSES.chromium.html).
 
@@ -33,6 +35,39 @@ MAME's game information (names, years, manufacturers, sound chips) in assets/arc
   rendering is shared under the same licence.
 - `f3-cart.png` is rendered from "Darksoft's Taito F3 Multi Cart Top Shell" by Arthrimus (https://www.thingiverse.com/thing:6429667),
   licensed CC BY-SA (https://creativecommons.org/licenses/by-sa/4.0/). The rendering is shared under the same licence.
+
+## Arcade player (assets/arcade/player)
+
+- `cabinet.png` is drawn from "05_arcade_05_upright_neon_blue" in the 3D Arcade Machines Pack, generated with polyy.ai, CC0 1.0 Universal
+  (public domain, https://creativecommons.org/publicdomain/zero/1.0/). Changes: drawn front on, with openings cut for the marquee, the
+  monitor and the meters, and a strip added for the buttons (tools/arcade-player/render.js, then make.py).
+- `screen-short.png`, `screen-tall.png`, `connector.png`, `connector-back.png` and `circuit.jpg` are cut from pictures made for Digi-Deck by
+  Emmanuel Hoachlander, who also laid the player out (the pictures are in tools/arcade-player/src).
+
+## School TV (assets/consoles/tv-school.png)
+
+"Old Retro TV (2K)" by Minh Nguyen (https://sketchfab.com/Minh_Nguyen_2004), from https://sketchfab.com/3d-models/old-retro-tv-2k-458155cc193e4bc4b255d1ddd97c2db5. Licensed under Creative Commons Attribution-NonCommercial 4.0 International (https://creativecommons.org/licenses/by-nc/4.0/) - it may not be used in anything sold or otherwise used commercially. Changes: the VCR (with its cable and plug) was taken off the cart's middle shelf, and the model was drawn a little from above, with the screen glass cut out, by tools/school-tv/; the model itself is not included.
+
+## Simpsons TV (assets/consoles/tv-simpsons.png)
+
+A low-poly "Simpsons TV" model (Blender OBJ with a 64 x 64 palette texture: the purple set with its cable box and rabbit ears), found on the web by the project owner. Its author and licence are unknown (nothing came with the files). Changes: drawn front on, with the screen glass cut out, by tools/simpsons-tv/render.py.
+
+## More TV sets (assets/consoles/tv-*.png)
+
+Each drawn front on by tools/tv-models/ (render.js, then finish.py), with the screen glass cut out. Licences: CC BY 4.0 is https://creativecommons.org/licenses/by/4.0/ and CC BY-NC 4.0 is https://creativecommons.org/licenses/by-nc/4.0/.
+
+- tv-tv50s.png: "Retro 1950s TV" by improvinator (https://sketchfab.com/3d-models/retro-1950s-tv-3e648d9da44543518d0f50bfca911f5c), CC BY 4.0.
+- tv-falloutset.png: "Fallout: Television Set" by emijar (https://sketchfab.com/3d-models/fallout-television-set-d28fe58483c14f90b17599489a4de01e), CC BY 4.0.
+- tv-tv80s.png: "Old 1980s retro TV with 2k texture" by CGI Tutorials (https://sketchfab.com/3d-models/old-1980s-retro-tv-with-2k-texture-6c7d823eaaca40af9ac9be3be116fb99), CC BY 4.0.
+- tv-retrotv.png: "Retro TV" by ItsRobin (https://sketchfab.com/3d-models/retro-tv-6805b862171343cba7ba261ff10579f9), CC BY 4.0.
+- tv-grandmas.png: "Grandma's TV" by A.stark (https://sketchfab.com/3d-models/grandmas-tv-dda8301215014f6fb1329679ee4cd2c9), CC BY 4.0. (The film poster on the model's screen is cut out with the glass.)
+- tv-pvm.png: "Sony PVM-14L2 CRT TV" by Poring (https://sketchfab.com/3d-models/sony-pvm-14l2-crt-tv-ab19c2419c2647299ce96d027b3e7f5e), CC BY 4.0.
+- tv-oldtv.png: "TV , Old TV , Retro TV" by fan7774 (https://sketchfab.com/3d-models/tv-old-tv-retro-tv-f13b9a45c0d649dc90ebac5f7717cebf), CC BY-NC 4.0 (non-commercial use only).
+- tv-bioshock.png and tv-newvegas.png are drawn from models from the games BioShock 2 (2K Games) and Fallout: New Vegas (Bethesda Softworks), found in a public collection of game models. They belong to those games' publishers; Digi-Deck is free, non-commercial and claims no ownership of them, and will take them out if asked.
+
+## PlayStation jewel case and disc (assets/consoles/models/ps1)
+
+The US (NTSC) case and disc model and the blank templates come from sodaraptor's free "PSX Jewel Case" asset ("Thanks for downloading my free PSX Jewel Case asset"; Twitter @sodaraptor_dev). Converted by tools/psx-case/build.py: the model is scaled to a real case, and the templates' placeholder art is removed so each game's own art shows through.
 
 ## Famicom cartridge 3D model (assets/consoles/models/famicom/cart.glb)
 
@@ -1270,6 +1305,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## Online services
 Artwork and release information are fetched on demand from MusicBrainz and the Cover Art Archive, Discogs, TheAudioDB, fanart.tv, the iTunes Search API and Deezer. Artwork and metadata belong to their respective owners; Digi-Deck stores it locally for your personal library only.
 
+Pictures and gameplay videos of games come from ScreenScraper (screenscraper.fr), the LaunchBox Games Database (gamesdb.launchbox-app.com) and, for arcade games, Arcade Database.
+
+**Scraping using Arcade Database by motoschifo** - https://adb.arcadeitalia.net - arcadedatabase@gmail.com - https://www.youtube.com/c/ArcadeDatabase. Digi-Deck uses its web service for pictures, photos of arcade boards, short gameplay videos and what is written about a game's board. That writing (the board's name and ID numbers) is from Arcade-History, https://www.arcade-history.com, © Alexis Bousiges.
+
+Game music is downloaded, when you ask for it, from Modland (https://modland.com, administered by Menace and Ziphoid), vgmrips.net, zophar.net, or a site you open from Digi-Deck (JoshW's archive, SMS Power, Project 2612, SNESmusic). None of it is included with Digi-Deck, and the music belongs to its composers and publishers.
+
 ## Fonts used for generic labels
 - OCR-A (public domain) - vinyl label text.
 - Permanent Marker (Apache/OFL, Font Bureau/Google Fonts via @fontsource) - CD "Sharpie" text.
@@ -1293,6 +1334,9 @@ is available from https://ffmpeg.org and from the build provider listed in node_
 ## DSEG7 font (assets/fonts)
 Copyright (c) 2017, keshikan (https://www.keshikan.net). SIL Open Font License 1.1 - see assets/fonts/DSEG-LICENSE.txt.
 
+
+## Arcade game list (assets/arcade/games.json.gz)
+Built by tools/arcade-gamedb.py from the output of `mame -listxml`: each game's name, year, maker, and the processors and sound chips on its board with their clocks. From MAME, https://www.mamedev.org.
 
 ## M1 song lists and game database (assets/arcade/m1.json.gz)
 Built by tools/m1-lists.py from m1.xml and the song lists distributed with M1, the multi-platform arcade music emulator

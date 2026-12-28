@@ -59,7 +59,7 @@ async function backup(store, modes, outDir, appVersion, extra = {}) {
     return rel;
   };
   const ARC_SYS = { neogeo: 'Neo Geo', cps1: 'Capcom CPS-1', cps2: 'Capcom CPS-2', cps3: 'Capcom CPS-3', igs: 'IGS PGM', pgm2: 'IGS PGM2', atomiswave: 'Sammy Atomiswave', naomi: 'Sega NAOMI', model1: 'Sega Model 1', model2: 'Sega Model 2', model3: 'Sega Model 3', ms32: 'Jaleco Mega System 32', f3: 'Taito F3', regular: 'Other boards' };
-  const SLOT = { front: 'Box front', back: 'Box back', spine: 'Spine', cart: 'Cartridge', cartBack: 'Cartridge back', disc: 'Disc', logo: 'Logo', title: 'Title screen', shot: 'Screenshot', video: 'Gameplay video', tray: 'Tray', pcb: 'Board', marquee: 'Marquee', label: 'Label', flyer: 'Flyer' };
+  const SLOT = { front: 'Box front', back: 'Box back', spine: 'Spine', cart: 'Cartridge', cartBack: 'Cartridge back', disc: 'Disc', logo: 'Logo', title: 'Title screen', shot: 'Screenshot', video: 'Gameplay video', tray: 'Tray', pcb: 'Board', marquee: 'Marquee', label: 'Label', flyer: 'Flyer', snap: 'Screenshot', cover: 'Box' };
   // the arcade library: a JSON file whose games point at their pictures. Every picture a game shows goes in - the ones chosen by
   // hand and the ones found for it (the artwork folder, board photo packs, downloaded labels) - so the backup has them all
   if (extra.arcade && fs.existsSync(extra.arcade.libFile)) {
@@ -69,7 +69,7 @@ async function backup(store, modes, outDir, appVersion, extra = {}) {
     for (const g of Object.values(j.games || {})) {
       const art = { ...(shown[g.name] || {}), ...(g.art || {}) }; g.art = g.art || {};
       const sys = 'arcade/' + (ARC_SYS[fam[g.name] || g.family] || fam[g.name] || g.family || 'Other boards'), who = `${ttl[g.name] || g.title || g.name} (${g.name})`;
-      for (const [k, v] of Object.entries(art)) { const p = asPath(v); if (!p) continue; const rel = await copyOne(p, sys, `${who} - ${SLOT[k] || k}`); if (rel) g.art[k] = TOKEN + rel; }
+      for (const [k, v] of Object.entries(art)) { const p = asPath(v) || (k === 'video' && typeof v === 'string' && path.isAbsolute(v) ? v : null); if (!p) continue; const rel = await copyOne(p, sys, `${who} - ${SLOT[k] || k}`); if (rel) g.art[k] = TOKEN + rel; }
       if (g.pcbOrig) { const p = asPath(g.pcbOrig), rel = p && await copyOne(p, sys, `${who} - Board (original)`); if (rel) g.pcbOrig = TOKEN + rel; }
     }
     fs.writeFileSync(path.join(dir, 'arcade', 'library.json'), JSON.stringify(j, null, 1));

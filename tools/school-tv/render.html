@@ -1,0 +1,57 @@
+<!doctype html><html><body style="margin:0;background:transparent">
+<script src="../../src/renderer/vendor/three.min.js"></script>
+<script src="../../src/renderer/vendor/gltfloader.min.js"></script>
+<script>
+// "School TV": Minh Nguyen's "Old Retro TV (2K)" (Sketchfab, CC BY-NC 4.0) - the TV on its AV cart, the VCR (and its cable and
+// plug) taken off the middle shelf, where the console sits instead. Drawn once, a little from above, with a transparent
+// background; the screen is found and reported so the picture tube can show through it.
+const W = 1400, H = 2600, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setSize(W, H); r.setPixelRatio(1); r.outputEncoding = THREE.sRGBEncoding; r.setClearColor(0x000000, 0); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene();
+sc.add(new THREE.HemisphereLight(0xffffff, 0x50505a, 1.05)); const d = new THREE.DirectionalLight(0xffffff, 1.0); d.position.set(-1.5, 3, 4); sc.add(d);
+window.go = (file) => new Promise(res => new THREE.GLTFLoader().load(file, g => {
+  const m = g.scene; sc.add(m); m.updateMatrixWorld(true);
+  let screenMat = null, tvMesh = null;
+  m.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.name.startsWith('tv')) {
+      tvMesh = o;
+      // the VCR, its cable and plug: everything of the TV's mesh below the top shelf
+      const p = o.geometry.attributes.position, idx = o.geometry.index, v = new THREE.Vector3(), keep = [];
+      for (let t = 0; t < idx.count; t += 3) {
+        let y = 0; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(p, idx.getX(t + k)).applyMatrix4(o.matrixWorld); y += v.y / 3; }
+        if (y > 0.93) keep.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2));
+      }
+      o.geometry.setIndex(keep);
+      // the screen glass: the bulge of big forward-facing triangles just behind the bezel's front (z 0.21 to 0.2255)
+      const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), glass = [];
+      for (let t = 0; t < keep.length; t += 3) {
+        A.fromBufferAttribute(p, keep[t]).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(p, keep[t + 1]).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(p, keep[t + 2]).applyMatrix4(o.matrixWorld);
+        nn.crossVectors(e1.subVectors(B, A), e2.subVectors(C, A)).normalize(); const cz = (A.z + B.z + C.z) / 3;
+        if (nn.z > 0.6 && cz > 0.21 && cz < 0.2255) glass.push(keep[t], keep[t + 1], keep[t + 2]);
+      }
+      const gg = o.geometry.clone(); gg.setIndex(glass); window.glassMesh = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+      window.glassMesh.matrixAutoUpdate = false; window.glassMesh.matrix.copy(o.matrixWorld);
+    }
+  });
+  const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  // a little from above, square on
+  const cam = new THREE.PerspectiveCamera(18, W / H, 0.01, 100), dist = 6.2;
+  cam.position.set(c.x, c.y + dist * Math.sin(0.12), c.z + dist * Math.cos(0.12)); cam.lookAt(c.x, c.y - 0.02, c.z);
+  // fit: shrink the view until the whole cart fits with a small margin
+  let f = 4; for (let i = 0; i < 400; i++) { cam.fov = f; cam.updateProjectionMatrix(); const pts = []; for (const X of [box.min.x, box.max.x]) for (const Y of [box.min.y, box.max.y]) for (const Z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(X, Y, Z).project(cam)); const mx = Math.max(...pts.map(q => Math.abs(q.x))), my = Math.max(...pts.map(q => Math.abs(q.y))); if (mx < 0.98 && my < 0.98) break; f += 0.05; }
+  r.render(sc, cam);
+  const colour = r.domElement.toDataURL('image/png');
+  // the mask: the glass white, everything else black (so only the glass that can be seen counts)
+  const black = new THREE.MeshBasicMaterial({ color: 0x000000 }); sc.overrideMaterial = black; sc.add(window.glassMesh);
+  window.glassMesh.material.depthFunc = THREE.LessEqualDepth; window.glassMesh.renderOrder = 1;
+  r.setClearColor(0x000000, 1); r.autoClear = true; r.render(sc, cam);
+  sc.overrideMaterial = null; r.autoClear = false; r.clearDepth(); m.traverse(o => { if (o.isMesh) o.visible = false; }); window.glassMesh.visible = true;
+  sc.overrideMaterial = null; r.render(sc, cam);
+  window.mask = r.domElement.toDataURL('image/png');
+  // where the shelves are, on the picture (for placing the console): the middle shelf's front top edge, and its width
+  const sh = y => { const a = new THREE.Vector3(box.min.x, y, box.max.z).project(cam), b = new THREE.Vector3(box.max.x, y, box.max.z).project(cam); return { y: (1 - a.y) / 2, x0: (a.x + 1) / 2, x1: (b.x + 1) / 2 }; };
+  window.layout = { shelf: sh(0.648), top: sh(1.0), size: s.toArray() };
+  res(colour);
+}));
+</script></body></html>

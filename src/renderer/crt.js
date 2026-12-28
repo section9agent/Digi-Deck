@@ -42,7 +42,7 @@
   const VS = 'attribute vec2 p; varying vec2 vUv; void main(){ vUv = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }';
   const FS = `precision highp float;
 varying vec2 vUv;
-uniform sampler2D uTex; uniform vec2 uRes, uOut; uniform float uTime, uPow, uSnow, uScan;
+uniform sampler2D uTex; uniform vec2 uRes, uOut; uniform float uTime, uPow, uSnow, uScan, uWires;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 src(vec2 s){
   vec4 t = texture2D(uTex, s); vec3 c = t.rgb;
@@ -83,7 +83,7 @@ void main(){
   col *= mix(vec3(1.0), mask * 1.22, ms);
   // the damper wires, a third and two thirds of the way down (on the glass, so they don't bow with the picture)
   float py = vUv.y * uOut.y;
-  col *= 1.0 - 0.32 * exp(-pow(py - uOut.y / 3.0, 2.0) / 0.6) - 0.32 * exp(-pow(py - uOut.y * 2.0 / 3.0, 2.0) / 0.6);
+  col *= 1.0 - uWires * (0.32 * exp(-pow(py - uOut.y / 3.0, 2.0) / 0.6) + 0.32 * exp(-pow(py - uOut.y * 2.0 / 3.0, 2.0) / 0.6));
   // brighter as the beam squeezes into a line when it's switched on or off
   col *= 1.0 + (1.0 - sy) * 2.5;
   if (sx < 1.0) col += vec3(0.9, 0.95, 1.0) * exp(-dot(c, c) * 900.0) * (1.0 - sx) * step(0.001, uPow);
@@ -179,7 +179,39 @@ void main(){
     x.putImageData(im, 0, 0);
   }
   let panaImg = null; const panaReady = new Promise(res => { const im = new Image(); im.onload = () => { panaImg = im; res(im); }; im.onerror = () => res(null); im.src = '../../assets/consoles/tv-panasonic.png'; });
-  const cabOf = style => style === 'sony' ? CAB : PANA;
+  // the Simpsons TV: a low-poly model of the set (with its cable box and rabbit ears), drawn front on by tools/simpsons-tv/render.py
+  // into assets/consoles/tv-simpsons.png, the screen glass cut out. The upper knob is the power switch. It keeps its own purple
+  // (the app's theme isn't put on it)
+  const SIMP = { h: 1.34875, scr: { x: 0.0981, y: 0.6819, w: 0.675, h: 0.4756, r: 0.03 }, power: [0.8414, 0.6834, 0.1054, 0.09] };
+  // the School TV: Minh Nguyen's "Old Retro TV (2K)" (Sketchfab, CC BY-NC 4.0) - the set on its AV cart, drawn a little from
+  // above by tools/school-tv/ with the VCR taken off the middle shelf (the console sits there instead: shelf is that shelf's front
+  // edge, down from the top, in widths) and the screen glass cut out. The red dial on its front panel is the power switch
+  const SCHOOL = { h: 2.137376, scr: { x: 0.172, y: 0.2772, w: 0.4851, h: 0.4517, r: 0.03 }, power: [0.3775, 0.823, 0.05, 0.037], shelf: 1.3309, seat: 1.305, lower: 1.8, foot: 1.97, mm: 1 / 785 };
+  // more sets, each drawn front on from a 3D model by tools/tv-models/ (render.js, then finish.py: the screen glass cut out) into
+  // assets/consoles/tv-<name>.png; numbers as for the others (by width), power the switch. They keep their own colours. (A set
+  // marked local: true is only offered when its picture is there)
+  const MORE = {
+    tv50s: { label: "Royal Star (1950s)", h: 0.856335, scr: {x: 0.1742, y: 0.1199, w: 0.6493, h: 0.4129, r: 0.1081}, power: [0.595, 0.6851, 0.075, 0.0771] },   // improvinator's "Retro 1950s TV" (CC BY 4.0); its right-hand dial
+    falloutset: { label: "Radiation King", h: 1.872917, scr: {x: 0.1688, y: 0.1167, w: 0.6562, h: 0.4833, r: 0.1138}, power: [0.12, 0.8522, 0.075, 0.0749] },   // emijar's "Fallout: Television Set" (CC BY 4.0); the upper knob on its control box
+    tv80s: { label: "1980s Wood-Grain TV", h: 0.652015, scr: {x: 0.0842, y: 0.0852, w: 0.6328, h: 0.4588, r: 0.0275}, power: [0.82, 0.0391, 0.14, 0.1239] },   // CGI Tutorials' "Old 1980s retro TV with 2k texture" (CC BY 4.0); its top dial
+    retrotv: { label: "Red Retro TV", h: 0.724521, scr: {x: 0.1221, y: 0.1009, w: 0.5974, h: 0.4733, r: 0.0441}, power: [0.805, 0.0652, 0.1, 0.1087] },   // ItsRobin's "Retro TV" (CC BY 4.0); its top knob
+    grandmas: { label: "Grandma's TV", h: 0.832599, scr: {x: 0.1322, y: 0.0892, w: 0.7478, h: 0.598, r: 0.0}, power: [0.31, 0.7535, 0.035, 0.0375] },   // A.stark's "Grandma's TV" (CC BY 4.0); the little round button under the screen
+    pvm: { label: "Sony PVM-14L2", h: 0.947368, scr: {x: 0.125, y: 0.1421, w: 0.75, h: 0.5592, r: 0.0216}, power: [0.865, 0.8479, 0.04, 0.0426] },   // Poring's "Sony PVM-14L2 CRT TV" (CC BY 4.0); the POWER button at the right of its control strip
+    oldtv: { label: "Old TV/VCR", h: 1.088889, scr: {x: 0.0653, y: 0.0972, w: 0.875, h: 0.6653, r: 0.0114}, power: [0.82, 0.8602, 0.06, 0.0327] },   // fan7774's "TV, Old TV, Retro TV" (CC BY-NC 4.0); a button at the right of its control strip
+    bioshock: { label: "BioShock 2 TV", h: 1.074866, scr: {x: 0.2299, y: 0.1658, w: 0.5401, h: 0.4251, r: 0.073}, power: [0.79, 0.8599, 0.11, 0.129]},   // a model from the game BioShock 2 (from a public collection of game models); its right-hand knob
+    newvegas: { label: "New Vegas TV", h: 1.074026, scr: {x: 0.1143, y: 0.0753, w: 0.7766, h: 0.5753, r: 0.1064}, power: [0.79, 0.8055, 0.1, 0.1181]},   // a model from the game Fallout: New Vegas (from a public collection of game models); its dial
+  };
+  const PICS = { simpsons: 'tv-simpsons.png', school: 'tv-school.png' }; for (const k in MORE) PICS[k] = 'tv-' + k + '.png';
+  const pic = {}, picReady = {};
+  const loadPic = k => picReady[k] = picReady[k] || new Promise(res => { const im = new Image(); im.onload = () => { pic[k] = im; res(im); }; im.onerror = () => { pic[k] = false; res(null); }; im.src = '../../assets/consoles/' + PICS[k]; });
+  for (const k in MORE) if (MORE[k].local) loadPic(k);
+  function paintPic(k, cv, W, H) {
+    const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); if (pic[k]) x.drawImage(pic[k], 0, 0, W, H);
+    return { power: cabOf(k).power.map(v => v * W) };
+  }
+  // the arcade cabinet's monitor: just the tube, the shape of the cabinet's opening (arcadecab.js); no Trinitron, so no damper wires
+  const MONITOR = { h: 0.7781, scr: { x: 0, y: 0, w: 1, h: 0.7781, r: 0 }, power: [-99, -99, 0, 0], bare: true };
+  const cabOf = style => style === 'monitor' ? MONITOR : style === 'sony' ? CAB : style === 'simpsons' ? SIMP : style === 'school' ? SCHOOL : MORE[style] || PANA;
   function paintPanasonic(cv, W, H, on) {
     const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); if (!panaImg) return { power: PANA.power.map(v => v * W) };
     x.drawImage(panaImg, 0, 0, W, H);
@@ -212,7 +244,7 @@ void main(){
       const loc = g.getAttribLocation(p, 'p'); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
       this.tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, this.tex);
       for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
-      this.u = Object.fromEntries(['uTex', 'uRes', 'uOut', 'uTime', 'uPow', 'uSnow', 'uScan'].map(n => [n, g.getUniformLocation(p, n)]));
+      this.u = Object.fromEntries(['uTex', 'uRes', 'uOut', 'uTime', 'uPow', 'uSnow', 'uScan', 'uWires'].map(n => [n, g.getUniformLocation(p, n)]));
     }
     // the TV's whole size (the cabinet), in CSS pixels
     size(w) {
@@ -226,13 +258,24 @@ void main(){
     }
     paint() {
       if (!this._W) return;
+      if (cabOf(this.style).bare) { this.hit = null; return; }
       if (this.style === 'sony') this.hit = paintCabinet(this.cab, this.cab.width, this.cab.height, this.on).power;
+      else if (PICS[this.style]) { const k = this.style; this.hit = paintPic(k, this.cab, this.cab.width, this.cab.height).power; if (pic[k] === undefined) loadPic(k).then(() => { if (this.style === k) this.paint(); }); return; }
       else { this.hit = paintPanasonic(this.cab, this.cab.width, this.cab.height, this.on).power; if (!panaImg) panaReady.then(() => this.paint()); }
       themeTv(this.cab);
     }
-    // which TV: 'panasonic' (the 3D model's) or 'sony' (the drawn Trinitron); the stage fits itself again after
+    // which TV: 'panasonic' (the 3D model's), 'simpsons' (the Simpsons TV's model) or 'sony' (the drawn Trinitron); the stage fits itself again after
     setStyle(style) { if (style === this.style) return; this.style = style; this._W = 0; if (this._w) this.size(this._w); }
     get aspect() { return cabOf(this.style).h; }
+    get screen() { return cabOf(this.style).scr; }
+    // the sets on offer, for the TV menu: [value, label] (the local ones only once their picture has turned up)
+    static styles() { return [['panasonic', 'Panasonic (3D model)'], ['sony', 'Sony Trinitron (drawn)'], ['simpsons', 'Simpsons TV'], ['school', 'School TV'], ...Object.entries(MORE).filter(([k, v]) => !v.local || pic[k]).map(([k, v]) => [k, v.label])]; }
+    // a TV on a stand with a shelf for the console (the School TV's cart): that shelf's front edge, down from the top in widths
+    get shelf() { return cabOf(this.style).shelf || null; }
+    get lower() { return cabOf(this.style).lower || null; }      // (the School TV cart's bottom shelf, where the game stands - y / width)
+    get foot() { return cabOf(this.style).foot || null; }
+    get seat() { return cabOf(this.style).seat || null; }        // (near the front of the middle shelf, where the console's front stands)
+    get mm() { return cabOf(this.style).mm || null; }            // (the cart's size: the picture's width is 785 mm)        // (the foot of that shelf's front edge)
     setPower(on) { if (on === this.on) return; this.on = on; this.powTarget = on ? 1 : 0; this.paint(); this.onPower(on); if (on) this.show(['VIDEO 1'], 3); }
     // what's on the input: a console's picture (an image fitted into its own resolution), or nothing (snow)
     setSignal(img, res, card) { this.res = res || [320, 240]; this.picture = img || null; this.card = card || null; this.snow = img || card ? 0 : 1; }
@@ -240,9 +283,11 @@ void main(){
     show(lines, secs = 3, big = 1) { this.osd = lines.filter(Boolean); this.osdUntil = this.t + secs; this.osdBig = big; }
     volume(v) { this.vol = v; this.volUntil = this.t + 2.5; }
     compose() {
-      const [W, H] = this.res, cv = this.frameCv; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      // (the picture fills the screen: its canvas takes the tube's shape at the console's line count, and the picture covers it)
+      const tubeA = this.gl.width && this.gl.height ? this.gl.width / this.gl.height : this.res[0] / this.res[1];
+      const H = this.res[1], W = Math.max(8, Math.round(H * tubeA)), cv = this.frameCv; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       const x = cv.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.clearRect(0, 0, W, H); if (!this.snow) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); }
-      if (this.picture) { const im = this.picture, k = Math.min(W / im.width, H / im.height); x.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) / 2, im.width * k, im.height * k); }
+      if (this.picture) { const im = this.picture, k = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) / 2, im.width * k, im.height * k); }
       else if (this.card) this.card(x, W, H, drawText);
       if (this.overlay && this.picture !== undefined && !this.snow) this.overlay(x, W, H, drawText);
       const px = Math.max(1, Math.round(H / 224)), mx = Math.round(W * 0.09), my = Math.round(H * 0.08);
@@ -264,8 +309,9 @@ void main(){
       const cv = this.compose();
       g.viewport(0, 0, this.gl.width, this.gl.height);
       g.bindTexture(g.TEXTURE_2D, this.tex); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, cv);
-      g.uniform1i(this.u.uTex, 0); g.uniform2f(this.u.uRes, this.res[0], this.res[1]); g.uniform2f(this.u.uOut, this.gl.width, this.gl.height);
+      g.uniform1i(this.u.uTex, 0); g.uniform2f(this.u.uRes, cv.width, cv.height); g.uniform2f(this.u.uOut, this.gl.width, this.gl.height);
       g.uniform1f(this.u.uTime, this.t); g.uniform1f(this.u.uPow, this.pow); g.uniform1f(this.u.uSnow, this.snow);
+      g.uniform1f(this.u.uWires, cabOf(this.style).bare ? 0 : 1);
       g.uniform1f(this.u.uScan, S.clamp((this.gl.height / this.res[1] - 1.15) / 1.1, 0, 1));          // scanlines once there's room to draw them
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     }

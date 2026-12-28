@@ -1,0 +1,16 @@
+{
+ "type": "glb",
+ "file": "<models>/90720384-retro_1950s_tv.glb",
+ "glass": [
+  "screen"
+ ],
+ "finish": {
+  "power": [
+   0.595,
+   0.8,
+   0.075,
+   0.09
+  ],
+  "width": 1000
+ }
+}

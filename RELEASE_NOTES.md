@@ -1537,3 +1537,258 @@ Measured with your own libraries (537 console games with 22,498 tracks; 973 arca
 ### ScreenScraper developer key built in
 - Digi-Deck now has its own ScreenScraper developer key, so gameplay video and art lookups work without anyone entering developer details. Your own ScreenScraper account in Settings is still used if you add one (it gives you more daily lookups).
 - The key lives in `src/main/ss-dev.local.json`, which git ignores, so it never lands in the public repository. GitHub builds write it from the repository secrets `SS_DEVID` and `SS_DEVPASSWORD`.
+
+### Floppy deck: modules with several songs
+- MO3 files (and other modules) that hold several songs now play. Before, only the first song played, and in game soundtracks like Bejeweled 2's that is often a silent one-second "stop the music" song, so nothing seemed to happen. Now each song in the file is its own track, whether the file is loose or inside a ZIP, 7Z or other archive. Silent stubs under 3 seconds are left out.
+- Songs that run past the 30-minute limit now fade out instead of stopping dead.
+- For files you added before, open the archive again: it comes in as a new album with all its songs. The old one-song entry can then be removed from the shelf.
+
+### Floppy deck: Amiga music disks with their own loaders
+- ADF and DMS music disks that boot straight into their own loader (no AmigaDOS files on them) no longer fail with "root block is damaged". Digi-Deck now searches the disk's raw tracks for ProTracker modules, plain or packed with PowerPacker, and unpacks them. Anthrox's Sploosh disk 1A, for example, now plays all four of its tunes.
+- Disks that pack their music in their loader's own format still can't be played, and now say exactly that instead of calling the disk damaged.
+
+### Floppy deck: far more Amiga music disks play
+- The raw-track search now understands dozens of Amiga packers through ancient (Imploder, CrunchMania, Rob Northen, StoneCracker, ByteKiller, XPK and more), not just PowerPacker. Unpacked blocks are searched again, so a packed module inside a cruncher is found too.
+- Packed module formats (The Player, ProPacker, NoisePacker, Promizer, ProRunner, Unic Tracker and about 40 more) are found on the tracks and turned back into ProTracker modules, using libxmp's ProWizard.
+- Found tunes are checked for real notes and sample data, so stray matches in a disk's program code are left out. Sploosh 1A now also gives up its menu tune, Carib Jive.
+- Disks are only searched once: the result is kept in the library database (a new disk_scans table), matched by the disk's contents. Opening the same disk again, even renamed or moved, takes a millisecond. Disks where nothing was found are remembered too.
+- New WebAssembly engine: assets/tracker/ancient.wasm (BSD 2-clause), built with LLVM's exception runtime (tools/ancient-build). xmp.wasm is rebuilt with ProWizard (MIT).
+
+### Box art from the web
+- **ScreenScraper** is now a picture source in the "from the web" window (consoles). It lists the box front, back and spine, the whole box texture, the cartridge or disc, title screen and screenshots, per region, with the kind for the slot being filled first. It uses Digi-Deck's built-in developer key and your ScreenScraper account if one is set; the pictures' addresses (which carry the keys) never leave the main process.
+- **The Cover Project's "Verify you are human" loop fixed.** The app told sites it was Chrome 130 while its browser is really Chromium 138 (Electron 37), so Cloudflare kept rejecting the check after it was ticked. Every web lookup (pictures, music sites, videos) now uses the real browser identity, set on the whole web session.
+- **TheGamesDB pictures:** when a picture won't download directly or through the app's browser session, it's opened in a hidden browser tab and copied from there. If all three fail, the message now says why (the server's answer).
+
+### Unwarp works from Adjust the picture
+- Edit info > a label, box or disc > Adjust > **Unwarp…** opened underneath the Adjust window, so it couldn't be used; closing Adjust uncovered it, but by then its result had nowhere to go. The picture tools (Adjust image, Unwarp) now always open on top of every dialog, and so do the web picture search and the little messages at the bottom of the screen.
+
+### ScreenScraper login test says what went wrong
+- **Test the ScreenScraper login** now checks the developer key and your account separately, and shows ScreenScraper's own reason (translated from its French) when either is refused: a developer key it doesn't accept (or one not switched on yet), a user name or password it doesn't accept (with a reminder to use the user name, not the email address), the site being busy or closed, or today's lookups used up. Before, every refusal looked the same.
+- The ScreenScraper picture search reports the same reasons.
+
+### Box art: ScreenScraper first, then LaunchBox
+- **Consoles - Get box art / Find box art** now asks ScreenScraper first (box front, back, spine, cartridge or disc, title screen, screenshot - US first, Japanese first for Japanese games), and the LaunchBox Games Database only for what ScreenScraper didn't have. If ScreenScraper's lookups run out or it's busy, LaunchBox does the rest of the run and the message says why. Each picture remembers its source, so a game matched to a different entry later only loses that source's pictures.
+- **Arcade - Get artwork** (new, top of the arcade shelves): the marquee, flyer, title screen, screenshot and box for games your artwork folders have nothing for - ScreenScraper by exact ROM set (or the parent's), then LaunchBox by name. Hand-picked pictures and your artwork folders still come first.
+- The LaunchBox index now includes arcade marquees and flyers (it's rebuilt once from the Metadata.zip you already have).
+
+### Cartridge labels (and every console picture): Adjust remembers
+- Adjust keeps the original picture and its settings: opening it again starts from the original, where you left it (zoom, position, rotation), instead of re-cropping the already-cropped picture. Unwarp's result becomes the new original. Choosing a different picture starts afresh.
+- Closing Edit info any way (Save, Cancel, ✕, Esc) now refreshes the console and shelves, so a label you adjusted shows straight away - before, only Save did, and Cancel looked as if nothing had been saved.
+
+### Arcade boards silent with newer MAME - fixed
+- Since MAME 0.278 (its new sound system), MAME records one channel per speaker: mono for most older boards (Mortal Kombat's Williams Y-Unit, CPS1 and many more), four or more channels for some, with a longer WAV header. Digi-Deck read every recording as stereo, so in Tracks mode the jump past the board's boot landed beyond the end of the recording and nothing was heard. MAME now records to its own file, and Digi-Deck keeps a stereo copy up to date from it as it plays (mono to both sides, more channels mixed down), so any MAME version works.
+- **Version** in the arcade side panel now always lists every version MAME knows of the game ("Run this ROM set as"), with Automatic (MAME's file check decides, as before) and the other versions on your shelves.
+- **Edit info** shows where the music files are (the ROM set, and the music set if any), with Show in folder. The consoles' Edit info does too.
+- The arcade side panel scrolls, so the Playlists section and a long track list are never cut off by the player bar.
+
+### Opens straight away (splash screen)
+- The splash screen now appears the moment Digi-Deck is opened. Before, all of the app's code (the database engine, the library scanner and much more) loaded first, which could take several seconds on a cold start, especially on Windows, so it looked as if nothing was happening. A small new start-up file (src/main/boot.js) puts the splash up and only then loads the rest. The splash is also drawn solid instead of see-through, so it shows from its first frame.
+- Opening Digi-Deck again while it's still loading brings the splash (or the window) to the front instead of starting a second copy.
+
+### ROM Checker
+- **Settings > Arcade > Check my ROMs… (ROM Checker)** opens Digi-Deck ROM Checker, a new companion app that checks your arcade ROM sets and CHDs against Digi-Deck's MAME. **Locate…** points to it if it's installed somewhere unusual.
+
+### PlayStation jewel case and disc
+- PlayStation games now come in a proper US PlayStation jewel case and disc, from sodaraptor's free PSX Jewel Case model: chrome hinge, black ribbed spine, clear lid and tray, booklet inside the lid, and the PlayStation's black-bottomed disc.
+- Each game's own art goes into it: the cover under the lid, the back and spine in the tray (a full tray-card scan is split into back and spines; with no spine picture, a black spine with the title is made), and the disc label on the disc.
+- Only the PlayStation uses it. The PS2, Dreamcast, GameCube, Saturn and Sega CD keep their own cases, and all the animations (the case sliding in, opening, the disc going across) are unchanged.
+
+### Cartridge labels
+- A cartridge label picked from a web search (or a file) now shows on the cartridge. Before, a picture that wasn't the shape of a Super NES label was ignored on most consoles, so the N64 (whose labels are tall) showed the box front or a made-up label instead, and a photo of a cartridge had its label stretched to fit.
+- The label is now always fitted to the shape of that console's label by trimming the edges, never stretched: a label scan is used whole, a photo of a cartridge has its label found in it (white strip included), and any other picture is trimmed to fit.
+
+### Arcade sound
+- Mortal Kombat (every version) and the other Midway T-unit and Y-unit boards play their music in Tracks mode. Digi-Deck was sending the sound codes to the wrong half of the sound register, and with the bit that holds the sound board in reset, so the board stayed silent.
+- Teenage Mutant Ninja Turtles and the Konami boards that wait for a nudge after each sound code (a sound-CPU interrupt) now get it, so they play too.
+- Track recordings made before this fix are made again the first time they're played, so old silent copies aren't reused.
+
+### Arcade sound check
+- **Settings > Arcade > Check every game's sound** goes through every game on the arcade shelves by itself: it plays a piece of music from each (or Game mode for games without a track list), listens, and writes a report of which play, which stay silent, which MAME couldn't start (with its reason) and which sets are missing. It runs several games at once, a few seconds each, and can be stopped and picked up again; games that already played are skipped next time.
+
+### MiniDisc
+- The disc no longer gets left at the bottom of the player after it's handed over from the library. On a slower PC the hand-over could finish before the disc was ready for it, so the disc stayed parked below the player while the music played. If the player ever finds the disc left outside while music is playing, it now slides it in by itself.
+
+### Arcade: more boards play their music (from the sound check)
+- Taito boards with the TC0140SYT / PC060HA sound link now play: Darius, Darius II, Top Speed, Galmedes, Drift Out, PuLiRuLa, Puzzle Bobble and the rest of the Taito B / F2 / Z families. Their sound CPU is no longer restarted before a piece (that broke the link), and their watchdog is fed so the board doesn't reset every 13 seconds.
+- Sega System 16A / 16B / 18, OutRun, Super Hang-On and X Board games (After Burner, Turbo OutRun, Alien Storm, Alien Syndrome, Tetris) now play: the command is handed to the sound CPU directly, since the chip that normally carries it moves around the memory map. System 18 boards get a longer boot first. X Board games, whose CPUs sit on a sub-board, are found.
+- Konami boards: Gyruss, Nemesis, Salamander, Vulcan Venture, Parodius, The Simpsons and Turtles in Time now get the nudge their sound CPU waits for, and X-Men's sound chip has its volume turned up.
+- Also playing now: Mortal Kombat II (DCS sound), Double Dragon II, Truxton and Zero Wing (Toaplan), Galivan (a latch on the CPU's I/O ports), and Raiden's Seibu sound link is driven the way the game does it.
+- Neo Geo: games whose own sound program starts after the BIOS jingle (Blazing Star, Legend of Success Joe, Neo Bomberman and others) are now taken over after the game has set up its sound, so their music plays. Each game's timing is learnt once, the first time it's played.
+- Boards that reset themselves through a watchdog that's fed by a read (Tetris, The Simpsons, Darius II) no longer reset mid-piece, and if a board does reset, playback carries on instead of stopping.
+- The sound check now tries up to four pieces before calling a game silent (some first codes are a short jingle, or not music on that version of the game).
+
+### Virtual Boy
+- The monitor is bigger, stands on a two-pole stand to the left of the Virtual Boy and faces you, its panel tilted back a little toward you; its screen has the Virtual Boy's own shape, so the picture fills it.
+- The game's box stands up to the right of the stand, its front square to you, and the view is pulled back a little so everything fits.
+
+### Virtual Boy screen, boot and logos
+- Title screens, screenshots and gameplay on the Virtual Boy (eyepieces and monitor) are as bright as they should be. Pictures were turned red by their overall brightness, which counts red at only 30%, so Virtual Boy captures (already red on black) showed at a third of their brightness; they now keep their full red.
+- Switching on shows the real Virtual Boy boot screen (the VIRTUAL BOY logo over its dotted panel), a little longer than before.
+- The boxes and labels Digi-Deck draws when a game has no scans now carry the game's own title logo instead of its name in plain type. "Get box art" fetches it (ScreenScraper's wheel logo, or LaunchBox's clear logo) for games that don't have it yet, and Edit info has a Title logo slot to set one by hand.
+- The console logos on generated cartridge and disc labels (Virtual Boy, N64, Game Gear, 32X, Sega CD) are the real logo pictures again; a path mix-up had been leaving them as typed lettering.
+
+### Simpsons TV
+- A third TV for the console player: **Simpsons TV** (the TV menu under the track list). It's the purple set with the grey screen surround, the turquoise knobs and grille and the little legs, from BigBoyBob's "Simpsons TV for 3.5 inch screen" (after buba447's original, CC BY 4.0), drawn from its 3D-printing parts. The game picture shows in its rounded screen, and the top knob switches it on and off. It keeps its own colours whatever the app's theme.
+
+### School TV
+- A fourth TV for the console player: **School TV** - an old set on a school AV cart (Minh Nguyen's "Old Retro TV (2K)", CC BY-NC 4.0). The VCR is gone from the middle shelf and the console sits there instead, with the whole cart in view; the game plays on its screen and the red dial on its front panel switches it on and off. Only this TV puts the console on a shelf - the others are unchanged.
+
+### Simpsons TV, new model
+- The Simpsons TV is now drawn from a new low-poly model: the purple set with the cable box and rabbit ears on top, the two knobs and the grille on the right and the little blue legs. The upper knob is the power switch.
+
+### The picture fills the screen
+- On every TV (Panasonic, Sony, Simpsons, School) the picture now fills the whole screen. It used to be fitted inside, which left dark bars when the picture's shape didn't match the tube; now it's scaled to cover, and only a little is lost off the edges.
+
+### School TV: console and games on the cart
+- The console on the middle shelf is smaller, so it fits under the TV.
+- The game now stands on the cart's bottom shelf, cover facing you. A cartridge game's box opens where it stands and the cartridge goes up into the console. A disc game's case tips back onto the shelf, opens, gives up its disc, and stands back up when the disc comes home.
+
+### Nine more TVs
+- New sets in the TV menu: **Royal Star (1950s)**, **Radiation King** (the Fallout set on its legs), **1980s Wood-Grain TV** (a Hitachi with its dials), **Red Retro TV**, **Grandma's TV**, **Sony PVM-14L2** (the studio monitor), **Old TV/VCR**, and, in your own copy only, **BioShock 2 TV** and **New Vegas TV**. Each is drawn from its 3D model with the screen cut out, and its own knob, dial or button is the power switch. The picture fills every screen.
+- On every set, the console is now sized by the screen, so a small-screened set gets a smaller console, and the console never covers the screen.
+
+### School TV: real sizes
+- The console, the game boxes and the disc cases on the School TV's cart are now shown at their real sizes against the cart (the cart is 785 mm wide), measured at the front of the console where it meets the front of the shelf. They were far too big before.
+- The Genesis and Master System game cases now stand on the bottom shelf too, cover facing you; they tip back, open, and the cartridge goes up to the console.
+
+### School TV: games stand straight
+- The boxes and cases standing on the cart's bottom shelf now lean back very slightly and sit a little further back on the shelf. The camera looks down on that shelf steeply, so a truly upright box looked as if it was tipping forward off the edge; now they look upright and settled.
+
+### BioShock 2 and New Vegas TVs in every copy
+- The BioShock 2 TV and New Vegas TV are now part of the app for everyone (they were only in the owner's copy). Credits are in the manual and THIRD_PARTY_NOTICES.
+
+### Removal requests
+- The README, the manual's credits and THIRD_PARTY_NOTICES now say that anyone whose work is included can ask, through the GitHub issues page, for it to be credited differently or taken out.
+
+### Arcade: ROM repair
+- Games MAME refused to start because of a missing file now start when the music doesn't need that file. Digi-Deck makes up for it from your own ROM files (the same file in another set, an older revision of the chip, or a blank for a logic, colour or protection chip), in its own data folder; your ROM files aren't touched and nothing is downloaded. Among those brought back: R-Type, R-Type II, R-Type Leo, Out Run, Hang-On, Double Dragon, Power Drift, Revolution X, Off Road Challenge, Smash TV, Night Slashers, Karnov, Gradius (Nemesis bootleg), TwinBee, INDY 500, Manx TT, Virtua Cop, X-Men, Xevious, Galaga and Dig Dug.
+- A ROM file with (nearly) nothing in it is recognised, and Digi-Deck says so: "it holds 1 of the 24 files the game is made of".
+
+### Arcade: new sound drivers
+- **Midway DCS** (Mortal Kombat II and 3, Revolution X, Cruis'n USA, Cruis'n World, Off Road Challenge, Rampage World Tour): commands go as the byte pairs the board expects, with its volume turned up first. Mortal Kombat II only gave a quiet drone before, whatever track was picked. The Cruis'n games, Off Road Challenge, Rampage World Tour and Mortal Kombat 3 have track lists now (found by scanning, so without names).
+- **Sega**: System 32 (Rad Mobile, Jurassic Park, Alien 3, OutRunners), Virtua Racing, Daytona USA, Virtua Cop, Sega Rally, INDY 500, Manx TT, Hang-On hardware, and the MPEG music boards (Sega Touring Car, Scud Race, Sega Rally 2, Daytona USA 2 - the last two play their music even though the games don't run in MAME yet).
+- **Taito F3** (Darius Gaiden, Gunlock / RayForce, Galactic Storm), **Namco System 1** (Splatterhouse, Pac-Mania), **Namco Galaga and Mappy boards** (Galaga, Dig Dug, Xevious, Dig Dug II), **Seibu** (Raiden, Raiden II), **Konami** (X-Men, Scramble), **Bally/Midway** (Journey), Mega Man: The Power Battle, Smash TV and Night Slashers.
+- **Neo Geo**: Magical Drop II, Street Hoop, Super Dodge Ball and Double Dragon, which want something extra before each piece.
+
+### Arcade: a stricter sound check
+- The check tries a second piece and wants it to sound different, tries Game mode when a game's tracks can't be picked, and lists empty and incomplete ROM sets separately. Everything is checked again once after this update, and recordings made with the old drivers are made anew.
+
+## Digi-Deck 2.1.1
+
+### Arcade
+- **Tracks can be picked in more games**: Demon's World and Konami's System GX (Sexy Parodius).
+- **ROM repair notices new files**: adding a BIOS, a board file or a fuller copy to your ROM folders makes it look again, instead of keeping the blank it had made before.
+- **A repaired set stays known as repaired** the next time it's played, so it keeps being driven the right way.
+- **.7z sets** are left for MAME to read, and are never called empty.
+- The sound check's report says which Digi-Deck version made it.
+
+## Digi-Deck 2.1.2
+
+### Arcade
+- **Sega Model 3 music**: Le Mans 24, Virtual On: Oratorio Tangram, Dirt Devils, The Ski Champ and L.A. Machineguns have track lists for the first time (their sound boards are driven directly, so it doesn't matter that some of these cabinets sit waiting for a network). Daytona USA 2: Power Edition uses Daytona USA 2's list.
+- **Neo Geo sets aren't called repaired** any more for lacking spare BIOS versions MAME doesn't need. Over Top's tracks play again.
+- **The sound check tries Attract mode** before it calls a game silent (DoDonPachi II, Martial Masters and other IGS games).
+
+## Digi-Deck 2.1.3
+
+### Console games
+- **Get videos…** on the console shelves finds a gameplay video for every game that doesn't have one, always in the smallest version: ScreenScraper first, then a one-minute piece of a play-through from YouTube. It works in the background, can be stopped and carried on later, and lists the games it found nothing for.
+- **Downloading music works again.** vgmrips.net sent its browser check instead of the file, and Zophar's downloads failed with "ERR_BLOCKED_BY_CLIENT". Both now download the way a browser does it. A download that isn't really an archive is never put on the shelves, and the line under the list shows how far it is.
+- **More of vgmrips:** the NES had no list at all (its page had moved), and the Famicom, Famicom Disk System, Game Boy Color and Genesis lists were never shown. Consoles a site doesn't have (Master System and Game Gear on vgmrips; 32X, Sega CD and Virtual Boy on Zophar) aren't offered there any more.
+- The consoles have their own row at the top of the shelves, so the buttons and the progress line have room.
+
+### Other fixes
+- **Pictures from the web** (Edit info > Web…) load faster: a picture kept on another server than its page was refused at first and fetched the slow way.
+- The ScreenScraper videos in the search show their size.
+- Closing Digi-Deck really closes it. After using the music download or the picture search it could go on running unseen, for a couple of minutes or for good.
+
+## Digi-Deck 2.1.4
+
+### Arcade artwork and videos
+- **Get artwork & videos…** on the arcade shelves fills in what's missing: each game's marquee, title screen, screenshot and flyer, and a gameplay video in the smallest version there is. ScreenScraper first (by ROM set, so it's always the right game), then the LaunchBox database for pictures and YouTube for videos.
+- **Your own always come first:** the picture chosen in Edit info, then your picture packs, then your artwork folder. What you already have is never downloaded, and a picture you add to a folder later takes over from a downloaded one.
+- Settings > Arcade has new sources for **title screens, screenshots, flyers and gameplay videos**, and the artwork folder can have a videosnaps folder.
+- It works in the background, can be stopped and carried on, and lists what nobody had. All the versions of a game share one set.
+- Clicking a game on the shelves shows its title screen, screenshot, flyer and video too, and Edit info has a slot for each.
+
+### Board photos
+- **The raised 3D look is gone.** Boards are shown flat, exactly as photographed.
+- **They're shown whole** instead of being cropped to one shape, and a cut-out photo keeps its own outline.
+- **Reset** (Board photos… on the shelves, and in Edit info) undoes Straighten, Adjust and turning, for one board or all of them. It works even when the photos have moved to another folder since: the photo is found again in your board photo source.
+- **Turn** in the same window gives a board a quarter turn, for one whose connector doesn't face the player.
+- **Straighten all** leaves boards alone that are already cut out of their background. It used to crop and distort those.
+- A straightened cut-out photo stays see-through instead of getting black corners.
+
+## Digi-Deck 2.1.5
+
+### A new arcade player
+- **An arcade cabinet with four screens and a cartridge connector**, joined by cables. The game's marquee is lit up on the cabinet, its title screen and then its gameplay video play on the monitor, the playback buttons are on its front, and the meters are in a panel at its foot.
+- **Boards and cartridges plug in from above**, just far enough to cover their contacts.
+- **The left screen** shows the game's name on up to two lines, then what the board is doing, then the time. The piano roll, the sound hardware and the circuit board with the game's chips each have a screen of their own. The track and length lists are on the connector.
+- **It takes the colours of every theme.** The Original theme leaves it white and blue.
+- It fits any window as one piece, down to the smallest.
+
+### Boards
+- **Boards stand on their own connector.** Digi-Deck looks for the row of contacts in each photo, turns that edge down and stands the board level. For one it can't make out, **Turn** in Board photos… (or **Board photo** in Edit info) sets it by hand.
+- Board photos… and Edit info show boards the way they stand in the player.
+- **Boards with no photo** are drawn in more detail, upright, with the game's own chips.
+
+### Sound chips
+- The chips have their proper names and numbers of voices. The NEC uPD7759, Sega PCM, Yamaha SCSP and MultiPCM, Namco C140 and C352, Ricoh, Konami and others had a wrong count or a name cut short.
+- Filters and whole sound boards, which MAME lists among the chips, no longer get a chip and a meter.
+
+## Digi-Deck 2.1.6
+
+### Get art and Get videos are separate
+- Both the **arcade shelves** and the **console shelves** have a **Get art…** button and a **Get videos…** button. Get only the pictures, only the videos, or run both at once: each has its own window and its own line at the top of the shelves.
+- On the console shelves, **Get art…** replaces Get box art. It works in the background like the videos do: a progress bar, **Stop** and carry on, new boxes appearing on the shelves as they come, and a list of the games it found no box for, each with an **Edit info** button.
+- What nobody had isn't looked for again for a month, unless you tick **Look again**.
+
+### Arcade: found by ROM name or by title
+- **Get art…**, **Get videos…** and the **Web…** lookups in Edit info try a game's **ROM name** (mk.zip) or its **title**, whichever ScreenScraper and LaunchBox know. In the Web… windows you can type either one: *mslug3* works as well as *Metal Slug 3*.
+- **Web… > ScreenScraper found nothing for most arcade games.** For pictures it searched for the whole name with its version, like "Mortal Kombat (rev 4.0 09/28/92)". For videos it only looked among the games ScreenScraper files under MAME, and most are filed under their maker or board (Midway Classics, Neo-Geo, Capcom Play System 2 and so on). It looks there now.
+- What you type in the gameplay video search is now what ScreenScraper is asked for. It kept using the game's own name.
+- When ScreenScraper sends a slightly broken answer, it's repaired instead of being taken for "not found".
+
+### Arcade: the flyer is the main picture
+- Click a game on the arcade shelves and its **flyer** comes up first, then its board, marquee, screens and video. Edit info and the phone remote show the flyer too. A game with no flyer still shows its board, and a Neo Geo AES game its box.
+
+### Arcade: the connector marker
+- A board's **Adjust…** has a yellow **connector marker**, with the board shown beside it as it will stand in the player. Drag the marker onto the connector: if that's on another side, the board turns to stand on it. Its line sets how far the board goes into the slot.
+- **Straighten is gone.** **Unwarp…**, in the same window, does its job. Board photos… keeps Turn, Adjust… and Reset.
+
+### Arcade: Neo Geo AES
+- An AES game shows its **marquee** on the cabinet instead of its box's spine. (**Get art…** finds marquees; a game without one gets one drawn with its name.) MVS carts keep their end label.
+
+### Fixes
+- **LaunchBox never found any arcade pictures:** its database was read without the arcade games in it. It now fills in the flyers, marquees and screens ScreenScraper doesn't have. (The database is read once more the first time.)
+- **Web…** in the arcade's Edit info offers ScreenScraper's and LaunchBox's flyers and marquees, not just screenshots and boxes.
+- Get art on the console shelves tries both names of a game that has two (Streets of Rage / Bare Knuckle), as Get videos already did.
+- The **Adjust** windows fit small Digi-Deck windows: the Cancel and Apply buttons could end up off the bottom of the screen.
+- The previews in the console games' Edit info stand side by side again.
+- The phone remote shows who made an arcade game.
+
+## Digi-Deck 2.1.7
+
+### Arcade: each game's real board
+- The player's middle screen shows what a game's board is really made of: its **sound chips** (how many, their voices, how they make their sound, their speed), its **processors** and the **board's name**. Gyruss has its five AY-3-8910s and four processors; Mortal Kombat says T Unit or Y Unit, depending on the version you have.
+- The circuit board, the boards Digi-Deck draws for games without a photo, and the cabinet's meters all use those same chips.
+- It's built in for every arcade game, from MAME's own hardware list, so it needs no internet connection.
+- A board's **ID numbers** come from Arcade Database the first time you open a game. Only the ROM set's name is sent, and Settings > Arcade can switch it off.
+
+### Arcade Database
+- **Get art…** asks Arcade Database last, for what ScreenScraper and LaunchBox didn't have. It also finds **photos of boards** now, from LaunchBox and Arcade Database.
+- **Get videos…** uses its short gameplay clips when ScreenScraper has none, and the YouTube video it names for a game before searching YouTube.
+- It's a site of its own in the **Web…** windows of an arcade game's Edit info, for pictures and for videos.
+- Scraping using Arcade Database by motoschifo: https://adb.arcadeitalia.net
+
+### More music sites
+- **Arcade: Download music…** on the arcade shelves finds NAOMI and Atomiswave music on **Modland**, **Zophar** and **JoshW's archive**. Games you have without their music come first. **Find its music online…** in the player looks for the game that's plugged in.
+- What you download goes onto your copy of the game, and onto its other versions that have no music. A game you don't have gets its own board on the shelf, for its music alone.
+- **Consoles: Download music…** has **Modland** for every console but GameCube and 3DS. Type part of a game's or composer's name to search it.
+- **JoshW's archive**, **SMS Power** (Master System, Game Gear), **Project 2612** (Genesis) and **SNESmusic** open in a window of their own. Click a download there and Digi-Deck puts it on the right shelf.
+
+### Fixes
+- A music set is matched to its game under more of the names it's found by: "Crazy Taxi (Naomi)(1999)(Hitmaker)(Sega)[DC]", "Power Stone 2 (Naomi)", "Dead Or Alive 2".
+- A NAOMI or Atomiswave game without music no longer offers to read its sound ROM, which can't work on those boards. It offers to find the music instead.
+- Links in notes were dark blue on dark, and hard to read.

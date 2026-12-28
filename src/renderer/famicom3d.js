@@ -23,7 +23,7 @@
   async function makeLabel(g, img) {
     const [LW, LH] = CART.label, px = 12, c = document.createElement('canvas'); c.width = Math.round(LW * px); c.height = Math.round(LH * px);
     const x = c.getContext('2d'), W = c.width, H = c.height;
-    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart);
+    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart, W / H);
     if (cart) { if (crop) x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, 0, W, H); else S.drawCover(x, cart, 0, 0, W, H); return c; }
     const front = g.art && g.art.front ? await img(g.art.front) : null;
     if (front) { S.drawCover(x, front, 0, 0, W, H); return c; }

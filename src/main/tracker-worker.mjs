@@ -69,11 +69,23 @@ class Openmpt {
     if (!this.m) { L._free(this.buf); throw new Error('libopenmpt could not read it'); }
     this.pcm = L._malloc(4096 * 4); return this;
   }
+  // files with several songs in them (sub-songs: game soundtracks like PopCap's MO3s often keep every tune in one module)
+  select(i) { if (i >= 0 && i < L._openmpt_module_get_num_subsongs(this.m)) L._openmpt_module_select_subsong(this.m, i); }
+  subsongs() {
+    const n = L._openmpt_module_get_num_subsongs(this.m); if (n < 2) return null;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      L._openmpt_module_select_subsong(this.m, i);
+      const p = L._openmpt_module_get_subsong_name(this.m, i), name = L.UTF8ToString(p).trim(); L._openmpt_free_string(p);
+      out.push({ sub: i, name, duration: Math.min(MAXSEC, L._openmpt_module_get_duration_seconds(this.m)) });
+    }
+    L._openmpt_module_select_subsong(this.m, 0); return out;
+  }
   meta(k) { const kp = ostr(k), p = L._openmpt_module_get_metadata(this.m, kp); L._free(kp); const s = L.UTF8ToString(p); L._openmpt_free_string(p); return s.trim(); }
   info() {
     const type = this.meta('type'), long = this.meta('type_long'), tracker = this.meta('tracker');
     return { engine: 'openmpt', ext: type, format: long || type.toUpperCase(), tracker, title: this.meta('title'), author: this.meta('artist'),
-      duration: Math.min(MAXSEC, L._openmpt_module_get_duration_seconds(this.m)), channels: L._openmpt_module_get_num_channels(this.m),
+      duration: Math.min(MAXSEC, L._openmpt_module_get_duration_seconds(this.m)), fade: L._openmpt_module_get_duration_seconds(this.m) > MAXSEC ? 8 : 0, channels: L._openmpt_module_get_num_channels(this.m),
       orders: L._openmpt_module_get_num_orders(this.m), patterns: L._openmpt_module_get_num_patterns(this.m), message: this.meta('message') };
   }
   render(n) { const k = L._openmpt_module_read_interleaved_stereo(this.m, RATE, n, this.pcm); return k ? new Int16Array(L.HEAP8.buffer, this.pcm, k * 2) : null; }
@@ -214,7 +226,15 @@ class Vgm {
 const ENGINES = { openmpt: Openmpt, xmp: Xmp, hively: Hively, adplug: Adplug, vgm: Vgm };
 
 // open with the engine that fits, falling back to the others (libopenmpt -> libxmp -> AdPlug)
+// a sub-song is asked for as "file.mo3#3" (the number is libopenmpt's sub-song index)
+const SUB = /#(\d+)$/;
 async function open(file) {
+  const ms = SUB.exec(file), sub = ms ? +ms[1] : null; if (ms) file = file.slice(0, ms.index);
+  const eng = await openFile(file); eng.sub = sub;
+  if (sub !== null && eng.select) eng.select(sub);
+  return eng;
+}
+async function openFile(file) {
   const buf = fs.readFileSync(file); await ompt();
   const first = engineFor(file, buf), order = first === 'vgm' ? ['vgm'] : [first, ...['openmpt', 'xmp', 'adplug'].filter(e => e !== first)];
   let err = null;
@@ -383,7 +403,7 @@ function vgmDisplay(g, info) {
 parentPort.on('message', async m => {
   try {
     if (m.cmd === 'cancel') { cancelled.add(m.id); return; }
-    if (m.cmd === 'info') { const e = await open(m.file); const i = e.info(); try { e.close(); } catch {} parentPort.postMessage({ id: m.id, result: i }); return; }
+    if (m.cmd === 'info') { const e = await open(m.file); const i = e.info(); if (e.sub === null && e.subsongs) i.subsongs = e.subsongs(); try { e.close(); } catch {} parentPort.postMessage({ id: m.id, result: i }); return; }
     if (m.cmd === 'display') { parentPort.postMessage({ id: m.id, result: await display(m) }); return; }
     if (m.cmd === 'render') { await render(m); return; }
   } catch (e) { parentPort.postMessage({ id: m.id, error: e.message || String(e) }); }

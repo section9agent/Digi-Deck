@@ -31,7 +31,18 @@ const CREDITS = {
     { name: 'TheAudioDB', what: 'Artist and album art', url: 'https://www.theaudiodb.com' },
     { name: 'fanart.tv', what: 'Covers and disc art', url: 'https://fanart.tv' },
     { name: 'iTunes Search API', what: 'Album artwork', url: 'https://performance-partners.apple.com/search-api' },
-    { name: 'Deezer API', what: 'Album artwork', url: 'https://developers.deezer.com' }
+    { name: 'Deezer API', what: 'Album artwork', url: 'https://developers.deezer.com' },
+    { name: 'ScreenScraper', what: 'Pictures and gameplay videos of console and arcade games', url: 'https://www.screenscraper.fr' },
+    { name: 'LaunchBox Games Database', what: 'Pictures of console and arcade games', url: 'https://gamesdb.launchbox-app.com' },
+    { name: 'Arcade Database', what: 'Arcade pictures, photos of the boards, short videos and board IDs. Scraping using Arcade Database by motoschifo', url: 'https://adb.arcadeitalia.net' },
+    { name: 'Arcade-History', what: 'The board IDs, by way of Arcade Database (game histories © Alexis Bousiges)', url: 'https://www.arcade-history.com' },
+    { name: 'Modland', what: 'Game music files, kept by Menace and Ziphoid', url: 'https://modland.com' },
+    { name: 'vgmrips', what: 'Game music files (VGM packs)', url: 'https://vgmrips.net' },
+    { name: 'Zophar\'s Domain', what: 'Game music files', url: 'https://www.zophar.net' },
+    { name: 'JoshW\'s archive', what: 'Game music files, from its own pages', url: 'https://dsf.joshw.info' },
+    { name: 'SMS Power!', what: 'Master System and Game Gear music, from its own pages', url: 'https://www.smspower.org' },
+    { name: 'Project 2612', what: 'Genesis music, from its own pages', url: 'https://project2612.org' },
+    { name: 'SNESmusic', what: 'SNES music, from its own pages', url: 'https://www.snesmusic.org' }
   ]
 };
 const allowedUrls = () => new Set([DONATE_URL, repo.url, repo.url + '/releases', ...CREDITS.software.map(c => c.url), ...CREDITS.services.map(c => c.url)]);

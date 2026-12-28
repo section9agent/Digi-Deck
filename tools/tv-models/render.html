@@ -1,0 +1,42 @@
+<!doctype html><html><body style="margin:0;background:transparent">
+<script src="../../src/renderer/vendor/three.min.js"></script>
+<script src="../../src/renderer/vendor/gltfloader.min.js"></script>
+<script src="load.js"></script>
+<script>
+// One TV drawn front on, a touch from above, on a transparent background - and, when the model has its screen glass as parts of
+// its own (cfg.glass: mesh or material names), a mask of where that glass is seen, to cut it out.
+const W = 1800, H = 1800, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setSize(W, H); r.setPixelRatio(1); r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.setClearColor(0x000000, 0); document.body.appendChild(r.domElement);
+// a soft grey studio for the shiny parts to reflect
+function studio() {
+  const s = new THREE.Scene(), g = new THREE.BoxGeometry(10, 10, 10);
+  s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8a8a90, side: THREE.BackSide })));
+  const panel = (x, y, z, w, h, c) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  panel(0, 4.9, 0, 6, 6, 0xffffff); panel(-3, 2, 4.9, 3, 3, 0xf0f0ff); panel(4.9, 1, 1, 3, 4, 0xd8d8e0); panel(0, -4.9, 0, 10, 10, 0x3a3a40);
+  return new THREE.PMREMGenerator(r).fromScene(s, 0.04).texture;
+}
+window.go = async cfg => {
+  const sc = new THREE.Scene(); sc.environment = studio();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x404048, cfg.hemi ?? 0.6)); const d = new THREE.DirectionalLight(0xffffff, cfg.key ?? 1.6); d.position.set(-1.2, 2.5, 3); sc.add(d);
+  const m = await loadModel(cfg); sc.add(m); m.updateMatrixWorld(true);
+  const names = new Set(cfg.glass || []), isGlass = o => names.has(o.name) || names.has(o.material && o.material.name) || (o.parent && names.has(o.parent.name));
+  if (cfg.colors) m.traverse(o => { if (o.isMesh) for (const mt of [].concat(o.material)) { const c = cfg.colors[mt.name]; if (c) { mt.color.setRGB(...c[0]); mt.roughness = Math.max(0.25, c[1]); mt.metalness = 0; } } });
+  m.traverse(o => { if (o.isMesh && cfg.hide && (cfg.hide.includes(o.name) || cfg.hide.includes(o.material.name))) o.visible = false; if (o.isMesh && cfg.env !== undefined) for (const mt of [].concat(o.material)) if ('envMapIntensity' in mt) mt.envMapIntensity = cfg.env; });
+  const box = new THREE.Box3(); m.traverse(o => { if (o.isMesh && o.visible) box.expandByObject(o); });
+  const c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length();
+  const tilt = cfg.tilt ?? 0.06, cam = new THREE.PerspectiveCamera(10, W / H, R / 100, R * 100), dist = R * 6;
+  cam.position.set(c.x, c.y + dist * Math.sin(tilt), c.z + dist * Math.cos(tilt)); cam.lookAt(c);
+  let f = 2; for (let i = 0; i < 400; i++) { cam.fov = f; cam.updateProjectionMatrix(); const pts = []; for (const X of [box.min.x, box.max.x]) for (const Y of [box.min.y, box.max.y]) for (const Z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(X, Y, Z).project(cam)); if (Math.max(...pts.map(q => Math.abs(q.x))) < 0.97 && Math.max(...pts.map(q => Math.abs(q.y))) < 0.97) break; f += 0.05; }
+  r.render(sc, cam); const colour = r.domElement.toDataURL('image/png');
+  let mask = null;
+  if (names.size) {
+    // the glass white where it's seen (the rest drawn black first, so things in front of the glass hide it)
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    const keep = new Map(); m.traverse(o => { if (o.isMesh) { keep.set(o, o.material); o.material = isGlass(o) ? white : black; } });
+    sc.environment = null; r.toneMapping = THREE.NoToneMapping; r.setClearColor(0x000000, 1); r.render(sc, cam); mask = r.domElement.toDataURL('image/png');
+  }
+  // places on the picture of named parts (e.g. a knob for the power switch): their box's corners, projected
+  const at = {}; for (const n of cfg.mark || []) { const b = new THREE.Box3(); m.traverse(o => { if (o.isMesh && (o.name === n || o.material.name === n)) b.expandByObject(o); }); if (!b.isEmpty()) { const p = []; for (const X of [b.min.x, b.max.x]) for (const Y of [b.min.y, b.max.y]) for (const Z of [b.min.z, b.max.z]) { const q = new THREE.Vector3(X, Y, Z).project(cam); p.push([(q.x + 1) / 2 * W, (1 - q.y) / 2 * H]); } at[n] = [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))]; } }
+  return { colour, mask, at };
+};
+</script></body></html>

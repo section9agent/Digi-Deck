@@ -5,3 +5,9 @@ dist/
 vendor/mame/*/
 src/main/ss-dev.local.json
 build/prebuilt-micro/
+
+
+snap/
+nvram/
+cfg/
+vendor/yt-dlp/

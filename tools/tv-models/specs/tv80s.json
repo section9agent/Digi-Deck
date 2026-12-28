@@ -1,0 +1,16 @@
+{
+ "type": "glb",
+ "file": "<models>/6b89f035-old_1980s_retro_tv_with_2k_texture.glb",
+ "glass": [
+  "screenReflect"
+ ],
+ "finish": {
+  "power": [
+   0.82,
+   0.06,
+   0.14,
+   0.19
+  ],
+  "width": 1000
+ }
+}

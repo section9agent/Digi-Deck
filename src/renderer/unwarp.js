@@ -1,20 +1,20 @@
-// Straighten board photos: a photo of a real arcade board, taken at an angle on a table, made into a flat, square-on picture
-// with its edge connector on the right (the way the player plugs boards in).
+// Reading photos of flat things taken at an angle (boards, sleeves, boxes, labels), and making them square-on.
 //
-// Done with geometry only - the photo's own pixels are moved, nothing is redrawn - so chip markings, labels and traces stay
-// exactly as they are:
-//  1. find the board: the background colour is taken from the photo's border, everything that differs from it enough
-//     (Otsu's threshold on the colour distance) is board; the biggest such patch, holes filled
-//  2. its four corners: the corners of its outline (convex hull), read along the board's own axes (its tightest-fitting
-//     rectangle), so a turned or tilted board still gets the right four
-//  3. a perspective warp (homography) takes those four corners to a rectangle the size of the board
-//  4. turned so the gold edge-connector fingers are on the right, when they can be seen
-// Any photo can be put right by hand: drag the four corners, turn it, and see the result as you go.
+// Unwarp (editor; the button in every Adjust window): four corners dragged onto the thing's corners, and it comes out flat. Done with
+// geometry only - the photo's own pixels are moved, nothing is redrawn - so print and chip markings stay exactly as they are:
+//  1. find it: the background colour is taken from the photo's border, everything that differs from it enough (Otsu's threshold on
+//     the colour distance) is the thing; the biggest such patch, holes filled
+//  2. its four corners: the corners of its outline (convex hull), read along its own axes (its tightest-fitting rectangle), so a
+//     turned or tilted one still gets the right four
+//  3. a perspective warp (homography) takes those four corners to a rectangle its size
+//
+// For the arcade's board photos it also finds which edge the connector is on (plugEdge), for the player to stand the board on.
 (function () {
   const S = window.S = window.S || {};
   const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) { if (n.startsWith('on')) e.addEventListener(n.slice(2), v); else if (n === 'class') e.className = v; else if (v !== false && v != null) e.setAttribute(n, v === true ? '' : v); } for (const c of k.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c)); return e; };
-  // (read as data, like the crop tool, so its pixels can be read back from a canvas)
-  const load = async src => { const data = /^data:/.test(src) ? src : await window.api.artData(src); return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not open the picture')); i.src = data; }); };
+  const size = im => [im.naturalWidth || im.width, im.naturalHeight || im.height];
+  // (a path is read as data, like the crop tool, so its pixels can be read back from a canvas)
+  const load = async src => { if (typeof src !== 'string') return src; const data = /^data:/.test(src) ? src : await window.api.artData(src); return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not open the picture')); i.src = data; }); };
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 
   // ---------------------------------------------------------------- finding the board
@@ -31,7 +31,7 @@
     for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
     return lo.slice(0, -1).concat(up.slice(0, -1));
   }
-  // the board's four corners in the image, clockwise from top left: [[x, y] x4]; null when no board stands out
+  // the board's four corners in the image, clockwise from top left: [[x, y] x4], with its whole outline as .hull; null when no board stands out
   function detect(im) {
     const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k = Math.min(1, 480 / Math.max(iw, ih));
     const w = Math.max(8, Math.round(iw * k)), h = Math.max(8, Math.round(ih * k)), c = canvas(w, h), x = c.getContext('2d', { willReadFrequently: true });
@@ -42,8 +42,10 @@
     const med = a => a.sort((p, q) => p - q)[a.length >> 1], bg = [med(rs), med(gs), med(bs)];
     const dist = new Uint8Array(w * h), hist = new Array(256).fill(0);
     for (let i = 0; i < w * h; i++) { const v = Math.min(255, Math.round(Math.hypot(d[i * 4] - bg[0], d[i * 4 + 1] - bg[1], d[i * 4 + 2] - bg[2]) / 1.7)); dist[i] = v; hist[v]++; }
-    const t = Math.max(18, otsu(hist, w * h));
-    let m = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) m[i] = dist[i] > t ? 1 : 0;
+    // (a photo already cut out of its background: whatever isn't see-through is the board)
+    let clear = 0; for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] < 40) clear++; const cut = clear > w * h * 0.02;
+    const t = cut ? 0 : Math.max(18, otsu(hist, w * h));
+    let m = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) m[i] = (cut ? d[i * 4 + 3] > 60 : dist[i] > t) ? 1 : 0;
     // close small gaps (3x3, twice): dilate then erode
     const morph = (src, grow) => { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) { let v = grow ? 0 : 1; for (let dy = -1; dy <= 1 && v !== (grow ? 1 : 0); dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, x2 = xx + dx; const s = yy < 0 || yy >= h || x2 < 0 || x2 >= w ? 0 : src[yy * w + x2]; if (grow ? s : !s) { v = grow ? 1 : 0; break; } } o[y * w + xx] = v; } return o; };
     m = morph(morph(m, true), true); m = morph(morph(m, false), false);
@@ -73,7 +75,7 @@
     while (bestA > Math.PI / 4) bestA -= Math.PI / 2; while (bestA < -Math.PI / 4) bestA += Math.PI / 2;
     const ca = Math.cos(bestA), sa = Math.sin(bestA), dirs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     const corners = dirs.map(([sx, sy]) => { let bp = null, bv = -Infinity; for (const [px, py] of H) { const u = px * ca + py * sa, v = -px * sa + py * ca, s = u * sx + v * sy; if (s > bv) { bv = s; bp = [px, py]; } } return bp; });
-    return corners.map(([px, py]) => [px / k, py / k]);
+    const out = corners.map(([px, py]) => [px / k, py / k]); out.hull = H.map(([px, py]) => [px / k, py / k]); return out;
   }
 
   // ---------------------------------------------------------------- the warp
@@ -93,18 +95,25 @@
     const h = B.map((b, i) => b / A[i][i]); return [...h, 1];
   }
   const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  // the flattened board: corners (clockwise from top left) to a rectangle the board's size, then turned 'turns' quarter turns
-  function warp(im, corners, { turns = 0, max = 2400 } = {}) {
+  // how far an outline goes past the four corners once they're a W x H rectangle (left, top, right, bottom; at most 15% of the side)
+  function spill(hull, corners, W, H) {
+    const m = homography(corners, [[0, 0], [W, 0], [W, H], [0, H]]), o = [0, 0, 0, 0];
+    for (const [x, y] of hull) { const z = m[6] * x + m[7] * y + m[8]; if (z <= 0) continue; const u = (m[0] * x + m[1] * y + m[2]) / z, v = (m[3] * x + m[4] * y + m[5]) / z; [-u, -v, u - W, v - H].forEach((d, i) => { o[i] = Math.max(o[i], d); }); }
+    return o.map((v, i) => Math.ceil(Math.min(v, (i % 2 ? H : W) * 0.15)));
+  }
+  // the flattened thing: corners (clockwise from top left) to a rectangle its size, then turned 'turns' quarter turns. keep: the outline
+  // of something cut out of its background, so what sticks out past the corners (a board's connector, on its tab) isn't lost
+  function warp(im, corners, { turns = 0, max = 2400, grow = false, keep = null } = {}) {
     const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
     let W = (len(corners[0], corners[1]) + len(corners[3], corners[2])) / 2, H = (len(corners[0], corners[3]) + len(corners[1], corners[2])) / 2;
-    const k = Math.min(1, max / Math.max(W, H)); W = Math.max(8, Math.round(W * k)); H = Math.max(8, Math.round(H * k));
+    const k = grow ? max / Math.max(W, H) : Math.min(1, max / Math.max(W, H)); W = Math.max(8, Math.round(W * k)); H = Math.max(8, Math.round(H * k));
     const src = canvas(iw, ih), sx = src.getContext('2d', { willReadFrequently: true }); sx.drawImage(im, 0, 0);
+    const m = homography([[0, 0], [W, 0], [W, H], [0, H]], corners), [ml, mt, mr, mb] = keep ? spill(keep, corners, W, H) : [0, 0, 0, 0]; W += ml + mr; H += mt + mb;
     const sd = sx.getImageData(0, 0, iw, ih).data, out = canvas(W, H), ox = out.getContext('2d'), od = ox.createImageData(W, H), o = od.data;
-    const m = homography([[0, 0], [W, 0], [W, H], [0, H]], corners);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const X = x + 0.5, Y = y + 0.5, z = m[6] * X + m[7] * Y + m[8], u = (m[0] * X + m[1] * Y + m[2]) / z - 0.5, v = (m[3] * X + m[4] * Y + m[5]) / z - 0.5;
+      const X = x + 0.5 - ml, Y = y + 0.5 - mt, z = m[6] * X + m[7] * Y + m[8], u = (m[0] * X + m[1] * Y + m[2]) / z - 0.5, v = (m[3] * X + m[4] * Y + m[5]) / z - 0.5;
       const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, i = (y * W + x) * 4;
-      if (x0 < -1 || y0 < -1 || x0 >= iw || y0 >= ih) { o[i + 3] = 0; continue; }
+      if (z <= 0 || x0 < -1 || y0 < -1 || x0 >= iw || y0 >= ih) { o[i + 3] = 0; continue; }
       const px = (xx, yy) => (Math.min(ih - 1, Math.max(0, yy)) * iw + Math.min(iw - 1, Math.max(0, xx))) * 4;
       const a = px(x0, y0), b = px(x0 + 1, y0), c = px(x0, y0 + 1), d = px(x0 + 1, y0 + 1);
       for (let ch = 0; ch < 4; ch++) o[i + ch] = (sd[a + ch] * (1 - fx) + sd[b + ch] * fx) * (1 - fy) + (sd[c + ch] * (1 - fx) + sd[d + ch] * fx) * fy;
@@ -129,20 +138,64 @@
     if (f[order[0]] < 0.06 || f[order[0]] < f[order[1]] * 1.6) return null;
     return [0, 3, 2, 1][order[0]];          // quarter turns (clockwise) that bring that edge to the right
   }
-  async function auto(src) {
-    const im = await load(src), corners = detect(im) || [[0, 0], [im.naturalWidth, 0], [im.naturalWidth, im.naturalHeight], [0, im.naturalHeight]];
-    const flat = warp(im, corners, { max: 1200 }), t = connectorTurns(flat);
-    return { im, corners, turns: t === null ? 0 : t, sure: t !== null };
+  // the edge with the connector on it, found by its fingers: 20 to 30 contacts at an even pitch (3.96 mm on nearly every arcade
+  // board) right along the board's edge, whatever their colour. Each side is read along the board's own outline (the connector sits on
+  // a tab that sticks out a little), at three depths, for a stretch that repeats itself that evenly.
+  // -> 'bottom' | 'right' | 'top' | 'left', or null when no edge clearly has one
+  function fingers(im) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, all = [[0, 0], [iw, 0], [iw, ih], [0, ih]];
+    // cut out of its background? Then its outline is known: it's turned level, with some room round it for a tab that sticks out. A photo
+    // with its background is flattened to the board's own corners.
+    const cut = cutOut(im), c = detect(im) || all; let flat;
+    if (cut) {
+      const a = Math.atan2(c[1][1] - c[0][1] + c[2][1] - c[3][1], c[1][0] - c[0][0] + c[2][0] - c[3][0]), ca = Math.cos(a), sa = Math.sin(a), mx = c.reduce((t, p) => t + p[0], 0) / 4, my = c.reduce((t, p) => t + p[1], 0) / 4;
+      const U = c.map(([x, y]) => [Math.abs((x - mx) * ca + (y - my) * sa), Math.abs(-(x - mx) * sa + (y - my) * ca)]), w = Math.max(...U.map(p => p[0])) * 2, h = Math.max(...U.map(p => p[1])) * 2, k = 944 / Math.max(w, h);
+      flat = canvas(w * k + 56, h * k + 56); const x = flat.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.translate(flat.width / 2, flat.height / 2); x.scale(k, k); x.rotate(-a); x.drawImage(im, -mx, -my);
+    } else flat = warp(im, c, { max: 1000, grow: true });
+    const W = flat.width, H = flat.height, d = flat.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+    const lit = i => d[i + 3] < 128 ? -1 : Math.max(d[i], d[i + 1], d[i + 2]), score = {};
+    // at(x, y): x along the side, y in from it
+    for (const [side, n, deep, at] of [['bottom', W, H, (x, y) => ((H - 1 - y) * W + x) * 4], ['top', W, H, (x, y) => (y * W + x) * 4], ['left', H, W, (x, y) => (x * W + y) * 4], ['right', H, W, (x, y) => (x * W + W - 1 - y) * 4]]) {
+      // (its outline, found from inside the board outward, so another board in the same picture isn't taken for it)
+      const edge = new Int32Array(n).fill(-1), from = Math.floor(deep * 0.16), solid = (x, y) => y >= 0 && lit(at(x, y)) >= 0; for (let x = 0; x < n; x++) { if (!solid(x, from)) continue; let y = from; while (y > 0 && (solid(x, y - 1) || solid(x, y - 2) || solid(x, y - 3))) y--; edge[x] = y; }
+      // how lit the board is at three depths in from its outline, less its slow changes
+      const bands = [[3, 9], [7, 14], [12, 20]].map(([d0, d1]) => {
+        const sig = new Float32Array(n), hp = new Float32Array(n), sum = new Float32Array(n + 1);
+        for (let x = 0; x < n; x++) { if (edge[x] < 0) continue; let v = 0, k = 0; for (let y = edge[x] + d0; y < edge[x] + d1 && y < deep; y++) { v += Math.max(0, lit(at(x, y))); k++; } sig[x] = k ? v / k : 0; }
+        for (let x = 0; x < n; x++) sum[x + 1] = sum[x] + sig[x]; for (let x = 0; x < n; x++) { const a = Math.max(0, x - 15), b = Math.min(n, x + 16); hp[x] = sig[x] - (sum[b] - sum[a]) / (b - a); } return hp;
+      });
+      let best = 0, wide = 0; const ac = new Float32Array(64);
+      for (const win of [200, 300]) for (let x0 = 0; x0 + win <= n; x0 += 20) {
+        let gone = 0; for (let i = 0; i < win; i++) if (edge[x0 + i] < 0) gone++; if (gone > win * 0.05) continue;
+        // how evenly each depth repeats, for every pitch from 7 to 15.5. Contacts run in from the edge, so two of the depths must agree
+        const each = bands.map(hp => {
+          const r = new Float32Array(18); let m = 0, e = 0; for (let i = 0; i < win; i++) m += hp[x0 + i]; m /= win; for (let i = 0; i < win; i++) e += (hp[x0 + i] - m) ** 2; const sd = Math.sqrt(e / win); if (sd < 5) return r;
+          for (let l = 1; l < 64; l++) { let t = 0; for (let i = 0; i + l < win; i++) t += (hp[x0 + i] - m) * (hp[x0 + i + l] - m); ac[l] = t / e * win / (win - l); } ac[0] = 1;
+          const rd = v => { const k = Math.floor(v), f = v - k; return ac[k] + (ac[Math.min(63, k + 1)] - ac[k]) * f; };
+          for (let q = 0; q < 18; q++) { const P = 7 + q / 2; let g = 0; for (let k = 1; k <= 4; k++) g += rd(P * k) - rd(P * (k - 0.5)); r[q] = g / 8 * Math.min(1, sd / 14); } return r;
+        });
+        for (let q = 0; q < 18; q++) { const [a, b, c] = each.map(r => r[q]), v = (a + b + c - Math.min(a, b, c)) / 2; if (v > best) best = v; if (q > 2 && v > wide) wide = v; }
+      }
+      score[side] = [wide, best];
+    }
+    // (first at the pitches a connector has on most boards, then also at the finer ones it has on a big board, where rows of chip legs
+    // near an edge can look alike)
+    fingers.last = score; for (const k of [0, 1]) { const o = Object.entries(score).sort((a, b) => b[1][k] - a[1][k]), a = o[0][1][k], b = o[1][1][k]; if (a >= 0.36 && a - b >= 0.24 || a >= 0.55 && a - b >= 0.12) return o[0][0]; } return null;
+  }
+  // the edge that plugs in: by its contacts, or failing those the edge with the most gold along it; null when neither can be made out
+  function plugEdge(im) {
+    const f = fingers(im); if (f) return f;
+    const c = detect(im) || [[0, 0], [im.naturalWidth || im.width, 0], [im.naturalWidth || im.width, im.naturalHeight || im.height], [0, im.naturalHeight || im.height]], t = connectorTurns(warp(im, c, { max: 700 }));
+    return t === null ? null : ['right', 'top', 'left', 'bottom'][t];
   }
 
   // ---------------------------------------------------------------- by hand
-  // the corner editor: resolves to { canvas, corners, turns } or null
-  // opts.generic: any picture (a photo of a sleeve, a box, a label taken at an angle), from the other players' Adjust: called
-  // Unwarp, and the result is not turned to put an edge connector on the right
-  function editor(src, start = null, opts = {}) {
+  // the corner editor. src: a path, a data URL, or a picture already loaded. opts.thing: what's in it, for the words ('board'; else a
+  // cover, label or box); opts.keep: keep what sticks out past the corners of a cut-out one. Resolves to the flat picture (a canvas), or null
+  function editor(src, opts = {}) {
     return new Promise(async resolve => {
-      let st; try { st = start || (opts.generic ? await (async () => { const im = await load(src); return { im, corners: detect(im) || [[0, 0], [im.naturalWidth, 0], [im.naturalWidth, im.naturalHeight], [0, im.naturalHeight]], turns: 0 }; })() : await auto(src)); } catch (e) { S.toast && S.toast(e.message); return resolve(null); }
-      const im = st.im, iw = im.naturalWidth, ih = im.naturalHeight; let corners = st.corners.map(p => p.slice()), turns = st.turns;
+      let im; try { im = await load(src); } catch (e) { S.toast && S.toast(e.message); return resolve(null); }
+      const [iw, ih] = size(im), all = () => [[0, 0], [iw, 0], [iw, ih], [0, ih]], found = detect(im), keep = opts.keep && found && found.hull && cutOut(im) ? found.hull : null; let corners = (found || all()).map(p => p.slice()), turns = 0;
       const grid = el('input', { type: 'checkbox', checked: true, onchange: () => preview() }), view = el('canvas', { class: 'st-view' }), prev = el('canvas', { class: 'st-prev' }), info = el('div', { class: 'note' });
       const ov = el('div', { class: 'crop-ov st-ov' });
       const done = r => { ov.remove(); window.removeEventListener('keydown', key, true); resolve(r); };
@@ -159,7 +212,7 @@
         const P = corners.map(toV);
         c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.rect(0, 0, view.width, view.height); c.moveTo(...P[0]); for (const p of P.slice(1).reverse()) c.lineTo(...p); c.closePath(); c.fill('evenodd');
         c.strokeStyle = '#4ad7ff'; c.lineWidth = 2 * (devicePixelRatio || 1); c.beginPath(); c.moveTo(...P[0]); for (const p of P.slice(1)) c.lineTo(...p); c.closePath(); c.stroke();
-        // guides: each side carried on across the whole view, to lay along the board's own edge
+        // guides: each side carried on across the whole view, to lay along the thing's own edge
         c.save(); c.setLineDash([6 * (devicePixelRatio || 1), 5 * (devicePixelRatio || 1)]); c.strokeStyle = 'rgba(255,210,74,.75)'; c.lineWidth = devicePixelRatio || 1;
         for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, E = (view.width + view.height) * 2; c.beginPath(); c.moveTo(a[0] - dx / L * E, a[1] - dy / L * E); c.lineTo(b[0] + dx / L * E, b[1] + dy / L * E); c.stroke(); }
         c.restore();
@@ -168,7 +221,7 @@
       };
       const preview = () => {
         clearTimeout(timer); timer = setTimeout(() => {
-          const f = warp(im, corners, { turns, max: 700 }); prev.width = f.width; prev.height = f.height; const pc = prev.getContext('2d'); pc.drawImage(f, 0, 0);
+          const f = warp(im, corners, { turns, max: 700, keep }); prev.width = f.width; prev.height = f.height; const pc = prev.getContext('2d'); pc.drawImage(f, 0, 0);
           if (grid.checked) { pc.strokeStyle = 'rgba(74,215,255,.6)'; pc.lineWidth = 1; pc.beginPath(); for (let i = 1; i < 8; i++) { pc.moveTo(f.width * i / 8, 0); pc.lineTo(f.width * i / 8, f.height); pc.moveTo(0, f.height * i / 8); pc.lineTo(f.width, f.height * i / 8); } pc.stroke(); }
           info.textContent = `${Math.round((len(corners[0], corners[1]) + len(corners[3], corners[2])) / 2)} × ${Math.round((len(corners[0], corners[3]) + len(corners[1], corners[2])) / 2)} px` + (turns ? ` · turned ${turns * 90}°` : '');
         }, 60);
@@ -179,78 +232,40 @@
       view.addEventListener('pointerup', () => { drag = -1; draw(); preview(); });
       const btn = (t, f, title) => el('button', { onclick: f, title }, t);
       ov.append(el('div', { class: 'crop-box st-box' },
-        el('h3', {}, opts.generic ? 'Unwarp the picture' : 'Straighten board photo'),
+        el('h3', {}, 'Unwarp the picture'),
         el('div', { class: 'st-main' }, el('div', { class: 'st-l' }, view), el('div', { class: 'st-r' }, el('b', {}, 'Result'), prev, info)),
-        opts.generic ? el('div', { class: 'note' }, 'Drag the four corners onto the corners of the cover, label or box in the photo (past the edge of the photo when a corner is cut off). The yellow lines carry each side on: lay them along its edges. It comes out flat and square-on; then adjust it as usual.') :
-        el('div', { class: 'note' }, 'Drag the four corners onto the corners of the board - they can go past the edge of the photo when a corner is cut off. The yellow lines carry each side on: lay them along the board\'s edges. The result is the board flat and square-on; turn it so the edge connector (the gold fingers) is on the right.'),
+        el('div', { class: 'note' }, `Drag the four corners onto the corners of the ${opts.thing || 'cover, label or box'} in the photo (past the edge of the photo when a corner is cut off). The yellow lines carry each side on: lay them along its edges. It comes out flat and square-on; then adjust it as usual.` + (keep ? ' A connector that sticks out past the corners is kept.' : '')),
         el('div', { class: 'crop-ctl' },
-          btn(opts.generic ? 'Find the edges again' : 'Find the board again', async () => { const a = opts.generic ? { corners: detect(im) || corners, turns } : await auto(src); corners = a.corners; turns = a.turns; draw(); preview(); }),
-          btn('Whole photo', () => { corners = [[0, 0], [iw, 0], [iw, ih], [0, ih]]; draw(); preview(); }, opts.generic ? 'Start again from the whole photo' : 'The photo is already cropped to the board: just turn it'),
+          btn('Find the edges again', () => { corners = (found || corners).map(p => p.slice()); draw(); preview(); }),
+          btn('Whole photo', () => { corners = all(); draw(); preview(); }, 'Start again from the whole photo'),
           btn('⟲ Turn', () => { turns = (turns + 3) % 4; preview(); }), btn('⟳ Turn', () => { turns = (turns + 1) % 4; preview(); }),
           el('label', { class: 'note' }, grid, ' Grid on the result')),
-        el('div', { class: 'crop-btns' }, btn('Cancel', () => done(null)), el('button', { class: 'primary', onclick: () => done({ canvas: warp(im, corners, { turns }), corners, turns }) }, 'Use this'))));
+        el('div', { class: 'crop-foot' }, btn('Cancel', () => done(null)), el('button', { class: 'primary', onclick: () => done(warp(im, corners, { turns, keep })) }, 'Use this'))));
       document.body.append(ov); window.addEventListener('keydown', key, true);
       new ResizeObserver(layout).observe(view); layout(); preview();
     });
   }
 
   // ---------------------------------------------------------------- saving
-  async function save(g, cv, corners, turns) {
-    const data = cv.toDataURL('image/jpeg', 0.93);
-    const file = await window.api.artSaveData(data, `${g.name}-pcb-straight`, 'arcade');
-    const fix = corners ? { pcbCorners: corners.map(p => p.map(v => Math.round(v * 10) / 10)), pcbTurns: turns } : {};
-    await window.api.arcadeUpdate(g.name, { art: { pcb: file }, pcbOrig: g.pcbOrig || g.art.pcb, ...fix }); Object.assign(g, fix);
-    return file;
+  // (a picture with see-through parts stays one: PNG. A JPEG would fill them with black)
+  function data(cv) {
+    const t = canvas(64, 64), x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 200) n++;
+    return n > 8 ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.93);
   }
-  // one game, by hand (from Edit info)
-  async function one(g) {
-    const src = g.pcbOrig || g.art.pcb; if (!src) return null;
-    // (going back in starts from the corners and turn last used, so they can be refined)
-    let start = null; if (g.pcbOrig && Array.isArray(g.pcbCorners) && g.pcbCorners.length === 4) { try { start = { im: await load(src), corners: g.pcbCorners, turns: g.pcbTurns || 0 }; } catch {} }
-    const r = await editor(src, start); if (!r) return null;
-    return save(g, r.canvas, r.corners, r.turns);
-  }
-  // all the boards with a photo (ordinary and Sega Model 1/2/3): straightened automatically, then shown to check, fix or put back
-  async function batch(games, { onDone } = {}) {
-    const list = games.filter(g => /^(regular|model[123])$/.test(g.family) && (g.pcbOrig || g.art.pcb));
-    if (!list.length) { S.toast && S.toast('No board photos to straighten - add a board photo pack in Settings > Arcade, or a photo in a game\'s Edit info.'); return; }
-    const redo = el('input', { type: 'checkbox' }), grid = el('div', { class: 'st-grid' }), bar = el('div', { class: 'st-bar' }, el('i')), stat = el('div', { class: 'note' });
-    let stop = false;
-    const ov = el('div', { class: 'crop-ov st-ov' }), close = () => { stop = true; ov.remove(); onDone && onDone(); };
-    const go = el('button', { class: 'primary' }, 'Straighten all');
-    const tile = g => {
-      const t = el('div', { class: 'st-tile' }, el('div', { class: 'st-img' }, el('img', { src: S.fileUrl(g.art.pcb) })), el('b', {}, g.title || g.name), el('small', { class: 'note' }, g.pcbOrig ? 'straightened' : 'original'));
-      const fix = el('button', { onclick: async () => { const f = await one(g); if (f) { g.pcbOrig = g.pcbOrig || g.art.pcb; g.art.pcb = f; t.replaceWith(tile(g)); } } }, 'Adjust…');
-      const back = g.pcbOrig ? el('button', { title: 'Put the original photo back', onclick: async () => { await window.api.arcadeUpdate(g.name, { art: { pcb: g.pcbOrig }, pcbOrig: null }); g.art.pcb = g.pcbOrig; g.pcbOrig = undefined; t.replaceWith(tile(g)); } }, 'Original') : null;
-      t.append(el('div', { class: 'sb' }, fix, back)); t.dataset.name = g.name; return t;
-    };
-    grid.append(...list.map(tile));
-    go.onclick = async () => {
-      go.disabled = true; let n = 0, unsure = 0, failed = 0;
-      const todo = list.filter(g => redo.checked || !g.pcbOrig);
-      for (const g of todo) {
-        if (stop) break;
-        stat.textContent = `Straightening ${g.title || g.name} (${n + 1} of ${todo.length})…`; bar.firstChild.style.width = (n / todo.length * 100) + '%';
-        try {
-          const a = await auto(g.pcbOrig || g.art.pcb); if (!a.sure) unsure++;
-          const f = await save(g, warp(a.im, a.corners, { turns: a.turns }), a.corners, a.turns);
-          g.pcbOrig = g.pcbOrig || g.art.pcb; g.art.pcb = f;
-          const old = grid.querySelector(`[data-name="${g.name}"]`), nt = tile(g); if (!a.sure) nt.classList.add('st-check'); old && old.replaceWith(nt);
-        } catch (e) { failed++; }
-        n++; await new Promise(r => setTimeout(r, 0));
-      }
-      bar.firstChild.style.width = '100%';
-      stat.textContent = `Done: ${n - failed} straightened` + (unsure ? ` · ${unsure} with no edge connector to be seen (outlined: check which way round they are)` : '') + (failed ? ` · ${failed} could not be read` : '') + '. Use Adjust… on any that need fixing.';
-      go.disabled = false;
-    };
-    ov.append(el('div', { class: 'crop-box st-box st-batch' },
-      el('h3', {}, 'Straighten board photos'),
-      el('div', { class: 'note' }, `${list.length} boards with photos. Each is made flat and square-on, turned so its edge connector is on the right. Only the photo's own pixels are moved (nothing is redrawn), and the original photo is kept: "Original" puts it back.`),
-      el('label', { class: 'note' }, redo, ' Straighten again the ones already done (from their original photos)'),
-      bar, stat, grid,
-      el('div', { class: 'crop-btns' }, el('button', { onclick: close }, 'Close'), go)));
-    document.body.append(ov);
+  // whether a photo is a board already cut out of its background (a PNG with see-through surroundings)
+  const cutOut = im => { const t = canvas(64, 64), x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 40) n++; return n > 20; };
+  // the part of a picture with something in it: the rows and columns with more than a stray speck, as [left, top, right, bottom]
+  function solidBox(c) {
+    const [w, h] = size(c), q = Math.min(1, 400 / Math.max(w, h)), tw = Math.max(1, Math.round(w * q)), th = Math.max(1, Math.round(h * q)), t = canvas(tw, th), x = t.getContext('2d', { willReadFrequently: true });
+    try {
+      x.drawImage(c, 0, 0, tw, th); const d = x.getImageData(0, 0, tw, th).data, cols = new Uint32Array(tw), rows = new Uint32Array(th);
+      for (let y = 0, i = 3; y < th; y++) for (let X = 0; X < tw; X++, i += 4) if (d[i] > 60) { cols[X]++; rows[y]++; }
+      const span = (v, least) => { let b = 0, e = v.length - 1; while (b < e && v[b] < least) b++; while (e > b && v[e] < least) e--; return [b, e + 1]; };
+      const [a, b] = span(cols, Math.max(1, th * 0.012)), [e, f] = span(rows, Math.max(1, tw * 0.012));
+      if (b - a > tw * 0.2 && f - e > th * 0.2) return [Math.max(0, Math.floor(a / q)), Math.max(0, Math.floor(e / q)), Math.min(w, Math.ceil(b / q)), Math.min(h, Math.ceil(f / q))];
+    } catch {}
+    return [0, 0, w, h];
   }
 
-  S.straighten = { detect, warp, connectorTurns, auto, editor, one, batch };
+  S.unwarp = { editor, detect, warp, plugEdge, fingers, data, cutOut, solidBox };
 })();

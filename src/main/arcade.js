@@ -12,7 +12,7 @@ const ROM_EXT = /\.(zip|7z)$/i, PSF_PLAYABLE = /\.((mini)?dsf|genh)$/i;
 const DEVICE_SETS = ['model1io', 'model1io2', 'm1comm', 'm2comm', 'segabill', 'hd44780'];
 const BIOS = { neogeo: ['neogeo'], igs: ['pgm'], pgm2: [], atomiswave: ['awbios'], model1: [], model2: [], model3: [], naomi: ['naomi', 'naomi2', 'naomigd', 'naomi2gd', 'segasp', 'hod2bios', 'f355bios', 'f355dlx', 'airlbios'], cps2: [], cps3: [], ms32: [], f3: [], cps1: [], regular: [] };
 const OSDIR = { win32: 'win', darwin: 'mac', linux: 'linux' };
-const WAV_HEAD = 44, RATE = 48000, BYTES_PER_SEC = RATE * 4;
+const WAV_HEAD = 44, RATE = 48000, BYTES_PER_SEC = RATE * 4;   // (what the deck reads; MAME's own recording is converted to it - wavFollower)
 
 // magnitude spectrum of a real signal (length a power of two)
 function fftMag(x) {
@@ -27,15 +27,70 @@ function fftMag(x) {
   const out = new Float64Array(n / 2); for (let i = 0; i < n / 2; i++) out[i] = Math.hypot(re[i], im[i]); return out;
 }
 
+// MAME's recording, as the rest of the deck reads it: 16-bit stereo after a 44-byte header. Since MAME 0.278 (its new sound
+// system) -wavwrite writes one channel per speaker input the board has - mono for most older boards (Mortal Kombat's Williams
+// Y-Unit, CPS1...), four or more for some - and a longer header (WAVE_FORMAT_EXTENSIBLE) past two channels. MAME writes to its
+// own file; this follows it as it grows and keeps the stereo copy beside it up to date: mono goes to both sides, more channels
+// are mixed down to left (even ones) and right (odd ones). Older MAMEs' stereo passes straight through.
+function wavFollower(raw, out) {
+  let fd = null, pos = 0, fmt = null, carry = Buffer.alloc(0);
+  const head = Buffer.alloc(44); head.write('RIFF', 0); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22);
+  head.writeUInt32LE(RATE, 24); head.writeUInt32LE(RATE * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36);
+  fs.writeFileSync(out, head);
+  // the header: walk the chunks to 'fmt ' and 'data' (whose length MAME only fills in at the end)
+  const header = () => {
+    const n = Math.min(4096, fs.fstatSync(fd).size); if (n < 44) return null;
+    const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, 0); if (b.toString('latin1', 0, 4) !== 'RIFF') return null;
+    let o = 12, ch = 0, bits = 16, rate = RATE;
+    while (o + 8 <= n) {
+      const id = b.toString('latin1', o, o + 4), len = b.readUInt32LE(o + 4);
+      if (id === 'fmt ') { ch = b.readUInt16LE(o + 10); rate = b.readUInt32LE(o + 12); bits = b.readUInt16LE(o + 22); }
+      if (id === 'data') return ch ? { ch, bits, rate, data: o + 8 } : null;
+      o += 8 + len + (len & 1);
+    }
+    return null;
+  };
+  const step = () => {
+    try {
+      if (fd === null) { if (!fs.existsSync(raw)) return; fd = fs.openSync(raw, 'r'); }
+      if (!fmt) { fmt = header(); if (!fmt) return; pos = fmt.data; }
+      const size = fs.fstatSync(fd).size; if (size <= pos) return;
+      const n = Math.min(size - pos, 8 << 20), b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, pos); pos += n;
+      const all = carry.length ? Buffer.concat([carry, b]) : b, frame = fmt.ch * 2, frames = Math.floor(all.length / frame);
+      carry = Buffer.from(all.subarray(frames * frame));
+      let o;
+      if (fmt.ch === 2) o = all.subarray(0, frames * frame);
+      else {
+        o = Buffer.alloc(frames * 4);
+        const L = [], R = []; for (let c = 0; c < fmt.ch; c++) (c % 2 ? R : L).push(c); if (!R.length) R.push(...L);
+        for (let i = 0; i < frames; i++) {
+          const at = i * frame; let l = 0, r = 0;
+          for (const c of L) l += all.readInt16LE(at + c * 2); for (const c of R) r += all.readInt16LE(at + c * 2);
+          o.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(l / L.length))), i * 4); o.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(r / R.length))), i * 4 + 2);
+        }
+      }
+      if (o.length) fs.appendFileSync(out, o);
+    } catch {}
+  };
+  const finish = () => {
+    step(); try { if (fd !== null) fs.closeSync(fd); } catch {} fd = null;
+    try { const size = fs.statSync(out).size, h = Buffer.alloc(4); const w = fs.openSync(out, 'r+'); h.writeUInt32LE(size - 8); fs.writeSync(w, h, 0, 4, 4); h.writeUInt32LE(size - 44); fs.writeSync(w, h, 0, 4, 40); fs.closeSync(w); } catch {}
+    try { fs.unlinkSync(raw); } catch {}
+  };
+  return { step, finish, info: () => fmt };
+}
+
 class Arcade {
   constructor({ userData, appRoot, resources, getSettings, log, send }) {
     Object.assign(this, { userData, appRoot, resources, getSettings, log: log || (() => {}), send: send || (() => {}) });
     this.dir = path.join(userData, 'arcade'); fs.mkdirSync(path.join(this.dir, 'audio'), { recursive: true });
     this.libFile = path.join(this.dir, 'library.json');
     this.sessions = new Map(); this.nextId = 1; this._db = null; this._engine = undefined;
+    this.details = new (require('./arcadedb').Details)(path.join(this.dir, 'details.json'), this.log);
   }
 
-  // ---- the game list: name -> [description, year, manufacturer, family, cloneof, [sound chips], (1 = preliminary), ('nosound')]
+  // ---- the game list: name -> [description, year, manufacturer, family, cloneof, [sound chips], (1 = preliminary), ('nosound'),
+  // { disk }, { hw: what the board is made of }, { bios }]
   db() {
     if (!this._db) {
       try { this._db = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(this.appRoot, 'assets', 'arcade', 'games.json.gz'))).toString('utf8')); }
@@ -63,7 +118,18 @@ class Arcade {
     return !!(this.m1For(name) || ST.FAMILY[inf.family] || (g && (g.route || (g.sound && g.sound.tracks && g.sound.tracks.length))) || this.stBundled(name));
   }
   m1For(name) {
+    if (name === 'dayto2pe') name = 'daytona2';          // (the Power Edition: the same music, and M1 only lists the first one)
     const m = this.m1db(), e = this.db()[name], parent = (e && e[4]) || '';
+    // (Gunlock / RayForce: M1's numbers don't fit the sound program's own, so these are the ones it answers to, found by trying them)
+    if (name === 'gunlock' || parent === 'gunlock') return { set: 'gunlock', board: 'F3/Super Z/JC Systems', stop: 0, def: 143, desc: m.gunlock && m.gunlock[4],
+      tracks: [[143, 'Round 1', 0, 'music'], [8, 'Ship start', 0, 'music'], ...[144, 146, 147, 148, 155, 160, 9, 10, 14, 17, 22, 24, 26, 30, 34, 11, 12, 13].map((c, i) => [c, `Piece ${i + 3}`, 0, 'music'])] };
+    // (games M1 has no track list for, scanned beforehand: the codes that turned out to be music, without names)
+    if (!this._scanned) try { this._scanned = JSON.parse(fs.readFileSync(path.join(this.appRoot, 'assets', 'arcade', 'scanned.json'), 'utf8')); } catch { this._scanned = {}; }
+    const sc = this._scanned[name] || this._scanned[parent];
+    if (sc && !((m[name] || m[parent] || [0, 0, 0, []])[3] || []).length) {
+      const x = m[name] || m[parent] || [], c = { music: 0, jingle: 0 };
+      return { set: name, board: x[0] || ((e || [])[3] === 'model3' ? 'Sega Model 3' : 'Midway Digital Compressed Sound (DCS)'), stop: x[1] | 0, def: sc[0][0], desc: x[4], tracks: sc.map(([code, k]) => [code, `${k === 'music' ? 'Music' : 'Jingle'} ${++c[k]}`, 0, k]) };
+    }
     const pick = n => n && m[n] ? { set: n, board: m[n][0], stop: m[n][1], def: m[n][2], tracks: m[n][3], desc: m[n][4] } : null;
     const fam = this._m1fam[parent || name] || [];
     const withList = fam.find(n => m[n][3].length);
@@ -78,6 +144,23 @@ class Arcade {
     // which NAOMI: its BIOS (naomi, naomi2, naomigd, segasp - Sega System SP - and a few games' own)
     const bo = e.find(v => v && typeof v === 'object' && v.bios), bios = family === 'naomi' ? (bo ? bo.bios : 'naomi') : '';
     return { name, title: e[0], year: e[1], maker: e[2], family, gdrom: family === 'naomi' && !!dk, bios, naomi2: bios === 'naomi2', parent: e[4] || '', chips: e[5] || [], preliminary: e.includes(1), silent: e.includes('nosound'), disks: dk ? dk.disk : [] };
+  }
+  // the game's board: its name, its processors and sound chips with their speeds (arcadehw.js - from MAME's list), and what Arcade
+  // Database says about it, once that has been looked up
+  hardware(name) {
+    const inf = this.info(name); if (!inf) return null; const v = this.db()[name].find(x => x && typeof x === 'object' && x.hw);
+    return require('./arcadehw').describe(inf, v && v.hw, this.details.of(inf.parent || name));
+  }
+  // the ROM sets MAME has under a title (or a name) typed in: [[set, title], ...], the original versions first and the nearest titles first
+  setsByTitle(q, most = 4) {
+    const norm = t => String(t || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/&/g, 'and').replace(/['’]/g, '').replace(/\b(the|arcade|gameplay)\b/g, ' ').replace(/[^a-z0-9]+/g, ''), raw = String(q || '').trim().toLowerCase(), want = norm(q), db = this.db(); if (db[raw]) return [[db[raw][4] || raw, db[raw][0]], [raw, db[raw][0]]]; if (want.length < 2) return [];
+    const hits = []; for (const [n, e] of Object.entries(db)) { if (e[4]) continue; const t = norm(e[0]), m = norm(String(e[0]).split(/ [-/(]|: /)[0]); const s = t === want ? 3 : m === want ? 2.5 : t.startsWith(want) ? 1.5 : want.length > 4 && t.includes(want) ? 1 : 0; if (s) hits.push([n, e[0], s - t.length / 1000]); }
+    return hits.sort((a, b) => b[2] - a[2]).slice(0, most).map(h => h.slice(0, 2));
+  }
+  // looked up when the game is plugged in or its card is opened (a setting): the board again when there was something to add, or null
+  async lookDetails(name) {
+    const inf = this.info(name); if (!inf || (this.getSettings() || {}).arcadeDetails === false) return null;
+    return await this.details.look(inf.parent || name, [name]) ? this.hardware(name) : null;
   }
 
   // ---- the library: { games: { name: { name, path, added, art: { pcb, marquee, label } } } }
@@ -172,18 +255,20 @@ class Arcade {
   update(name, ch) {
     const j = this.load(), g = j.games[name]; if (!g) throw new Error('Not in the arcade library');
     if (ch.title !== undefined) g.title = String(ch.title || '').trim() || undefined;
-    // the board photo a straightened one was made from (kept where it is, so it can be straightened again)
+    // the photo an adjusted board photo was made from (kept where it is, to go back to)
     if (ch.pcbOrig !== undefined) g.pcbOrig = ch.pcbOrig || undefined;
-    // the corners and turn it was straightened with, so going back in starts from them
-    if (ch.pcbCorners !== undefined) g.pcbCorners = Array.isArray(ch.pcbCorners) ? ch.pcbCorners : undefined;
-    if (ch.pcbTurns !== undefined) g.pcbTurns = ch.pcbTurns;
-    if (ch.pcbOrig === null) { g.pcbCorners = undefined; g.pcbTurns = undefined; }
-    if (ch.art) for (const [k, v] of Object.entries(ch.art)) g.art = { ...(g.art || {}), [k]: v === null || v === '' ? undefined : this.ownArt(name, k, v) };
-    this.save(j); return true;
+    const board = g.art && g.art.pcb;
+    if (ch.art) for (const [k, v] of Object.entries(ch.art)) {
+      const was = g.art && g.art[k], none = v === null || v === '';
+      if (k === 'video') { if (was) g.art = { ...g.art, video: undefined }; this.setClip(name, none ? null : v); continue; }
+      g.art = { ...(g.art || {}), [k]: none ? undefined : this.ownArt(name, k, v) };
+      if (none && !was) this.dropFetched(name, k);                 // (cleared, and it wasn't one chosen by hand: a fetched one goes)
+    }
+    this.save(j); if (board && board !== (g.art && g.art.pcb)) this.dropBoardCopies([board]); return true;
   }
 
   // artwork found by set name in the artwork folder (the layout of the Progetto-SNAPS packs: pcb/, marquees/, titles/, snap/,
-  // cabinets/, flyers/ - plus labels/ for cartridge labels), falling back to the parent set's picture
+  // cabinets/, flyers/, videosnaps/ - plus labels/ for cartridge labels), falling back to the parent set's picture
   // (the user's artwork folder first, then the app's own one, where downloaded labels go when no folder is set)
   artDir() { return (this.getSettings() || {}).arcadeArtDir || path.join(this.dir, 'art'); }
   // a folder's pictures by name (lower case, as Windows matches them), or null if there's no such folder; read again when the
@@ -210,8 +295,8 @@ class Arcade {
     const roots = [...new Set([(this.getSettings() || {}).arcadeArtDir, path.join(this.dir, 'art')].filter(Boolean))];
     // (each folder is read once and kept, read again only when it changes: looking a picture up is then a lookup, not up to
     // eight checks on the disk per name - with a thousand games that was 100,000 of them every time the shelves opened)
-    const look = (sub, n) => { const k = String(n).toLowerCase(); for (const root of roots) { const ix = this.picIndex(path.join(root, sub)); if (!ix) continue; for (const ext of ['.png', '.jpg', '.jpeg', '.webp']) { const p = ix.get(k + ext); if (p) return p; } } return null; };
-    const any = (subs) => { for (const s of subs) { const p = look(s, name) || (parent && look(s, parent)); if (p) return p; } return null; };
+    const look = (sub, n, exts) => { const k = String(n).toLowerCase(); for (const root of roots) { const ix = this.picIndex(path.join(root, sub)); if (!ix) continue; for (const ext of exts) { const p = ix.get(k + ext); if (p) return p; } } return null; };
+    const any = (subs, exts = ['.png', '.jpg', '.jpeg', '.webp']) => { for (const s of subs) { const p = look(s, name, exts) || (parent && look(s, parent, exts)); if (p) return p; } return null; };
     // AES: when nothing is named for the set, a picture named for the game (its title) will do
     const byTitle = subs => {
       const norm = t => String(t || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\b(aes|neo ?geo|box|boxart|cover|front|label|cart|cartridge|scan|wrap|full)\b/g, ' ').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
@@ -229,7 +314,7 @@ class Arcade {
     return { pcb: any(['pcb', 'pcbs']), marquee: any(['marquees', 'marquee']),
       label: any(labels) || (variant === 'aes' ? byTitle(labels) : null),
       cover: any(covers) || (variant === 'aes' ? byTitle(covers) : null),
-      title: any(['titles', 'title']), snap: any(['snap', 'snaps']), flyer: any(['flyers', 'flyer']) };
+      title: any(['titles', 'title']), snap: any(['snap', 'snaps']), flyer: any(['flyers', 'flyer']), video: any(['videosnaps', 'videosnap', 'videos', 'video'], ['.mp4', '.webm', '.m4v']) };
   }
 
   // ---- photos of the real boards: a folder or a zip of pictures (any layout), matched to the games on the shelves by set name
@@ -237,9 +322,10 @@ class Arcade {
   // find theirs too; pictures in a zip are taken out one at a time when a game needs one.
   photoIndexFile(kind = 'pcb') { return path.join(this.dir, kind === 'pcb' ? 'boardphotos.json' : `art-index-${kind}.json`); }
   indexBoardPhotos(src, kind = 'pcb') {
-    const PSF = require('./psf'), set = PSF.openSet(src);
+    const PSF = require('./psf'), set = PSF.openSet(src), want = kind === 'video' ? /\.(mp4|webm|m4v)$/i : /\.(png|jpe?g|webp)$/i;
     try {
-      const sizes = {}; const files = set.names.filter(n => /\.(png|jpe?g|webp)$/i.test(n) && !/(^|\/)(__macosx|\._)/i.test(n));
+      if (kind === 'video' && !fs.statSync(src).isDirectory()) throw new Error('unpack the videos into a folder first - they are played from where they are');
+      const sizes = {}; const files = set.names.filter(n => want.test(n) && !/(^|\/)(__macosx|\._)/i.test(n));
       if (fs.statSync(src).isDirectory()) for (const f of files) { try { sizes[f] = fs.statSync(path.join(src, f)).size; } catch {} }
       const idx = { src, zip: !fs.statSync(src).isDirectory(), files, sizes, at: Date.now() };
       fs.writeFileSync(this.photoIndexFile(kind), JSON.stringify(idx)); (this._photos = this._photos || {})[kind] = null;
@@ -304,13 +390,11 @@ class Arcade {
       const inf = this.info(g.name); if (!inf) continue;
       const m1 = this.m1For(g.name); if (onlyM1 && !this.playable(g.name, g)) continue;
       const variant = inf.family === 'neogeo' ? ((g.art && g.art.variant) || (this.getSettings() || {}).arcadeNeoDefault || 'mvs') : null;
-      const found = this.findArt(g.name, inf.parent, inf.title, variant), art = {};
-      for (const k of ['pcb', 'marquee', 'label', 'cover', 'disc', 'title', 'snap', 'flyer']) art[k] = (g.art && g.art[k]) || (['pcb', 'marquee', 'label', 'cover'].includes(k) && this.boardPhotoFor(g.name, inf, k, variant)) || found[k] || null;
-      art.own = Object.keys(g.art || {}).filter(k => g.art[k] && !['pcbRot', 'variant', 'shell'].includes(k));     // set by hand
-      art.pcbRot = (g.art && g.art.pcbRot) || 0;
+      const art = this.artFor(g, inf, variant);      // (chosen by hand, then the user's packs and folders, then what was fetched)
+      art.pcbRot = (g.art && g.art.pcbRot) || 0; art.pcbIn = (g.art && g.art.pcbIn) || 0;      // (set by hand: which way round the board stands in the player, and how far into its connector)
       art.variant = (g.art && g.art.variant) || null;
       art.shell = (g.art && g.art.shell) || null;
-      out.push({ ...inf, title: g.title || inf.title, mameTitle: inf.title, path: g.path, added: g.added, art, exists: this.there(g.path), musicOnly: !!g.musicOnly, pcbOrig: g.pcbOrig, pcbCorners: g.pcbCorners, pcbTurns: g.pcbTurns, sound: this.m1Sound(g.name, g.sound), m1: m1 ? { set: m1.set, board: m1.board, tracks: m1.tracks.length } : null });
+      out.push({ ...inf, hw: this.hardware(g.name), title: g.title || inf.title, mameTitle: inf.title, path: g.path, added: g.added, art, exists: this.there(g.path), musicOnly: !!g.musicOnly, pcbOrig: g.pcbOrig, sound: this.m1Sound(g.name, g.sound), m1: m1 ? { set: m1.set, board: m1.board, tracks: m1.tracks.length } : null });
     }
     if (all) return out.sort((a, b) => a.title.localeCompare(b.title));
     // one of each game: a game's versions (its clones - other regions, revisions) share one place on the shelf. The one kept is
@@ -421,25 +505,146 @@ end)
   // names of their write handlers - this works for most boards without a per-game list. Inputs are found by input type.
   // DD_SUB keeps the frame subscription alive (an unreferenced subscription is garbage-collected and stops firing).
   luaCommon(opt = {}) {
-    return `local m = manager.machine
-local cpu = m.devices[":maincpu"]
+    return `-- (MAME runs this script again when the board resets itself, e.g. from a watchdog: the first run's hooks carry on)
+if DD_INIT then print('DD:reset') return end
+DD_INIT = true
+local SOLO = ${opt.solo ? 'true' : 'false'}       -- (the set was repaired without the game's own program: only its sound board runs)
+local m = manager.machine
+local cpu = m.devices[":maincpu"] or m.devices[":mainpcb:maincpu"]     -- (X Board games keep theirs on a sub-board)
 local sp = cpu and cpu.spaces["program"]
 local dbg = m.debugger
-local latch, wd, wide
+local latch, wd, wide, latchName = nil, nil, nil, ''
+local wdw = false
 if sp then
   -- named sound-command handlers first, then the first plain 8-bit latch
   for pass = 1, 2 do
     for _, e in ipairs(sp.map.entries) do
       local nm = e.write and e.write.name or ''
-      local hit = (pass == 1 and (nm:match('audio_command') or nm:match('sound_command') or nm:match('soundlatch') or nm:match('sound_cmd') or nm:match('m68k_l1_w') or nm:match('sound_w$') or nm:match('snd_latch')))
+      local hit = (pass == 1 and (nm:match('audio_command') or nm:match('sound_command') or nm:match('soundlatch') or nm:match('sound_cmd') or nm:match('m68k_l1_w') or (nm:match('sound_w$') and not nm:match('reset_sound_w')) or nm:match('snd_latch')))
                or (pass == 2 and nm:match('generic_latch_8_device::write'))
-      if not latch and hit then latch = e.address_start; wide = (e.address_end > e.address_start) and (latch % 2 == 0) and sp.data_width >= 16 end
+      if not latch and hit then latch = e.address_start; latchName = nm; wide = (e.address_end > e.address_start) and (latch % 2 == 0) and sp.data_width >= 16 end
       if pass == 1 and not wd and nm:match('watchdog') then wd = e.address_start end
+      -- (Taito's I/O chips reset the watchdog with a write to their first register)
+      if pass == 1 and not wd and (nm:match('tc0220ioc_device::') or nm:match('tc0510nio_device::') or nm:match('tc0640fio_device::')) then wd = e.address_start; wdw = sp.data_width >= 16 end
     end
   end
 end
 -- a byte register at one address, or a word register (the code goes in the low byte)
 local function send(c) if wide then sp:write_u16(latch, c) else sp:write_u8(latch, c) end end
+-- Midway boards: bit 8 of the command word is the sound board's reset line (low holds it in reset, so a plain code kept the
+-- board silent). On the T-unit (Mortal Kombat, NBA Jam, MK II) the register is the second word of the pair; on the Y-unit the first.
+local tunit = latchName:match('midtunit') or latchName:match('mk2_state::dcs_w')
+local yunit = latchName:match('midyunit') or latchName:match('adpcm_sound_w') or latchName:match('cvsd_sound_w') or latchName:match('term2_sound_w')
+if tunit then send = function(c) sp:write_u16(latch + 0x10, 0x100 | (c & 0xff)) end
+elseif yunit then send = function(c) sp:write_u16(latch, 0xfd00 | (c & 0xff)); DD_LATER = { 1, function() sp:write_u16(latch, 0xff00 | (c & 0xff)) end } end end     -- (bit 9 is a strobe: the CVSD board (Smash TV) reads the code as it rises)
+-- boards whose sound CPU only looks at the latch when the main CPU pokes it: Konami's sound IRQ registers, and TMNT's control
+-- register (bit 3 going high then low interrupts the Z80)
+local trig, tmnt0a
+for _, e in ipairs(sp and sp.map.entries or {}) do
+  local nm = e.write and e.write.name or ''
+  if not trig and (nm:match('::sound_irq_w$') or nm:match('::z80_irq_w$') or nm:match('::soundirq_w$') or nm:match('::z80_irqtrigger_w$')) then trig = e.address_start end
+  if not tmnt0a and nm:match('tmnt_state::.*0a0000_w$') then tmnt0a = e.address_start end
+end
+if latch and (trig or tmnt0a) then
+  local s0 = send
+  send = function(c) s0(c); if trig then sp:write_u8(trig, 0) end; if tmnt0a then sp:write_u16(tmnt0a, 0x28); sp:write_u16(tmnt0a, 0x20) end end
+end
+-- a latch on the main CPU's I/O ports instead of its memory (some Z80 boards, like Galivan)
+local iosp = cpu and cpu.spaces["io"]
+if not latch and iosp then
+  for pass = 1, 2 do
+    for _, e in ipairs(iosp.map.entries) do
+      local nm = e.write and e.write.name or ''
+      local hit = (pass == 1 and (nm:match('sound_command') or nm:match('soundlatch') or nm:match('sound_cmd') or (nm:match('sound_w$') and not nm:match('reset_sound_w')))) or (pass == 2 and nm:match('generic_latch_8_device::write'))
+      if not latch and hit then local a = e.address_start; latch = a; latchName = nm; send = function(c) iosp:write_u8(a, c) end end
+    end
+  end
+end
+-- boards recognised by their sound-link chips (each has its own way of passing a command; names as in MAME 0.288)
+local bw = sp and sp.data_width or 8
+local little = sp and sp.endianness == 'little'
+local lane = function(a, off) if bw >= 16 then return (a & ~1) + off * 2 + (little and 0 or 1) else return a + off end end    -- byte register n of an 8-bit chip on a 16-bit bus
+local fam = {}
+for _, e in ipairs(sp and sp.map.entries or {}) do
+  local nm, a = e.write and e.write.name or '', e.address_start
+  if nm:match('tc0140syt_device::master_port_w') or nm:match('pc060ha_device::master_port_w') then fam.tport = a end
+  if nm:match('tc0140syt_device::master_comm_w') or nm:match('pc060ha_device::master_comm_w') then fam.tcomm = a end
+  if nm:match('k053260_device::main_write') and not fam.k260 then fam.k260 = a end
+  if nm:match('sh_irqtrigger_w$') or nm:match('soundkludge_w$') then fam.ktrig = a; fam.ktrigw = (e.address_end > a) and bw >= 16 end
+  if nm:match('atari_jsa.*main_command_w') then fam.jsa = a end
+  if nm:match('seibu_sound_device::main_w') or nm:match('seibu_sound%->main_w') then fam.seibu = a; fam.seibu4 = nm:match('seibu_sound%->main_w') ~= nil end
+  if nm:match('ddragon_state::[%w_]*interrupt_w') then fam.ddi = a end
+  if nm:match('toaplan1[%w_]*_state::shared_w') then fam.toa = a end
+  if nm:match('k054321_device::active_w') then fam.k321 = a end
+  if nm:match('xmen_state::control_w') then fam.xmen = a end
+  if nm:match('twin16_state::cpua_register_w') then fam.twin16 = a end
+  if nm:match('salamand_state::outlatch_w') then fam.sal = a end
+  if nm:match('mk2_state::dcs_w') then fam.dcs = a end
+  if e.read and (e.read.name or ''):match('sound_interrupt_r$') then fam.rtrig = a end    -- (The Simpsons: a read wakes the Z80)
+end
+local src = (m.system and m.system.source_file) or ''
+-- Taito's TC0140SYT / PC060HA: select port 0, then the code a nibble at a time (low, then high); the second nibble wakes the Z80
+if fam.tport and fam.tcomm then latch = fam.tcomm; latchName = 'tc0140syt'; send = function(c) sp:write_u8(fam.tport, 0); sp:write_u8(fam.tcomm, c & 0x0f); sp:write_u8(fam.tcomm, (c >> 4) & 0x0f) end end
+-- Konami's K053260: the main CPU writes the code into the chip's first port (then pokes the Z80 where the board has a trigger)
+if fam.k260 then local a = lane(fam.k260, 0); latch = a; latchName = 'k053260'; send = function(c) sp:write_u8(a, c) end end
+-- Atari's JSA sound boards: one command register
+if fam.jsa then latch = fam.jsa; latchName = 'jsa'; send = function(c) sp:write_u8(fam.jsa, c) end end
+-- Seibu's sound system: the code in its first two ports, then port 4 interrupts the Z80
+if fam.seibu then local b = fam.seibu; local lane = fam.seibu4 and function(a, off) return a + off * 4 end or lane; latch = b; latchName = 'seibu'; send = function(c) sp:write_u8(lane(b, 0), c & 0xff); sp:write_u8(lane(b, 1), ((c >> 8) & 0xff) | (src:match('raiden') and 0x80 or 0)); if src:match('raiden') then sp:write_u8(lane(b, 6), 0); sp:write_u8(lane(b, 4), 0) else sp:write_u8(lane(b, 4), 0); sp:write_u8(lane(b, 6), 0) end end end     -- (Raiden's marks each real command with the top bit of its second byte)
+-- Technos (Double Dragon II): the sound latch is the fourth register of the interrupt block
+if fam.ddi and not latch then latch = fam.ddi + 3; latchName = 'ddragon'; send = function(c) sp:write_u8(fam.ddi + 3, c) end end
+-- Toaplan 1: no latch - the Z80 reads commands from the RAM the two CPUs share
+if fam.toa and (not latch or latchName:match('reset_sound')) then local a = lane(fam.toa, 0); latch = a; latchName = 'toaplan1'; send = function(c) sp:write_u8(a, c) end end
+-- Midway T-unit with DCS sound (MK II): handled like the T-unit above
+if fam.dcs then latch = fam.dcs; latchName = 'mk2_state::dcs_w'; DD_DCS = function(b) sp:write_u16(fam.dcs + 0x10, 0xff00 | (b & 0xff)) end end
+-- Sega System 16 / 18, OutRun, X Board: the command goes through the 315-5195 mapper (or a PPI / compare timer) whose
+-- registers move with the game's memory map, so it's delivered from the sound side instead: the Z80's read of its command
+-- port answers with the code, and the Z80 gets the NMI the mapper would have given it
+local scpu = m.devices[":soundcpu"] or m.devices[":mainpcb:soundcpu"]
+local siop = scpu and scpu.spaces["io"]
+-- (Night Slashers' Z80 reads its command from Data East's protection chip, on its memory bus)
+if not latch and not siop and m.devices[":audiocpu"] and src:match('deco32') then scpu = m.devices[":audiocpu"]; siop = scpu.spaces["program"] end
+if not latch and src:match('deco32') and m.devices[":audiocpu"] then scpu = m.devices[":audiocpu"]; siop = scpu.spaces["program"] end
+if (not latch or latchName:match('mapper')) and siop and scpu.state and scpu.state["PC"] then
+  for _, e in ipairs(siop.map.entries) do
+    local rn = e.read and (e.read.name or '') or ''
+    if not DD_SEGA and (rn:match('sega_315_5195_mapper_device::pread') or rn:match('compare_timer_device::zread') or rn:match('segas16a_state::sound_data_r') or rn:match('segahang_state::sound_data_r') or rn:match('deco_146_base_device::soundlatch_r')) then
+      local pend = 0
+      DD_SEGA = siop:install_read_tap(e.address_start, e.address_end | (e.address_mirror or 0), 'dd-sound-cmd', function(off, data, mask) return pend end)
+      local prg = scpu.spaces["program"]
+      latch = e.address_start; latchName = 'sega-sound-side'; wide = false
+      -- (System 16B wires it to the Z80's ordinary interrupt (IM 1, 0x38) instead, taken only while interrupts are on)
+      local irq = src:match('segas16b') ~= nil or src:match('deco32') ~= nil
+      local function enter(vec)
+        local st = scpu.state
+        local pc = st["PC"].value
+        if st["HALT"] and st["HALT"].value ~= 0 then pc = (pc + 1) & 0xffff; st["HALT"].value = 0 end
+        local spv = (st["SP"].value - 2) & 0xffff
+        prg:write_u8(spv, pc & 0xff); prg:write_u8(spv + 1, (pc >> 8) & 0xff)
+        st["SP"].value = spv
+        if irq then st["IFF1"].value = 0; st["IFF2"].value = 0 elseif st["IFF1"] and st["IFF2"] then st["IFF2"].value = st["IFF1"].value; st["IFF1"].value = 0 end
+        st["PC"].value = vec
+      end
+      local waiting = false
+      send = function(c) pend = c & 0xff; if irq then waiting = true else enter(0x66) end end
+      DD_SEGA_IRQ = irq and emu.add_machine_frame_notifier(function() if waiting and scpu.state["IFF1"].value ~= 0 then waiting = false; enter(0x38) end end)
+    end
+  end
+end
+-- after the code, the poke that makes the sound CPU read it, and volume for boards that keep it in the main CPU's hands
+if latch and (fam.xmen or fam.ktrig or fam.rtrig or fam.twin16 or fam.sal or fam.k321 or src:match('nemesis')) then
+  local s1, vol = send, false
+  send = function(c)
+    if fam.k321 and not vol then vol = true; sp:write_u8(lane(fam.k321, 0), 3); sp:write_u8(lane(fam.k321, 2), 0); for i = 1, 40 do sp:write_u8(lane(fam.k321, 3), 1) end end
+    s1(c)
+    if fam.xmen then sp:write_u8(fam.xmen, 0x0b); sp:write_u8(fam.xmen, 0x0f) end     -- (X-Men: sound on, then the interrupt bit rising; the k054321's second code byte is left at 0)
+    if fam.ktrig then if fam.ktrigw then sp:write_u16(fam.ktrig, 0) else sp:write_u8(fam.ktrig, 1) end end
+    if fam.rtrig then sp:read_u8(fam.rtrig) end
+    if fam.twin16 then sp:write_u16(fam.twin16, 0); sp:write_u16(fam.twin16, 0x08) end
+    if fam.sal then sp:write_u8(fam.sal, 0); sp:write_u8(fam.sal, 0x08) end
+    if src:match('nemesis') then sp:write_u8(0x5e004, 0); sp:write_u8(0x5e004, 1) end      -- GX400: output latch Q2, rising
+  end
+end
 -- Capcom QSound boards (CPS2, and the CPS1 QSound games) take 16-bit commands in RAM shared with the Z80: the code goes in
 -- bytes 0-1 and byte 15 is cleared to say a command is waiting (the way M1 drives them)
 local acpu0 = m.devices[":audiocpu"]
@@ -448,18 +653,177 @@ if m.devices[":qsound"] and acpu0 and acpu0.spaces["program"] then
   latch = 0xc000; wide = false
   send = function(c) asp:write_u8(0xc000, (c >> 8) & 0xff); asp:write_u8(0xc001, c & 0xff); asp:write_u8(0xc00f, 0) end
 end
+-- ---- boards that pass commands through memory the two CPUs share, or in several steps (worked out by watching the games) ----
+local game = (m.system and m.system.name) or ''
+local par = (m.system and m.system.parent) or ''
+-- Sega System 32: a word in the shared RAM - 81xx plays piece xx (80xx fades / stops); Rad Mobile and Rad Rally have a plain
+-- byte at its start, OutRunners a plain byte in the same place as the word
+if src:match('segas32') and sp and not latch then
+  local w = function(a, v) sp:write_u16(a, v) end
+  if (game .. par):match('radm') or (game .. par):match('radr') then latch = 0x700000; latchName = 's32'; send = function(c) for a = 0x700010, 0x70001a, 2 do w(a, 0) end; sp:write_u8(0x700000, c & 0xff) end     -- (its six engine and skid sounds off first: left on, they keep the music out)
+ 
+  elseif sp.data_width >= 32 then latch = 0x700700; latchName = 's32m'; send = function(c) sp:write_u8(0x700700, c & 0xff) end
+  else latch = 0x700700; latchName = 's32'; send = function(c) if c == 0xff then w(0x700700, 0x8003) else w(0x700700, 0x8100 | (c & 0xff)) end end end
+end
+-- Taito F3 (and the other boards with its Ensoniq sound board): a ring of small records in the dual-port RAM - length, command,
+-- operands - and a pointer to its end. 81 nn starts song nn, 86 nn vv sets its volume, 82 nn stops it.
+if m.devices[":taito_en:audiocpu"] and sp then
+  for _, e in ipairs(sp.map.entries) do
+    if not DD_F3 and ((e.write and e.write.name or ''):match('mb8421_device::left_w')) then
+      local b, was = e.address_start, nil; DD_F3 = true; latch = b; latchName = 'f3'; wide = false
+      local base = ({ dariusg = 60, dariusgj = 60, dariusgu = 60, dariusgx = 60 })[game] or 0       -- (where M1's numbers start)
+      local function put(...)
+        local p = (sp:read_u16(b + 0x480) >> 1) % 0x240
+        for _, v in ipairs({ ... }) do sp:write_u8(b + p, v); p = (p + 1) % 0x240 end
+        sp:write_u16(b + 0x480, p << 1)
+      end
+      send = function(c)
+        if was then put(4, 0x86, was & 0x7f, 0); put(3, 0x82, was & 0x7f); was = nil end
+        if c == 0 and base > 0 then return end
+        c = (c - base) & 0xff; if c == 0 then return end
+        put(3, 0x81, c); put(4, 0x86, c & 0x7f, 0x7f); was = c
+      end
+      DD_NORESET = true
+    end
+  end
+end
+-- Konami System GX: a 16-bit code in the K056800's first two registers (low byte first), two operands, then register 7 interrupts the sound CPU
+if src:match('konamigx') and sp then
+  for _, e in ipairs(sp.map.entries) do
+    if (e.write and e.write.name or ''):match('k056800_device::host_w') then
+      local b = e.address_start; latch = b; latchName = 'gx'; wide = false
+      send = function(c) sp:write_u8(b, c & 0xff); sp:write_u8(b + 2, (c >> 8) & 0xff); sp:write_u8(b + 4, 0); sp:write_u8(b + 6, 0); sp:write_u8(b + 14, 0) end
+    end
+  end
+end
+-- Namco System 1: request slots in the RAM all four CPUs share, a code and a flag each (the flag's top bit: play it)
+if src:match('namcos1') and m.devices[":audiocpu"] then
+  local asp = m.devices[":audiocpu"].spaces["program"]; latch = 0x7100; latchName = 'ns1'; wide = false; DD_NORESET = true
+  -- (eight slots of a code and a flag; the sound program starts a slot whose flag has bit 6 set, then marks it 80, playing; 0 stops it)
+  send = function(c) if c == 0xffff then for i = 1, 15, 2 do asp:write_u8(0x7100 + i, 0) end return end; asp:write_u8(0x7100, c & 0xff); asp:write_u8(0x7101, 0x40) end
+  DD_STOP = 0xffff
+  -- (its custom chip watches all three CPUs for signs of life, and holds the sound CPU until the main one lets it go)
+  local ssp = m.devices[":subcpu"] and m.devices[":subcpu"].spaces["program"]
+  DD_KICK = function() pcall(function() sp:write_u8(0xf200, 0); asp:write_u8(0xd001, 0); if ssp then ssp:write_u8(0xf200, 0) end end) end
+  if SOLO then DD_HELD = function() sp:write_u8(0xf000, 1) end end
+end
+-- Namco's Galaga boards (Galaga, Dig Dug, Xevious): a table of flags the three Z80s share, one per sound: 1 plays it
+if src:match('namco/galaga') and sp then
+  local at
+  for k, v in pairs({ galaga = 0x9aa0, gallag = 0x9aa0, gatsbee = 0x9aa0, digdug = 0x9a80, digsid = 0x9a80, xevious = 0xa000, xevios = 0xa000, battles = 0xa000 }) do if game:match('^' .. k) or par:match('^' .. k) then at = v end end
+  if at then
+    latch = at; latchName = 'galaga'; wide = false; DD_NORESET = true; DD_STOP = 0xffff
+    send = function(c) if c == 0xffff then for i = 0, 22 do sp:write_u8(at + i, 0) end elseif c < 0x20 then sp:write_u8(at + c, 1) end end
+  end
+end
+-- Namco's Mappy boards (Dig Dug II, Mappy, Super Pac-Man, Tower of Druaga): one byte per piece in the shared RAM, 1 while it plays
+if src:match('namco/mappy') and m.devices[":sub"] then
+  local asp = m.devices[":sub"].spaces["program"]; local was = nil; latch = 0x40; latchName = 'mappy'; wide = false; DD_NORESET = true
+  send = function(c) if was then asp:write_u8(was, 0); was = nil end; if c < 0x40 then was = 0x40 + c; asp:write_u8(was, 1) end end
+  DD_STOP = 0xffff
+end
+-- Konami's sound board on the Scramble hardware: the code on one port, then bit 3 of the next goes low to interrupt the Z80
+if sp and not latch then
+  for _, e in ipairs(sp.map.entries) do
+    if not latch and (e.write and e.write.name or ''):match('theend_ppi8255_w') then
+      local b = e.address_start + 0x200; latch = b; latchName = 'scramble'
+      send = function(c) sp:write_u8(b, c); sp:write_u8(b + 1, 8); sp:write_u8(b + 1, 0); DD_LATER = { 1, function() sp:write_u8(b + 1, 8) end } end
+    end
+  end
+end
+-- Capcom's Mega Man games on CP System 1 take the code in two halves (the second register is the high byte), then go back to idle
+if latch == 0x800180 and ((game .. ' ' .. par):match('megaman') or (game .. ' ' .. par):match('rockman') or (game .. ' ' .. par):match('mmancp')) then
+  send = function(c) if c == 0xf0 or c == 0xf7 then c = 0xf000 end; sp:write_u8(0x800181, c & 0xff); sp:write_u8(0x800189, (c >> 8) & 0xff); DD_LATER = { 1, function() sp:write_u8(0x800181, 0); sp:write_u8(0x800189, 0xff) end } end
+end
+-- Midway's X-unit (Revolution X): DCS codes through a serial chip, high byte first
+if sp and not latch then
+  for _, e in ipairs(sp.map.entries) do
+    if not latch and (e.write and e.write.name or ''):match('midxunit_state::.*uart_w') then local a = e.address_start + 0x60; latch = a; latchName = 'midx'; wide = false; DD_DCS = function(b) sp:write_u8(a, b) end end
+  end
+end
+-- Midway's V-unit (Cruis'n USA, Cruis'n World, Off Road Challenge): the same sound board, one byte register
+if latch and src:match('midvunit') then local a = latch; DD_VUNIT = 0; wide = false; DD_DCS = function(b) sp:write_u32(a, b) end end
+-- (the W-unit - Mortal Kombat 3, Rampage World Tour - and the T-unit's Judge Dredd have it too, a word register each)
+if not DD_DCS and latch and m.devices[":dcs"] and src:match('midwunit') then local a = latch; DD_DCS = function(b) sp:write_u16(a, b) end end
+if not DD_DCS and tunit and m.devices[":dcs"] then DD_DCS = function(b) sp:write_u16(latch + 0x10, 0xff00 | (b & 0xff)) end end
+-- Midway's DCS sound boards read a command as two bytes, high then low, and start with the volume at nothing: 55 AA, then the
+-- volume and its complement, turns it up (as the games do). The bytes are fed one a frame.
+if DD_DCS then
+  local q, up, rest = {}, false, 0; DD_NORESET = true
+  send = function(c) if not up then up = true; if DD_VUNIT then rest = 90 end; for _, b in ipairs({ 0, 0, -1, 0x55, 0xaa, 0xff, 0x00, -1 }) do q[#q + 1] = b end end; q[#q + 1] = (c >> 8) & 0xff; q[#q + 1] = c & 0xff; q[#q + 1] = -1 end      -- (-1: a pause, so the pairs can't get out of step)
+  DD_DCS_SUB = emu.add_machine_frame_notifier(function() if rest > 0 then rest = rest - 1 elseif #q > 0 then local b = table.remove(q, 1); if b < 0 then rest = 10 else DD_DCS(b) end end end)
+end
+-- Bally/Midway's Super Sound I/O (Journey): the piece on the second of its four registers, then the first: its top bit
+-- changes with every command (that's how the sound board knows there's a new one), so the last one the game sent is watched for
+if iosp and not latch then
+  for _, e in ipairs(iosp.map.entries) do
+    if not latch and (e.write and e.write.name or ''):match('midway_ssio_device::write') then
+      local b = e.address_start; latch = b; latchName = 'ssio'; wide = false; DD_NORESET = true
+      local flip = 0; DD_SSIO = iosp:install_write_tap(b, b, 'dd-ssio', function(off, data, mask) flip = data & 0x80 end)
+      send = function(c) iosp:write_u8(b + 1, c); iosp:write_u8(b + 2, 0); iosp:write_u8(b + 3, 0); iosp:write_u8(b, flip ~ 0x80) end
+    end
+  end
+end
+-- Space Harrier's hardware: with no program running, nobody has set up the port chip whose bit 0 lets the sound through
+if SOLO and src:match('segahang') then
+  for _, e in ipairs(sp.map.entries) do if (e.write and e.write.name or ''):match('sync_ppi_w') then local b = e.address_start; DD_HELD = function() sp:write_u8(b + 7, 0x80); sp:write_u8(b + 5, 0x01) end end end
+end
+-- Virtua Cop waits for its I/O board before it sets up the serial chip to the sound board: done for it
+if SOLO == false and game:match('^vcop') and m.devices[":m1audio"] then DD_HELD = function() for _, b in ipairs({ 0, 0, 0, 0x40, 0x4e, 0x37 }) do sp:write_u8(0x1c80002, b) end end end
+-- (a second step, a frame or so after the first)
+DD_LATER_SUB = emu.add_machine_frame_notifier(function() if DD_LATER then DD_LATER[1] = DD_LATER[1] - 1; if DD_LATER[1] < 0 then local f = DD_LATER[2]; DD_LATER = nil; f() end end end)
 -- Sega Model 1 / 2 / 3: the main CPU talks to the sound driver over MIDI, one byte per frame; a piece of music is the three
 -- bytes AD 10 <code> (Model 2/3; AE 10 <code> on Model 1 - what the games themselves send). The bytes are queued and fed one a frame.
 local midiq, midi, midich = {}, nil, 0xad
 for _, e in ipairs(sp and sp.map.entries or {}) do
   local nm = e.write and e.write.name or ''
-  if nm:match('model2_serial_w') and not midi then midi = function(b) sp:write_u32(e.address_start, b) end; latch = e.address_start; wide = false end
+  if nm:match('model2_serial_w') and not midi then midi = function(b) if e.address_start == 0x1c80000 then sp:write_u16(e.address_start, b) else sp:write_u32(e.address_start, b) end end     -- (a word there: the next one is the serial chip's control register)
+   ; latch = e.address_start; wide = false end
   if nm:match('model3_sound_w') and not midi then midi = function(b) sp:write_u8(e.address_start, b) end; latch = e.address_start; wide = false end
   -- Model 1: the same driver, reached through a serial port (an i8251) to the sound board; its music goes on channel E
   if nm:match('i8251_device::write') and m.devices[":m1uart"] and not midi then midi = function(b) sp:write_u8(e.address_start, b) end; latch = e.address_start; wide = false; midich = 0xae end
+  -- Model 2's first boards (Daytona USA, Virtua Cop, Desert Tank) carry the Model 1 sound board: same messages, its own serial port
+  if nm:match('i8251_device::write') and m.devices[":m1audio"] and not midi then midi = function(b) sp:write_u8(e.address_start, b) end; latch = e.address_start; wide = false; midich = 0xae end
 end
 if midi then send = function(c) for _, b in ipairs({ midich, 0x10, c & 0xff }) do table.insert(midiq, b) end end end
-DD_MIDI = midi and emu.add_machine_frame_notifier(function() if #midiq > 0 then midi(table.remove(midiq, 1)) end end)
+-- (Virtua Racing's driver is an earlier one: a program change on channel 1 is a piece of music)
+if midi and game:match('^vr') and src:match('model1') then send = function(c) for _, b in ipairs({ 0xc0, c & 0x7f }) do table.insert(midiq, b) end end end
+-- (these take their own message: INDY 500's music is AE 01 nn, Manx TT's A0 10 nn, Sega Rally's AE 10 nn)
+local m2own = { srallyc = { 0xae, 0x10 }, indy500 = { 0xae, 0x01 }, manxtt = { 0xa0, 0x10 } }
+local own = midi and (m2own[game] or m2own[par])
+if own then send = function(c) for _, b in ipairs({ own[1], own[2], c & 0xff }) do table.insert(midiq, b) end end end
+-- boards with Sega's Digital Sound Board play their music as MPEG audio from it: AF 6F nn is the piece (0 stops), AF 01 vv and
+-- AF 03 vv the volumes. It wants a message's bytes close together, so they're sent a few milliseconds apart
+local dsb = midi and (m.devices[":dsbz80"] or m.devices[":dsb2"])
+if dsb then
+  local up = false
+  local two = m.devices[":dsb2"] ~= nil          -- (the second version of the board: AE 10 nn, and 0 for nothing)
+  send = function(c)
+    if not up and not two and src:match('model3') then for _, b in ipairs({ 0, 0, 0, 0x40, 0x4e, 0x37 }) do sp:write_u8(latch + 4, b) end end
+    local l = up and {} or { 0xaf, 0x01, 0x50, 0xaf, 0x03, 0x40 }; up = true
+    if two then l = {} end
+    for _, b in ipairs(two and { 0xae, 0x10, c & 0xff } or { 0xaf, 0x6f, c & 0xff }) do l[#l + 1] = b end; for _, b in ipairs(l) do table.insert(midiq, b) end
+  end
+  DD_NORESET = true; DD_STOP = 0
+  -- (Model 3: some games - Sega Rally 2, Daytona USA 2 - never get as far as setting up the serial chip in MAME, so it's done for them)
+  if src:match('model3') and two then DD_HELD = function() for _, b in ipairs({ 0, 0, 0, 0x40, 0x4e, 0x37 }) do sp:write_u8(latch + 4, b) end end end
+end
+-- (Model 3 without the MPEG board: the linked cabinets - Le Mans 24, Virtual On 2 - wait for the other machines and never set it up either.
+-- These also start with their volume down, and their piece 0 isn't silence: it blocks what comes after, so it's never sent)
+local m3own = { lemans24 = true, dirtdvls = true, skichamp = true, von2 = true, lamachin = true }
+if midi and src:match('model3') and (m3own[game] or m3own[par]) then
+  DD_NOSTOP = true
+  send = function(c) for _, b in ipairs({ 0xad, 0x01, 0x7f, 0xad, 0x10, c & 0xff }) do table.insert(midiq, b) end end
+end
+if midi and src:match('model3') and not dsb then DD_HELD = function() for _, b in ipairs({ 0, 0, 0, 0x40, 0x4e, 0x37 }) do sp:write_u8(latch + 4, b) end end end
+local feeding = false
+DD_MIDI = midi and emu.add_machine_frame_notifier(function()
+  if #midiq == 0 then return end
+  if not dsb then midi(table.remove(midiq, 1)) return end
+  if feeding then return end
+  feeding = true
+  coroutine.wrap(function() while #midiq > 0 do midi(table.remove(midiq, 1)); emu.wait(0.003) end; feeding = false end)()
+end)
 -- IGS PGM2: no sound CPU - the ARM drives a YMZ774, whose own sequencers play the music from its sound ROM. A piece is started
 -- the way the games do it: page 1, sequencer 7's volume and pan, its sequence number (2 bytes), then its start bit; 57 00 stops it.
 for _, e in ipairs(sp and sp.map.entries or {}) do
@@ -488,11 +852,13 @@ end
 -- silencing the sound board between pieces: the boards' own stop commands where known (Neo Geo 03, CP System F0); otherwise
 -- the sound CPU's program is restarted from 0 (its start-up code quiets the chips), then 00 is sent
 local acpu = m.devices[":audiocpu"] or m.devices[":soundcpu"]
-local STOP = (latch == 0x320000) and 0x03 or (latch == 0x800180 and 0xf0 or YMZ_STOP)
+local STOP = DD_STOP or ((latch == 0x320000) and 0x03 or (latch == 0x800180 and 0xf0 or YMZ_STOP))
 if not STOP and ${opt.stop > 0 ? opt.stop | 0 : 0} > 0 then STOP = ${opt.stop > 0 ? opt.stop | 0 : 0} end      -- M1's stop code for the board
 local function silence()
+  if DD_NOSTOP then return end
   if STOP then send(STOP) return end
-  if acpu and acpu.state and acpu.state["PC"] then
+  -- (not on Taito's TC0140SYT / PC060HA: restarting the Z80 breaks its handshake with the chip, and nothing plays after)
+  if acpu and acpu.state and acpu.state["PC"] and latchName ~= 'tc0140syt' and not DD_NORESET then
     acpu.state["PC"].value = 0
     if acpu.state["IFF1"] then acpu.state["IFF1"].value = 0; acpu.state["IFF2"].value = 0 end
   end
@@ -506,8 +872,30 @@ local function fields(token)
   return out
 end
 local function set(list, on) for _, f in ipairs(list) do f:set_value(on and 1 or 0) end end
-local function hold() if dbg then dbg:command("suspend :maincpu") end; DD_YMZ_HELD = true end
-local function kick() if wd then sp:write_u8(wd, 0) end end
+local function hold() if DD_HELD then DD_HELD() end; if dbg and cpu then dbg:command("suspend " .. cpu.tag) end; DD_YMZ_HELD = true end
+-- (the older TC0040IOC resets it on a read of its second register instead)
+local wdread
+for _, e in ipairs(sp and sp.map.entries or {}) do
+  local rn = e.read and (e.read.name or '') or ''
+  if not wd and not wdread and rn:match('tc0040ioc_device::read') then wdread = (sp.data_width >= 16) and ((e.address_start & ~1) + 3) or (e.address_start + 1) end
+  if not wd and not wdread and rn:match('watchdog_timer_device::reset%d*_r') then wdread = e.address_start end
+end
+-- (or it's on the I/O ports: Bally/Midway's MCR boards, among others)
+local wdio, wdioread
+if not wd and not wdread and iosp then
+  for _, e in ipairs(iosp.map.entries) do
+    if not wdio and (e.write and e.write.name or ''):match('watchdog') then wdio = e.address_start end
+    if not wdioread and (e.read and e.read.name or ''):match('watchdog') then wdioread = e.address_start end
+  end
+end
+-- (Taito F3: the first byte of its control block)
+if DD_F3 and not wd and src:match('taito_f3') then wd = 0x4a0000 end
+-- (the V-unit's is a bit of its control register, beside the sound board's reset: it wants to see it change)
+local function kick() if DD_KICK then DD_KICK() end; if DD_VUNIT then DD_VUNIT = DD_VUNIT ~ 0x208; sp:write_u32(0x994000, 0xffffffff ~ DD_VUNIT) end; if wdio then iosp:write_u8(wdio, 0) end; if wdioread then iosp:read_u8(wdioread) end; if wd then if wdw then sp:write_u16(wd, 0) else sp:write_u8(wd, 0) end end; if wdread then sp:read_u8(wdread) end end
+-- frames of booting before the board is taken over (some boards' sound programs start late: System 18 needs ~25 s)
+BOOT = ${(opt.boot | 0) || 600}
+if src:match('segas18') then BOOT = math.max(BOOT, 1500) end
+if latchName == 'galaga' or latchName == 'ns1' then BOOT = math.max(BOOT, 900) end
 if dbg then dbg:command("go") end
 say(string.format("latch %s %s", latch and string.format("%x", latch) or "none", wide and "word" or "byte"))
 `;
@@ -516,19 +904,20 @@ say(string.format("latch %s %s", latch and string.format("%x", latch) or "none",
   // mode 'track': boot, hold the main CPU, send one sound code (code) and record it.
   // mode 'scan': boot, hold the main CPU, try every sound code and report when each was sent (the app measures the result).
   luaScript(mode, opt = {}) {
-    const common = this.luaCommon(opt), BOOT = 600;
+    const common = this.luaCommon(opt);
     if (mode === 'track') return common + `
 local n, sent = 0, false
 DD_SUB = emu.add_machine_frame_notifier(function()
   n = n + 1
   if n == 2 and dbg then dbg:command("go") end
-  if n == ${BOOT} then hold() end
-  if n >= ${BOOT} then kick() end
-  if latch and n == ${BOOT + 30} then silence() end
-  ${opt.drive && opt.drive.seven ? `if latch and n == ${BOOT + 40} then send(7) end` : ''}
-  ${opt.drive && opt.drive.lead ? `if latch and n == ${BOOT + 59} then send(${opt.drive.lead | 0}) end` : ''}
-  if latch and n == ${BOOT + 60} then send(${opt.code | 0}); say(string.format("start %.4f", now())) end
-  if not latch and n == ${BOOT + 60} then say("nolatch") end
+  if n == BOOT + (DD_LATE or 0) then hold() end
+  if n >= BOOT then kick() end
+  if latch and n == (BOOT + 30) then silence() end
+  ${opt.drive && opt.drive.seven ? `if latch and n == (BOOT + 40) then send(7) end` : ''}
+  ${opt.drive && opt.drive.pre ? opt.drive.pre.map((c, i, a) => `if latch and n == (BOOT + ${58 - 2 * (a.length - 1 - i)}) then send(${c | 0}) end`).join('\n  ') : ''}
+  ${opt.drive && opt.drive.lead ? `if latch and n == (BOOT + 59) then send(${opt.drive.lead | 0}) end` : ''}
+  if latch and n == (BOOT + 60) then send(${opt.code | 0}); say(string.format("start %.4f", now())) end
+  if not latch and n == (BOOT + 60) then say("nolatch") end
 end)
 `;
     if (mode === 'scan') return common + `
@@ -537,14 +926,14 @@ local n, idx, PER = 0, 1, ${opt.per || 330}
 DD_SUB = emu.add_machine_frame_notifier(function()
   n = n + 1
   if n == 2 and dbg then dbg:command("go") end
-  if n == ${BOOT} then hold(); if not latch then say("nolatch") end end
-  if n >= ${BOOT} then kick() end
-  if latch and n >= ${BOOT + 60} and idx <= #CODES then
-    local k = (n - ${BOOT + 60}) % PER
+  if n == BOOT then hold(); if not latch then say("nolatch") end end
+  if n >= BOOT then kick() end
+  if latch and n >= (BOOT + 60) and idx <= #CODES then
+    local k = (n - (BOOT + 60)) % PER
     if k == 0 then silence() end
     if k == 30 then local c = CODES[idx]; say(string.format("code %d %.4f", c, now())); send(c); idx = idx + 1 end
   end
-  if latch and idx > #CODES and (n - ${BOOT + 60}) % PER == PER - 1 then say("scandone") end
+  if latch and idx > #CODES and (n - (BOOT + 60)) % PER == PER - 1 then say("scandone") end
 end)
 `;
     return common + `
@@ -565,15 +954,21 @@ DD_SUB = emu.add_machine_frame_notifier(function()
 end)
 `;
   }
-  cacheFile(name, mode, secs) { return path.join(this.dir, 'audio', `${name}-${mode}-${secs}.wav`); }
+  // (tracks recorded before the Midway / Konami sound-command fix were often silence: they're named apart, so they're made again)
+  cacheFile(name, mode, secs) { return path.join(this.dir, 'audio', `${name}-${mode}-${secs}${/^t[0-9a-f]+$/.test(mode) ? '-3' : ''}.wav`); }
 
   // ROM sets made for another MAME version: a set dumped when MAME's "scud" was what it now calls "scudau" holds the other
   // revision's files under the parent's name. MAME is asked once (-verifyroms) whether the set is whole; if it isn't, each
   // other version of the game (the parent and its clones) is tried, and the first one the files make whole is run instead.
   async runAs(name, eng, rompath) {
     const j = this.load(), g = j.games[name]; if (!g) return name;
-    if (typeof g.runAs === 'string') return g.runAs || name;          // '' = the set is whole as it is (null, from older copies: ask again)
-    const ok = sys => new Promise(res => execFile(eng.path, ['-verifyroms', sys, '-rompath', rompath], { windowsHide: true, env: this.env(eng.path), timeout: 60000, maxBuffer: 1 << 22 },
+    if (typeof g.runAs === 'string') return g.runAs || name;          // '' = the set is whole as it is (null, from older copies: ask again); chosen by hand: as chosen
+    // (repaired before, and nothing has changed since: the set's file, MAME)
+    if (g.repair && g.repair.sig === this.setSig(g, eng) && g.repair.level !== 'gone' && (g.repair.made || []).every(f => fs.existsSync(path.join(this.dir, 'repaired', f)))) return name;
+    // (asked about your own files only: counting the ones ROM repair made up, a repaired set looked whole the next time, and how
+    // it has to be driven - its sound board alone, say - was forgotten)
+    const own = rompath.split(';').filter(d => d !== path.join(this.dir, 'repaired')).join(';');
+    const ok = sys => new Promise(res => execFile(eng.path, ['-verifyroms', sys, '-rompath', own], { windowsHide: true, env: this.env(eng.path), timeout: 60000, maxBuffer: 1 << 22 },
       (err, out) => res(/is (good|best available)/.test(String(out || '')))));
     let as = null, whole = true;
     if (!(await ok(name))) {
@@ -584,8 +979,53 @@ end)
     }
     // remembered only once it's settled: a set that nothing makes whole yet is asked about again next time (a missing BIOS or
     // board file may have been added since)
-    const j2 = this.load(); if (j2.games[name] && (whole || as)) { j2.games[name].runAs = as || ''; this.save(j2); }
+    const j2 = this.load(); if (j2.games[name] && (whole || as)) { j2.games[name].runAs = as || ''; delete j2.games[name].repair; this.save(j2); }
+    if (!whole && !as) await this.repairSet(name, eng);
     return as || name;
+  }
+  // (with the ROM folders' own dates: a BIOS or board file put in since changes them, and the repair is done again with it)
+  setSig(g, eng) {
+    try {
+      const s = fs.statSync(g.path), at = [...new Set([path.dirname(g.path), ...(this.load().romDirs || [])])].map(d => { try { return Math.round(fs.statSync(d).mtimeMs); } catch { return 0; } });
+      return `r2:${s.size}:${Math.round(s.mtimeMs)}:${eng.version}:${at.join()}`;      // (r2: repairs done before spare BIOS files were left out are done again)
+    } catch { return ''; }
+  }
+  // everywhere MAME looks for a game's files (the last: what ROM repair made up for)
+  romPath(g, j = this.load()) { return [...new Set([path.dirname(g.path), ...(j.romDirs || []), this.supportDir(), path.join(this.dir, 'repaired')])].join(';'); }
+  // a set MAME won't start as it is: made up for (see romrepair.js), and what was done kept with the game. A set that can't be
+  // repaired stops here, with why (and is looked at again next time: a full copy may have been put in since)
+  async repairSet(name, eng) {
+    const { RomRepair, explain } = require('./romrepair'), j = this.load(), g = j.games[name]; if (!g) return null;
+    this.repairer = this.repairer || new RomRepair({ dir: this.dir, log: this.log });
+    let r = null; try { r = await this.repairer.repair(name, eng.path, this.env(eng.path), [path.dirname(g.path), ...(j.romDirs || []), this.supportDir()]); } catch (e) { this.log('arcade repair:', name, e.message); return null; }
+    const j2 = this.load(); if (j2.games[name]) { j2.games[name].repair = { sig: this.setSig(g, eng), level: r.level, borrowed: r.borrowed, older: r.older, blank: r.blank, lost: r.level === "gone" ? r.lost : undefined, made: r.made, thin: r.thin, have: r.have, want: r.want }; this.save(j2); }
+    if (r.level === 'gone') { const e = new Error(explain(r, (this.info(name) || {}).title || name)); e.romGone = true; throw e; }
+    return r;
+  }
+
+  // the versions of a game MAME knows (its parent set and every clone: regions, revisions, bootlegs), for "Run this ROM set as"
+  versions(name) {
+    const db = this.db(), j = this.load(), g = j.games[name]; if (!db[name]) return { list: [], runAs: null };
+    const root = db[name][4] || name;
+    const list = [root, ...Object.keys(db).filter(k => db[k][4] === root)].filter(k => db[k]).map(k => ({ name: k, title: db[k][0], year: db[k][1], onShelf: !!j.games[k] }));
+    return { list, runAs: g ? (typeof g.runAs === 'string' ? g.runAs : null) : null, manual: !!(g && g.runAsManual) };
+  }
+  // run this set as another version (as: a set name; '' = as it is; null = automatic: MAME is asked which one the files make whole).
+  // MAME checks the files first; the board's recordings so far are thrown away, since they were made with the other version
+  async setRunAs(name, as) {
+    const j = this.load(), g = j.games[name]; if (!g) throw new Error('Not in the arcade library');
+    let ok = null;
+    if (as) {
+      const eng = await this.engine(); if (!eng) throw new Error('MAME was not found (Settings > Arcade)');
+      const rompath = this.romPath(g, j);
+      const out = await new Promise(res => execFile(eng.path, ['-verifyroms', as, '-rompath', rompath], { windowsHide: true, env: this.env(eng.path), timeout: 60000, maxBuffer: 1 << 22 }, (e, o) => res(String(o || ''))));
+      ok = /is (good|best available)/.test(out);
+    }
+    const j2 = this.load(), g2 = j2.games[name];
+    if (as === null) { delete g2.runAs; delete g2.runAsManual; } else { g2.runAs = as === name ? '' : as; g2.runAsManual = true; }
+    this.save(j2);
+    const d = path.join(this.dir, 'audio'); try { for (const f of fs.readdirSync(d)) if (f.startsWith(name + '-')) try { fs.unlinkSync(path.join(d, f)); } catch {} } catch {}
+    return { ok };
   }
 
   // MAME with the options every run shares
@@ -593,15 +1033,21 @@ end)
     const j = this.load(), g = j.games[name]; if (!g) throw new Error('Not in the arcade library');
     const eng = await this.engine(); if (!eng) throw new Error('The arcade sound engine (MAME) was not found. It is bundled with release builds; for a development copy put it in vendor/mame, or choose mame in Settings > Arcade.');
     await this.support(name).catch(e => this.log('arcade: support', e.message));
-    const rompath = [...new Set([path.dirname(g.path), ...(j.romDirs || []), this.supportDir()])].join(';');
+    const rompath = this.romPath(g, j);
     const work = path.join(this.dir, 'work'); fs.mkdirSync(work, { recursive: true });
     const luaFile = path.join(work, `drive-${process.pid}-${this.nextId}-${this._lf = (this._lf || 0) + 1}.lua`); fs.writeFileSync(luaFile, lua);
     const sys = await this.runAs(name, eng, rompath);
     const args = [sys, '-rompath', rompath, '-video', 'none', '-sound', 'none', '-wavwrite', wav, '-seconds_to_run', String(seconds), '-nothrottle', '-skip_gameinfo',
       '-samplerate', String(RATE), '-noreadconfig', '-nvram_directory', path.join(work, 'nvram'), '-cfg_directory', path.join(work, 'cfg'), '-state_directory', path.join(work, 'sta'),
       '-snapshot_directory', path.join(work, 'snap'), '-diff_directory', path.join(work, 'diff'), '-homepath', work, '-autoboot_script', luaFile, ...extra];
+    // MAME records to its own file; the deck's stereo copy (wav) is kept up to date from it (see wavFollower)
+    const raw = wav + '.mame.wav', wi = args.indexOf('-wavwrite'); args[wi + 1] = raw;
     this.log('arcade: mame', eng.path, args.join(' '));
+    const follow = wavFollower(raw, wav), tick = setInterval(follow.step, 100);
     const p = spawn(eng.path, args, { windowsHide: true, env: this.env(eng.path), cwd: work });
+    // (registered before any caller's, so the stereo copy is complete when theirs run)
+    p.on('close', () => { clearInterval(tick); follow.finish(); const f = follow.info(); if (f && f.ch !== 2) this.log('arcade: MAME wrote', f.ch, 'channel(s) - mixed to stereo'); });
+    p.on('error', () => { clearInterval(tick); follow.finish(); });
     p.luaFile = luaFile; p.engine = eng;
     return p;
   }
@@ -612,21 +1058,38 @@ end)
   // The game is watched once, in a quick silent run of its boot and attract mode, and what it does is kept with the game.
   async neoDrive(name) {
     const j = this.load(), g = j.games[name]; if (!g) return {};
-    if (g.neoDrive) return g.neoDrive;
+    if (g.neoDrive4) return g.neoDrive4;
     const work = path.join(this.dir, 'work'); fs.mkdirSync(work, { recursive: true });
     const wav = path.join(work, `setup-${process.pid}-${Date.now()}.wav`);
-    const lua = `local m = manager.machine
+    // (only bytes sent just before a code from the game's own music list count as a lead-in: sound effects have theirs too)
+    const m1 = this.m1For(name) || {}, music = ((m1.tracks || []).filter(t => t[3] === 'music').map(t => t[0] & 0xff)).filter(c => c > 3);
+    const lua = `local MUSIC, HAVE = {${music.map(c => `[${c}]=true`).join(',')}}, ${music.length > 0}
+local m = manager.machine
 local sp = m.devices[":maincpu"].spaces["program"]
 local n, seen3, music, seven = 0, false, false, false
 local lastc, lastn, lead = nil, -9, {}
+local hist, pre = {}, nil       -- (Super Dodge Ball turns its music volume up, F8 70, before each piece)
+-- when the game itself takes over the sound program: its first reset (03) after the BIOS's slot switch (02). Taking the
+-- board over before then leaves the BIOS's own sound program running, which only knows the boot jingle.
+local seen2, ready, last3 = false, 0, -99
 local function out(s) print("DD:" .. s); io.stdout:flush() end
 DD_TAP = sp:install_write_tap(0x320000, 0x320001, "ddsetup", function(off, data, mask)
   local c = ((mask & 0xff00) ~= 0) and ((data >> 8) & 0xff) or (data & 0xff)
+  if c == 2 then seen2 = true end
   if c == 1 or c == 2 then return end                               -- the BIOS's slot-switch commands
+  if c == 3 and seen2 and ready == 0 then ready = n end
+  if c == 7 and n - last3 <= 40 then seven = true end                 -- a 07 straight after a reset: this driver wants it first
+  if c == 3 then last3 = n end
   if c == 3 then seen3 = true
   elseif seen3 and not music and c == 7 then seven = true
   elseif seen3 and c >= 0x10 then music = true end
-  if lastc and lastc >= 0xf0 and c < 0xf0 and c >= 0x04 and n - lastn <= 2 then lead[lastc] = (lead[lastc] or 0) + 1 end
+  if lastc and lastc >= 0xf0 and c < 0xf0 and c >= 0x04 and n - lastn <= 2 and (not HAVE or MUSIC[c]) then lead[lastc] = (lead[lastc] or 0) + 1 end
+  if HAVE and MUSIC[c] and not pre then
+    local i, at, l = #hist, n, {}
+    while i > 0 and at - hist[i][2] <= 3 and hist[i][1] ~= 3 and not MUSIC[hist[i][1]] do table.insert(l, 1, hist[i][1]); at = hist[i][2]; i = i - 1 end
+    if #l >= 2 and #l <= 6 and l[1] >= 0xf0 then pre = table.concat(l, '.') end
+  end
+  hist[#hist + 1] = { c, n }; if #hist > 12 then table.remove(hist, 1) end
   lastc, lastn = c, n
 end)
 DD_SUB = emu.add_machine_frame_notifier(function()
@@ -634,7 +1097,7 @@ DD_SUB = emu.add_machine_frame_notifier(function()
   if n == 3000 then
     local best, bn = 0, 0
     for k, v in pairs(lead) do if v > bn then best, bn = k, v end end
-    out(string.format("drive %d %d", seven and 1 or 0, bn >= 1 and best or 0)); m:exit()
+    out(string.format("drive %d %d %d %s", seven and 1 or 0, bn >= 1 and best or 0, ready, pre or '-')); m:exit()
   end
 end)
 `;
@@ -643,12 +1106,23 @@ end)
       const p = await this.mame(name, lua, 60, wav);
       found = await new Promise(res => {
         let buf = '', t = setTimeout(() => { try { p.kill(); } catch {} res(null); }, 90000);
-        p.stdout.on('data', d => { buf += d; const m = buf.match(/DD:drive (\d) (\d+)/); if (m) { clearTimeout(t); res({ seven: m[1] === '1', lead: +m[2] || 0 }); } });
+        p.stdout.on('data', d => { buf += d; const m = buf.match(/DD:drive (\d) (\d+) (\d+) ([\d.]+|-)/); if (m) { clearTimeout(t); res({ seven: m[1] === '1', lead: m[4] === '-' ? +m[2] || 0 : 0, pre: m[4] === '-' ? undefined : m[4].split('.').map(Number), boot: +m[3] ? +m[3] + 120 : 0 }); } });
         p.on('close', () => { clearTimeout(t); try { fs.unlinkSync(p.luaFile); } catch {} res(null); });
       });
     } catch (e) { this.log('arcade: neo drive', e.message); }
     try { fs.unlinkSync(wav); } catch {}
-    if (found) { const j2 = this.load(); if (j2.games[name]) { j2.games[name].neoDrive = found; this.save(j2); } }
+    // Data East's Neo Geo driver (Magical Drop II, Street Hoop) takes 16 just before a piece of music, 18 before a sound effect
+    if (found && (m1.stop | 0) === 22) { found.lead = 22; found.seven = false; }
+    if (found) { const j2 = this.load(); if (j2.games[name]) { j2.games[name].neoDrive4 = found; this.save(j2); } }
+    // (a run of bytes before the first piece isn't always all lead-in: Over Top wants only the first, FC, and stays silent with
+    // the sound effects after it. So it's tried, then its first byte alone, then none)
+    if (found && found.pre && music.length) {
+      const quiet = async () => { for (const c of music.slice(0, 2)) { const r = await this.listen(name, { track: c, seconds: 8 }); if (r.heard >= 1) return false; } return true; };
+      const put = d => { const j3 = this.load(); if (j3.games[name]) { j3.games[name].neoDrive4 = d; this.save(j3); } };
+      const ways = [found, { ...found, pre: undefined, lead: found.pre[0] }, { ...found, pre: undefined }]; let ok = null;
+      for (const w of ways) { put(w); if (!(await quiet())) { ok = w; break; } }
+      if (ok) found = ok; else put(found);
+    }
     return found || {};
   }
   whyFailed(err, title) {
@@ -685,6 +1159,8 @@ end)
     const want = new Set([name, inf.parent, inf.title, inf.title.split(/ [-:(]/)[0]].filter(Boolean).map(norm));
     const sets = fs.readdirSync(dir).filter(f => /\.(zip|7z)$/i.test(f) || fs.statSync(path.join(dir, f)).isDirectory());
     for (const f of sets) if (want.has(norm(f))) return path.join(dir, f);
+    // (named the way the archives do: "Capcom vs. SNK [Millennium Fight 2000 Pro] (Naomi)(2000)(Capcom)[DC].7z")
+    const root = inf.parent || name; for (const f of sets) { const a = /\(naomi|\(atomiswave/i.test(f) && this.aicaGame(f); if (a && a.set === root) return path.join(dir, f); }
     // otherwise by the game named in the files' own tags (read once per set and remembered)
     this._dsfIdx = this._dsfIdx || {};
     const PSF = require('./psf');
@@ -698,28 +1174,50 @@ end)
     }
     return null;
   }
+  // the NAOMI or Atomiswave game a title stands for, however it's written: { set, atomiswave, naomi2 }, or null. "Crazy Taxi (Naomi)(1999)(Sega)[DC]",
+  // "Virtua Fighter 4 (Naomi 2)", "Giant Gram - Zen Nihon Pro Wres 2 In Nihon Budoukan"; "Salary Man Kintarou" is MAME's "Net@Select:
+  // Salaryman Kintaro". The numbers in the two have to agree: a sequel is another game
+  aicaGame(title) {
+    const norm = x => String(x || '').toLowerCase().replace(/\.(zip|7z)$/i, '').replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/&/g, ' and ').replace(/\b(the|deluxe|featuring .*|ver)\b/g, ' ').replace(/[^a-z0-9]+/g, ''), num = s => s.replace(/\D/g, '');
+    if (!this._aica) { this._aica = []; for (const [n, e] of Object.entries(this.db())) { const aw = e[3] === 'atomiswave'; if (!(aw || (e[5] || []).includes('Yamaha AICA'))) continue; const t = String(e[0]).replace(/\([^)]*\)/g, ' '); this._aica.push({ set: e[4] || n, clone: e[4] ? 0.99 : 1, atomiswave: aw, names: [...new Set([t, ...t.split(/\s+\/\s+/), t.split(/ [-(]|: /)[0], t.replace(/^.*?[:@]\s*/, '')].map(norm).filter(x => x.length > 2))] }); } }
+    const raw = String(title || '').replace(/\.(zip|7z)$/i, ''), full = norm(raw), short = norm(raw.split(/ - |: | \[/)[0]), other = norm((/\[([^\]]{6,})\]/.exec(raw) || [])[1]), hits = this._aicaHit = this._aicaHit || new Map(), id = raw.toLowerCase(); if (hits.has(id)) return hits.get(id);
+    const marked = /\((naomi|atomiswave)/i.test(raw);                    // (said to be one of theirs: then a looser likeness will do)
+    const bigrams = x => { const m = new Map(); for (let i = 0; i < x.length - 1; i++) { const b = x.slice(i, i + 2); m.set(b, (m.get(b) || 0) + 1); } return m; };
+    const dice = (a, b) => { const A = bigrams(a), B = bigrams(b); let both = 0, n = 0; for (const [k, v] of A) { both += Math.min(v, B.get(k) || 0); n += v; } for (const v of B.values()) n += v; return n ? 2 * both / n : 0; };
+    let best = null, score = marked ? 0.7 : 0.8; const see = (g, s) => { if (s * g.clone > score) { score = s * g.clone; best = g; } };
+    if (full.length > 2) for (const g of this._aica) g.names.forEach((n, i) => {
+      const k = 1 - i / 100; if (n === other) see(g, 2.2 * k); if (n === full) see(g, 2 * k); else if (short.length > 3 && n === short && num(full).startsWith(num(n))) see(g, 1.5 * k);
+      else if (num(n) === num(full)) see(g, Math.max(dice(n, full) * 0.999, marked && short.length > 5 && (n.endsWith(short) || n.startsWith(short)) ? 0.75 : 0));
+    });
+    const hit = best ? { set: best.set, atomiswave: best.atomiswave, naomi2: this.info(best.set).naomi2 } : null; hits.set(id, hit); return hit;
+  }
   // which game a music set is: by the game named in its tags or its own file name, matched to a MAME title (exactly, or
-  // closely among the Atomiswave and NAOMI games - "Salary Man Kintarou" is MAME's "Net@Select: Salaryman Kintaro")
+  // closely among the Atomiswave and NAOMI games)
   musicSetGame(f) {
     const sn = require('./psf').sniffSet(f); if (!sn) return null;
     const norm = x => String(x || '').toLowerCase().replace(/\.(zip|7z)$/i, '').replace(/\(.*?\)|\[.*?\]/g, '')
       .replace(/[._-]+(emu|zophar|dsf|genh|rip|ost|vgm|music|soundtrack)\b/g, '').replace(/\b(the|emu|zophar|dsf)\b/g, '').replace(/[^a-z0-9]+/g, '');
     if (!this._titleIdx) {
-      this._titleIdx = new Map(); this._awTitles = [];
+      this._titleIdx = new Map();
       const aica = e => e[3] === 'atomiswave' || (e[5] || []).includes('Yamaha AICA');      // the boards DSF sets come from
       for (const [n, e] of Object.entries(this.db())) {
-        const t = norm(e[0]), main = norm(String(e[0]).split(/ [-(]/)[0]), tail = norm(String(e[0]).replace(/^.*?[:@]\s*/, ''));
+        const t = norm(e[0]), main = norm(String(e[0]).split(/ [-(]/)[0]);
         for (const k of [t, main]) { const was = this._titleIdx.get(k); if (k && (!was || (!e[4] && this.db()[was][4]) || (aica(e) && !aica(this.db()[was])))) this._titleIdx.set(k, n); }
-        if (aica(e) && !e[4]) this._awTitles.push([n, t, tail, norm(String(e[0]).split(':')[0])]);     // ...and the name before a subtitle
       }
     }
     const keys = [sn.game, path.basename(f)].filter(Boolean).map(norm).filter(Boolean);
     for (const k of keys) { const hit = this._titleIdx.get(k); if (hit) return hit; }
-    const bigrams = x => { const m = new Map(); for (let i = 0; i < x.length - 1; i++) { const b = x.slice(i, i + 2); m.set(b, (m.get(b) || 0) + 1); } return m; };
-    const dice = (a, b) => { const A = bigrams(a), B = bigrams(b); let both = 0, n = 0; for (const [k, v] of A) { both += Math.min(v, B.get(k) || 0); n += v; } for (const v of B.values()) n += v; return n ? 2 * both / n : 0; };
-    let best = null, score = 0;
-    for (const k of keys) for (const [n, t, tail, pre] of this._awTitles) { const sc = Math.max(dice(k, t), dice(k, tail), dice(k, pre)); if (sc > score) { score = sc; best = n; } }
-    return score >= 0.8 ? best : null;
+    for (const k of [sn.game, path.basename(f)]) { const a = k && this.aicaGame(k); if (a) return a.set; } return null;
+  }
+  // a music set that has just been downloaded: onto the shelf, as the game it is (`name` when it was got for one in particular) - and that
+  // game's other versions here use it too, unless they have music already
+  addMusicSet(file, name) {
+    const j = this.load(), key = n => { const i = this.info(n); return (i && i.parent) || n; }, set = name && this.info(name) ? name : this.musicSetGame(file); if (!set) throw new Error('That is not a set of DSF music for a NAOMI or Atomiswave game Digi-Deck knows');
+    let tracks = []; tracks = require('./psf').listSet(file); if (!tracks.length) throw new Error('There is no DSF music in ' + path.basename(file));
+    const sound = { method: 'dsf', src: file, tracks, note: `${tracks.length} pieces from the music set ${path.basename(file)}`, scanned: Date.now() }, mine = Object.keys(j.games).filter(n => key(n) === key(set)); let added = 0;
+    if (!mine.length) { j.games[set] = { name: set, added: Date.now(), art: {}, ...this.recall(j, set), path: file, musicOnly: true, sound }; mine.push(set); added = 1; }
+    else for (const n of mine) { const g = j.games[n], has = g.sound && (g.sound.tracks || []).length; if (n !== name && has && !g.musicOnly) continue; if (n !== name && g.musicOnly && has && fs.existsSync(g.path)) continue; g.sound = sound; if (g.musicOnly) g.path = file; }
+    this.save(j); return { set: mine.includes(set) ? set : mine[0], added, tracks: tracks.length };
   }
   useDsf(name, src) {
     const tracks = require('./psf').listSet(src);
@@ -739,7 +1237,7 @@ end)
     await this.support(name).catch(() => {});
     const work = path.join(this.dir, 'work'); fs.mkdirSync(work, { recursive: true });
     const luaFile = path.join(work, `teach-${name}.lua`); fs.writeFileSync(luaFile, ST.luaTeach());
-    const rompath = [...new Set([path.dirname(g.path), ...(j.romDirs || []), this.supportDir()])].join(';');
+    const rompath = this.romPath(g, j);
     const p = spawn(eng.path, [name, '-rompath', rompath, '-window', '-skip_gameinfo', '-noreadconfig', '-nvram_directory', path.join(work, 'nvram'), '-cfg_directory', path.join(work, 'cfg-teach'),
       '-homepath', work, '-autoboot_script', luaFile], { env: this.env(eng.path), cwd: work });
     const log = []; let buf = '';
@@ -821,8 +1319,8 @@ end)
     { const d = this.findDsfSet(name); if (d) return this.useDsf(name, d); }
     { const r = this.stRoute(name); if (r) { await this.install(name, { onProgress }); return this.readSoundTest(name, r, { onProgress }); } }
     // Atomiswave: the sound program runs on the AICA's own ARM and takes no simple commands; its music comes from a DSF set
-    if (this.info(name).family === 'naomi') return { tracks: [], method: 'none', note: 'NAOMI music plays from a DSF set (the music ripped from the game - NAOMI, NAOMI 2 and Dreamcast rips all play here) - open one below, or put it in the DSF sets folder (Settings > Arcade). If the game has its own sound test, you can also teach it the way. Until then it plays in Game or Attract mode.' };
-    if (this.info(name).family === 'atomiswave') return { tracks: [], method: 'none', note: 'Atomiswave music plays from a DSF set (the music ripped from the game) - open one below, or put it in the DSF sets folder (Settings > Arcade). If the game has its own sound test, you can also teach it the way. Until then it plays in Game or Attract mode.' };
+    if (this.info(name).family === 'naomi') return { tracks: [], method: 'none', note: 'NAOMI music plays from a DSF set (the music ripped from the game - NAOMI, NAOMI 2 and Dreamcast rips all play here): find it online or open one below, or put it in the DSF sets folder (Settings > Arcade). If the game has its own sound test, you can also teach it the way. Until then it plays in Game or Attract mode.' };
+    if (this.info(name).family === 'atomiswave') return { tracks: [], method: 'none', note: 'Atomiswave music plays from a DSF set (the music ripped from the game): find it online or open one below, or put it in the DSF sets folder (Settings > Arcade). If the game has its own sound test, you can also teach it the way. Until then it plays in Game or Attract mode.' };
     await this.install(name, { onProgress });
     const similar = (a, b) => {
       if (!a || !b || a.length !== b.length || !a.length) return false;
@@ -924,11 +1422,14 @@ end)
       if (isTrack && snd0 && snd0.method === 'pgmcore') return this.playPgm(sess, emit, name, snd0, track, seconds, out + '.part');
       if (g0.musicOnly) { this.sessions.delete(id); throw new Error('Only the music set of this game is on the shelf, so it plays in Tracks mode. Add its ROM set for Game and Attract mode.'); } }
     await this.install(name);
+    // (an incomplete set is repaired first, since what's left of it decides how it's driven; one that can't be says so here)
+    { const g0 = this.load().games[name], eng = g0 && await this.engine(); if (eng) try { await this.support(name).catch(() => {}); await this.runAs(name, eng, this.romPath(g0)); } catch (e) { this.sessions.delete(id); throw e; } }
     const tmp = out + '.part'; try { fs.unlinkSync(tmp); } catch {}
     const snd = (this.load().games[name] || {}).sound, route = isTrack && snd && snd.method === 'soundtest' ? snd.route : null;
-    const boot = route ? ST.scanSeconds(route, [track], 0) : isTrack ? 12 : 0;      // seconds of boot (and menu) before the track starts
+    const boot = route ? ST.scanSeconds(route, [track], 0) : isTrack ? 30 : 0;      // seconds of boot (and menu) before the track starts (room for the slow ones, like System 18 at ~27 s; MAME is stopped when the piece is done anyway)
+    let neo = null;
     const p = route ? await this.mame(name, ST.luaSoundTest('track', route, { code: track }), seconds + boot, tmp)
-      : await this.mame(name, this.luaScript(isTrack ? 'track' : mode, { code: track, stop: ((this.m1For(name) || {}).stop) | 0, drive: isTrack && inf.family === 'neogeo' ? await this.neoDrive(name) : null }), seconds + boot, tmp, isTrack ? ['-debug', '-debugger', 'none'] : []);
+      : await this.mame(name, this.luaScript(isTrack ? 'track' : mode, { code: track, solo: ((this.load().games[name] || {}).repair || {}).level === 'sound', stop: ((this.m1For(name) || {}).stop) | 0, drive: isTrack && inf.family === 'neogeo' ? (neo = await this.neoDrive(name)) : null, boot: neo && neo.boot > 600 ? neo.boot : 0 }), seconds + boot, tmp, isTrack ? ['-debug', '-debugger', 'none'] : []);
     sess.proc = p;
     let err = '', buf = '';
     p.stdout.on('data', d => {
@@ -936,6 +1437,7 @@ end)
         const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
         const m = line.match(/^DD:start ([\d.]+)/); if (m) sess.skip = WAV_HEAD + Math.floor(+m[1] * RATE) * 4;
         if (line === 'DD:nolatch') { sess.nolatch = true; try { p.kill(); } catch {} }
+        const lm = line.match(/^DD:latch (.*)/); if (lm) sess.latch = lm[1];
       }
       err += d; if (err.length > 8000) err = err.slice(-8000);
     });
@@ -1190,8 +1692,114 @@ end)
     s.closed = true; clearTimeout(s.timer); if (s.proc) try { s.proc.kill(); } catch {}
     this.sessions.delete(id); return true;
   }
+  // ---- the sound check: every game on the shelves played for a moment and listened to, with a report of what made no sound
+  // (arcade/sound-check.json, and a readable arcade/sound-check.txt). Games that played on this MAME are skipped next time, so
+  // after a fix only the silent ones are tried again.
+  checkFile(ext) { return path.join(this.dir, 'sound-check.' + ext); }
+  // play one piece (or Game mode) and measure it: seconds that had sound in them (a steady level, like a DAC resting at
+  // a fixed value, doesn't count), with what MAME said if it failed
+  listen(name, { track = null, mode = 'game', seconds = 30, wall = 240000 } = {}) {
+    return new Promise(res => {
+      let heard = 0, total = 0, peak = 0, err = null, id = null, done = false, latch = null; const env = [];
+      const finish = () => {
+        if (done) return; done = true; clearTimeout(t);
+        if (id !== null) { const s = this.sessions.get(id); if (s && s.latch) latch = s.latch; if (s && s.nolatch) err = err || 'no sound-command register found'; this.stop(id); }
+        res({ heard: +heard.toFixed(1), listened: +total.toFixed(1), peak, error: err, latch, env });
+      };
+      const sender = { isDestroyed: () => false, send: (_c, m) => {
+        if (done) return;
+        if (m.error) { err = m.error; return finish(); }
+        if (m.pcm) {
+          const b = m.pcm, frames = b.length >> 2, blk = RATE / 10;
+          for (let f0 = 0; f0 < frames; f0 += blk) {
+            const n = Math.min(blk, frames - f0); let sum = 0, sq = 0;
+            for (let i = 0; i < n; i++) { const o = (f0 + i) * 4, v = (b.readInt16LE(o) + b.readInt16LE(o + 2)) / 2; sum += v; sq += v * v; }
+            const mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean)); if (sd > peak) peak = Math.round(sd); env.push(Math.round(sd));
+            total += n / RATE; if (sd > 120) heard += n / RATE;
+          }
+          if (total >= seconds) finish();
+        }
+        if (m.end) finish();
+      } };
+      const t = setTimeout(() => { err = err || 'took too long'; finish(); }, wall);
+      this.play(name, { mode, seconds, track, sender }).then(r => { id = r.id; if (done) this.stop(id); }).catch(e => { err = e.message; finish(); });
+    });
+  }
+  async checkOne(g) {
+    const inf = this.info(g.name) || {}, base = { title: g.title, family: inf.family || '', board: (g.m1 && g.m1.board) || '', at: new Date().toISOString() };
+    if (!g.exists) return { ...base, status: 'missing', note: 'ROM set not found where it was added from' };
+    const music = ((g.sound && g.sound.tracks) || []).filter(t => t.kind === 'music');
+    if (g.sound && g.sound.method !== 'none' && music.length) {
+      // the first piece, and if that's quiet (some are a short jingle, or a code that isn't music on this version) the second,
+      // one from the middle and the last
+      const tries = [...new Set([music[0], music[1], music[Math.floor(music.length / 2)], music[music.length - 1]].filter(Boolean))];
+      let last = null;
+      for (const t of tries) {
+        const r = await this.listen(g.name, { track: t.code, seconds: 25 }); last = { ...r, track: t.code, trackName: t.name, method: g.sound.method || 'latch' };
+        if (r.heard >= 1.5) {
+          // (a board that hums, or a game that has started itself over and is playing its attract mode, sounds the same whatever is
+          // asked for: another piece is tried, and it has to sound different)
+          const other = music.find(o => o.code !== t.code && !tries.slice(0, tries.indexOf(t)).includes(o));
+          if (other) { const b = await this.listen(g.name, { track: other.code, seconds: Math.min(12, r.listened) }); if (sameSound(r.env, b.env)) return { ...base, ...last, env: undefined, status: 'silent', mode: 'tracks', note: 'every track sounds the same, so the board is not taking commands' }; }
+          return { ...base, status: 'plays', mode: 'tracks', ...last, env: undefined };
+        }
+        if (r.error && !/took too long/.test(r.error)) break;
+      }
+      // (no luck with the track list: does the game make sound by itself?)
+      if (!last.error || /no sound-command register|could not be driven/i.test(last.error)) {
+        const r = await this.listen(g.name, { mode: 'game', seconds: 40 });
+        if (r.heard >= 4) return { ...base, status: 'game', mode: 'game', ...r, env: undefined, note: 'its tracks can\'t be picked, but the game itself plays' };
+      }
+      return { ...base, status: last.error ? 'error' : 'silent', mode: 'tracks', ...last, env: undefined };
+    }
+    if (g.musicOnly) return { ...base, status: 'skipped', note: 'music set only, with no track list' };
+    const r = await this.listen(g.name, { mode: 'game', seconds: 40 });
+    // (quiet when coins and buttons are pressed isn't always silent: some only get going when they're left alone. A start-up
+    // jingle isn't enough, so it listens for longer and wants more)
+    if (r.heard < 4 && !r.error) { const b = await this.listen(g.name, { mode: 'attract', seconds: 75 }); if (b.heard >= 12) return { ...base, status: 'game', mode: 'attract', ...b, env: undefined, note: 'plays in Attract mode' }; }
+    return { ...base, status: r.heard >= 4 ? 'plays' : r.error ? 'error' : 'silent', mode: 'game', note: 'no track list: tested in Game mode', ...r, env: undefined };
+  }
+  async soundCheck({ onProgress = () => {}, isCancelled = () => false, all = false, workers = 3 } = {}) {
+    const eng = await this.engine(); if (!eng) throw new Error('The arcade sound engine (MAME) was not found.');
+    let prev = {}; try { prev = JSON.parse(fs.readFileSync(this.checkFile('json'), 'utf8')); } catch {}
+    // (results from an earlier version of the check, or another MAME, are done again)
+    const results = (prev.results && prev.engine === eng.version && prev.check === CHECK) ? prev.results : {};
+    const games = this.list().filter(g => all || !results[g.name] || !['plays', 'game'].includes(results[g.name].status));
+    const out = { engine: eng.version, check: CHECK, started: new Date().toISOString(), results };
+    let i = 0, n = games.length, done = 0;
+    const write = () => { out.updated = new Date().toISOString(); try { fs.writeFileSync(this.checkFile('json'), JSON.stringify(out, null, 1)); fs.writeFileSync(this.checkFile('txt'), this.checkReport(out)); } catch (e) { this.log('arcade: sound check', e.message); } };
+    const work = async () => {
+      while (i < games.length && !isCancelled()) {
+        const g = games[i++];
+        onProgress({ i: done, n, title: g.title, name: g.name });
+        let r; try { r = await this.checkOne(g); const rp = (this.load().games[g.name] || {}).repair; if (rp) { r.repair = require('./romrepair').explain(rp, g.title); if (rp.level === 'gone') r.status = 'incomplete'; } } catch (e) { r = { title: g.title, status: 'error', error: e.message }; }
+        results[g.name] = r; done++; write();
+        onProgress({ i: done, n, title: g.title, name: g.name, status: r.status });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(workers, 4)) }, work));
+    write();
+    const count = k => Object.values(results).filter(r => r.status === k).length;
+    return { cancelled: isCancelled(), tested: done, total: Object.keys(results).length, plays: count('plays') + count('game'), silent: count('silent'), error: count('error'), missing: count('missing'), incomplete: count('incomplete'), file: this.checkFile('txt') };
+  }
+  checkReport(out) {
+    const rs = Object.entries(out.results), by = k => rs.filter(([, r]) => r.status === k).sort((a, b) => (a[1].family + a[1].title).localeCompare(b[1].family + b[1].title));
+    const line = ([n, r]) => `  ${n.padEnd(14)} ${String(r.title || '').slice(0, 44).padEnd(44)} ${(r.family || '-').padEnd(10)} ${r.board ? '[' + r.board + '] ' : ''}${r.mode === 'tracks' ? `track ${r.track}` : r.mode || ''}${r.latch ? ' latch ' + r.latch : ''}${r.error ? ' - ' + String(r.error).replace(/\s+/g, ' ').slice(0, 160) : ''}${r.note ? ' (' + r.note + ')' : ''}${r.repair && r.status !== 'incomplete' ? ' (' + r.repair + ')' : ''}`;
+    const sec = (t, k) => { const l = by(k); return l.length ? `${t} (${l.length})\n${l.map(line).join('\n')}\n\n` : ''; };
+    let ver = ''; try { ver = ' ' + JSON.parse(fs.readFileSync(path.join(this.appRoot || path.join(__dirname, '..', '..'), 'package.json'), 'utf8')).version; } catch {}
+    return `Digi-Deck${ver} arcade sound check - MAME ${out.engine} - ${out.updated || out.started}\n\n` +
+      sec('NO SOUND', 'silent') + sec('PLAYS IN GAME OR ATTRACT MODE ONLY', 'game') + sec('MAME COULD NOT RUN IT', 'error') + sec('ROM SET EMPTY OR INCOMPLETE - NEEDS A FULL COPY', 'incomplete') + sec('ROM SET MISSING', 'missing') + sec('SKIPPED', 'skipped') + sec('PLAYS', 'plays');
+  }
   stopAll() { for (const id of [...this.sessions.keys()]) this.stop(id); }
   clearCache() { const d = path.join(this.dir, 'audio'); let n = 0; for (const f of fs.readdirSync(d)) { try { fs.unlinkSync(path.join(d, f)); n++; } catch {} } return n; }
 }
 
-module.exports = { Arcade, FAMILIES, BIOS };
+// two recordings that are the same sound: their loudness, tenth of a second by tenth, nearly identical all the way
+function sameSound(a, b) {
+  const n = Math.min(a.length, b.length, 110); if (n < 40) return false;
+  let d = 0, t = 0; for (let i = 0; i < n; i++) { d += Math.abs(a[i] - b[i]); t += Math.max(a[i], b[i]); }
+  return t > 0 && d / t < 0.03;
+}
+const CHECK = 2;
+Object.assign(Arcade.prototype, require('./arcademedia').methods);
+module.exports = { sameSound, Arcade, FAMILIES, BIOS, wavFollower };

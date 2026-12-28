@@ -28,7 +28,8 @@ process.on('unhandledRejection', e => log('main: unhandled rejection', e));
 
 // ---- one copy at a time: opening the app again brings the running window forward (and offers a restart if it is stuck)
 let hung = false;
-const primary = app.requestSingleInstanceLock();
+// (boot.js has already taken the lock when it started the app: asking again in the same process would say no)
+const primary = global.ddBooted ? true : app.requestSingleInstanceLock();
 if (!primary) app.exit(0);
 app.on('second-instance', async () => {
   log('second launch while running', hung ? '(window not responding)' : '');
@@ -61,7 +62,8 @@ function saveSettings(s) {
 const status = msg => win && !win.isDestroyed() && win.webContents.send('status', msg);
 
 // ddmedia:// serves local audio with CORS headers so Web Audio can analyse it (file:// media would be silenced by the analyser)
-protocol.registerSchemesAsPrivileged([{ scheme: 'ddmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+// (the ddmedia: scheme is registered in boot.js: Electron only allows that before the app is ready, and this file loads after)
+if (!global.ddBooted) protocol.registerSchemesAsPrivileged([{ scheme: 'ddmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 // ---- Apple Lossless: Chromium plays AAC .m4a but not ALAC, so ALAC files are converted to FLAC (bit-perfect, lossless) in a cache
 const alacSeen = new Map();
 function ffmpegPath() { try { return require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked'); } catch (e) { return null; } }
@@ -127,11 +129,13 @@ function remote() {
 }
 let splash = null;
 function openSplash() {
+  // boot.js has already put it up (straight away, before this file and its libraries were loaded)
+  if (global.ddSplash && !global.ddSplash.isDestroyed()) { splash = global.ddSplash; splash.on('closed', () => { splash = null; }); return; }
   if (process.env.DD_NO_SPLASH || process.argv.some(a => /^--remote-debugging-port|^--inspect/.test(a))) return;
   try {
-    splash = new BrowserWindow({ width: 520, height: 320, frame: false, transparent: true, resizable: false, movable: true, center: true, show: false, skipTaskbar: false, title: 'Digi-Deck', backgroundColor: '#00000000',
+    splash = new BrowserWindow({ width: 520, height: 320, frame: false, resizable: false, center: true, show: true, title: 'Digi-Deck', backgroundColor: '#0b0820',
       icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'), webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false } });
-    splash.loadFile(path.join(__dirname, 'splash.html')); splash.webContents.once('did-finish-load', () => splash && !splash.isDestroyed() && splash.show());
+    splash.loadFile(path.join(__dirname, 'splash.html'));
     splash.on('closed', () => { splash = null; });
   } catch (e) { log('splash', e.message); splash = null; }
 }
@@ -154,9 +158,12 @@ function createWindow() {
     show: !splash, fullscreen: !!(settings && settings.fullscreen), width: 1360, height: 860, minWidth: 1000, minHeight: 640, backgroundColor: '#14110f', title: 'Digi-Deck', icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, autoplayPolicy: 'no-user-gesture-required', devTools: !!process.env.DD_DEVTOOLS }
   });
+  // the hidden windows that read web pages (music sites, picture searches) go when this one closes: left open, they would keep Digi-Deck
+  // running with nothing to be seen of it
+  win.on('closed', () => { for (const w of BrowserWindow.getAllWindows()) if (w !== splash && !w.isVisible()) try { w.destroy(); } catch {} });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   const wc = win.webContents;
-  shownMain = !splash;
+  shownMain = !splash; global.ddMainWindow = win;
   wc.on('did-start-loading', () => splashSet(0.5, 'Loading the decks…'));
   wc.once('did-finish-load', () => { splashSet(0.85, 'Almost there…'); setTimeout(showMain, 20000); });
   win.on('unresponsive', () => { hung = true; log('window not responding'); setTimeout(() => { if (hung) askAboutHang(false); }, 4000); });
@@ -221,7 +228,8 @@ app.whenReady().then(async () => {
   // the splash first of all, and given a moment to draw itself: the start-up work below keeps this process busy, and a window
   // can't draw while it is
   openSplash();
-  if (splash) await Promise.race([new Promise(r => splash.webContents.once('did-finish-load', () => setTimeout(r, 120))), new Promise(r => setTimeout(r, 1500))]);
+  // (a splash whose page is still loading gets a moment to draw; one that's already up needs none)
+  if (splash && splash.webContents.isLoading()) await Promise.race([new Promise(r => splash.webContents.once('did-finish-load', () => setTimeout(r, 60))), new Promise(r => setTimeout(r, 400))]);
   splashSet(0.04, 'Starting…');
   const ud = app.getPath('userData');
   log(`start ${app.getVersion()} (${process.platform}, Electron ${process.versions.electron})`);
@@ -252,7 +260,7 @@ app.whenReady().then(async () => {
   midi = new (require('./midi').Midi)({ userData: ud, appRoot: path.join(__dirname, '..', '..'), resources: app.isPackaged ? process.resourcesPath : null, getSettings: () => settings, log });
   require('./midi').shared.midi = midi;
   tracker = new (require('./tracker').Tracker)({ userData: ud, log }); require('./tracker').shared.tracker = tracker;
-  require('./diskimage').setRoot(ud);
+  require('./diskimage').setRoot(ud); if (store) require('./diskimage').setStore(store);
   splashSet(0.3, 'Getting the arcade and consoles ready…');
   await new Promise(r => setTimeout(r, 16));      // (lets the splash draw its bar)
   arcade = new (require('./arcade').Arcade)({ userData: ud, appRoot: path.join(__dirname, '..', '..'), resources: app.isPackaged ? process.resourcesPath : null, getSettings: () => settings, log });
@@ -386,37 +394,65 @@ function registerIpc() {
     }
     const r = consoles.scan(paths); await consoles.cdLengths(); return r;
   }));
-  // game music from vgmrips.net and zophar.net: a console's games page by page, and one downloaded onto the shelves
-  const sites = new (require('./musicsites').MusicSites)({ log });
+  // game music from the web (musicsites.js, modland.js), for the consoles and - NAOMI and Atomiswave - the arcade: what a site has, one
+  // downloaded onto the shelves, or a site opened in a window where the user does the clicking
+  const modland = new (require('./modland').Modland)({ dir: path.join(app.getPath('userData'), 'modland'), log }); modland.arcadeSet = t => arcade.aicaGame(t);
+  const sites = new (require('./musicsites').MusicSites)({ log, modland });
   const DL_FOLDER = { nes: 'NES', snes: 'SNES', n64: 'N64', gb: 'GameBoy', gbc: 'GameBoyColor', gba: 'GBA', ds: 'DS', '3ds': '3DS', gamecube: 'GameCube', sms: 'MasterSystem', gamegear: 'GameGear', genesis: 'Genesis', '32x': '32X', segacd: 'SegaCD', virtualboy: 'VirtualBoy', saturn: 'Saturn', dreamcast: 'Dreamcast', ps1: 'PlayStation', ps2: 'PS2' };
   const dlFolder = () => (settings && settings.consoleDownloadDir) || path.join(app.getPath('music'), 'Digi-Deck game music');
-  ipcMain.handle('con:sitesFor', wrap(con => ({ ...sites.sites(con), folder: dlFolder() })));
-  ipcMain.handle('con:siteList', wrap(({ site, con, page } = {}) => sites.list(site, con, page || 1)));
-  ipcMain.handle('con:siteDownload', wrap(async ({ site, con, game } = {}) => {
-    const r = await sites.download(site, con, game, dlFolder(), DL_FOLDER[con] || con);
-    const s2 = consoles.scan([r.file]); await consoles.cdLengths(); return { ...r, ...s2 };
+  // (the arcade's go in the DSF sets folder; there's one of its own from the first download on when none has been chosen)
+  const dsfFolder = () => (settings && settings.dsfDir) || path.join(dlFolder(), 'NAOMI and Atomiswave'), musicDir = con => con === 'arcade' ? dsfFolder() : path.join(dlFolder(), DL_FOLDER[con] || con);
+  ipcMain.handle('con:sitesFor', wrap(con => ({ sites: sites.sites(con), folder: con === 'arcade' ? dsfFolder() : dlFolder() })));
+  // what has come, onto its shelf. An arcade set got for one game goes to that game - unless it's plainly another's
+  const shelve = async (con, file, game) => {
+    if (con !== 'arcade') { const r = consoles.scan([file]); await consoles.cdLengths(); return r; }
+    if (!(settings && settings.dsfDir)) saveSettings({ dsfDir: dsfFolder() });
+    const root = n => { const i = arcade.info(n); return (i && i.parent) || n; }, first = n => String((arcade.info(n) || {}).title || '').split(/[:(]| - /)[0].toLowerCase().replace(/[^a-z0-9]+/g, ''), is = game && arcade.musicSetGame(file);
+    return arcade.addMusicSet(file, game && (!is || root(is) === root(game) || first(is) === first(game)) ? game : undefined);
+  };
+  const siteSay = title => p => { try { if (win && !win.isDestroyed()) win.webContents.send('con:siteProgress', { ...p, title }); } catch {} };      // (how a download is getting on; `human`: a site's check wants the user)
+  ipcMain.handle('con:siteList', wrap(async ({ site, con, page, q, fresh, game } = {}) => {
+    if (site !== 'modland') return sites.list(site, con, page || 1, { onStatus: siteSay('') });
+    const r = await modland.list(con, { page: page || 1, q: String(q || ''), fresh: !!fresh, onStatus: siteSay('') }); if (con !== 'arcade') return r;
+    // (which of these games are on the arcade's shelves, and whether they have music yet; the one that was asked for comes first)
+    const root = n => { const i = arcade.info(n); return (i && i.parent) || n; }, own = new Map(); for (const g of arcade.list({ all: true })) { const k = root(g.name), has = !!(g.sound && (g.sound.tracks || []).length); own.set(k, own.get(k) || has); }
+    const mark = g => ({ ...g, mine: g.set && own.has(root(g.set)) ? own.get(root(g.set)) ? 'music' : 'silent' : '' }); r.games = r.games.map(mark).sort((a, b) => (b.mine === 'silent') - (a.mine === 'silent'));
+    if (game && !q && (page || 1) === 1) { const all = modland.games(con).filter(s => s.set && root(s.set) === root(game)); r.match = all.length; const ids = new Set(all.map(s => s.id)); r.games = [...all.map(({ id, title, by, bytes, files, set, port }) => mark({ url: id, title, by, bytes, files: files.length, set, port })), ...r.games.filter(g => !ids.has(g.url))]; }
+    return r;
   }));
-  ipcMain.handle('con:siteFolder', wrap(async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Where should downloaded game music go?', defaultPath: dlFolder(), properties: ['openDirectory', 'createDirectory'] });
-    if (r.canceled || !r.filePaths.length) return null; saveSettings({ consoleDownloadDir: r.filePaths[0] }); return r.filePaths[0];
+  ipcMain.handle('con:siteDownload', wrap(async ({ site, con, game, target } = {}) => {
+    const r = site === 'modland' ? { ...await modland.download(con, String(game.url), musicDir(con), { onProgress: siteSay(game.title) }), kind: 'emu' } : await sites.download(site, con, game, musicDir(con), '', { onProgress: siteSay(game.title) });
+    return { ...r, ...await shelve(con, r.file, target) };
+  }));
+  ipcMain.handle('con:siteOpen', wrap(({ site, con, game } = {}) => sites.open(site, con, musicDir(con), { game: (game && game.title) || '', onProgress: p => siteSay(p.title)(p), onClosed: () => siteSay('')({ windowClosed: true }),
+    onFile: async (file, title) => { const r = await shelve(con, file, game && game.name); siteSay(title)({ added: { ...r, bytes: fs.statSync(file).size } }); return con === 'arcade' ? `${r.tracks} pieces of music for ${(arcade.info(r.set) || {}).title || r.set}` : r.added ? 'added to your shelves' : r.unknownCount ? 'downloaded, but there is nothing in it Digi-Deck can play' : 'already on your shelves'; } })));
+  ipcMain.handle('con:siteFolder', wrap(async con => {
+    const arc = con === 'arcade', r = await dialog.showOpenDialog(win, { title: arc ? 'Where should NAOMI and Atomiswave music go?' : 'Where should downloaded game music go?', defaultPath: arc ? dsfFolder() : dlFolder(), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths.length) return null; saveSettings(arc ? { dsfDir: r.filePaths[0] } : { consoleDownloadDir: r.filePaths[0] }); return r.filePaths[0];
   }));
   ipcMain.handle('con:rescan', wrap(async () => { const r = consoles.rescan(); await consoles.cdLengths(); return r; }));
   ipcMain.handle('con:remove', wrap(id => consoles.remove(id)));
   ipcMain.handle('con:removeAll', wrap(() => consoles.removeAll()));
   ipcMain.handle('con:update', wrap(({ id, changes }) => consoles.update(id, changes)));
-  ipcMain.handle('con:setArt', wrap(({ id, slot, file }) => consoles.setArt(id, slot, file)));
+  ipcMain.handle('con:setArt', wrap(({ id, slot, file, adjust }) => consoles.setArt(id, slot, file, adjust || null)));
   // pictures from the web (Edit info): a search, and saving a picture from its address into userData/web-images
   // disk labels from pouet.net (floppy deck)
   ipcMain.handle('pouet:search', wrap(a => require('./pouet').search(String((a && a.name) || ''), { platform: (a && a.platform) || '', exact: !!(a && a.exact) })));
   ipcMain.handle('web:openSearch', wrap(q => shell.openExternal('https://www.google.com/search?' + new URLSearchParams({ q: String(q || ''), tbm: 'isch' }))));
-  ipcMain.handle('web:imageSearch', wrap(a => { const o = typeof a === 'string' ? { q: a } : (a || {}); return require('./websearch').imageSearch(String(o.q || ''), { log, source: o.source || 'web', platform: o.platform || '', game: o.game || '', launchbox: (t, p) => consoles.lbPictures(t, p) }); }));
+  // (an arcade game: rom is its ROM set, own that the box still has its own title. A ROM set's name typed in the box - "mslug3" - stands
+  // for that game, wherever it's looked for)
+  const lookUp = o => {
+    const own = o.own !== false, set = own || o.con !== 'arcade' ? '' : require('./ssart')._romName(o.typed || o.q), inf = (set || o.rom) ? arcade.info(set || String(o.rom)) : null, g = { arcade: inf, own, q: String(o.q || ''), game: String(o.game || '') };
+    if (set && inf) { g.own = true; g.game = require('./videosearch').clipNames(inf.title)[0] || inf.title; g.q = `${g.game} arcade ${o.what || ''}`.trim(); } return g;
+  };
+  ipcMain.handle('web:imageSearch', wrap(a => { const o = typeof a === 'string' ? { q: a } : (a || {}), { q, ...look } = lookUp(o); return require('./websearch').imageSearch(q, { ...look, log, source: o.source || 'web', platform: o.platform || '', con: String(o.con || ''), slot: String(o.slot || ''), cred: vidCred(), setsFor: t => arcade.setsByTitle(t), launchbox: (t, p, sets) => consoles.lbPictures(t, p, sets) }); }));
   // gameplay clips from the web (Edit info > Gameplay video > Web…)
   const vidCred = () => { const t = settings || {}; return { ssDevId: t.ssDevId, ssDevPassword: t.ssDevPassword, ssUser: t.ssUser, ssPassword: t.ssPassword, emUser: t.emUser, emPassword: t.emPassword, emHost: t.emHost }; };
   ipcMain.handle('web:ssBuiltIn', () => require('./videosearch').ssBuiltIn());
   ipcMain.handle('web:videoTest', wrap(({ site, cred } = {}) => { const V = require('./videosearch'); return site === 'emumovies' ? V.emumoviesTest(cred || vidCred()) : V.screenscraperTest(cred || vidCred()); }));
-  ipcMain.handle('web:videoSearch', wrap(a => { const o = typeof a === 'string' ? { q: a } : (a || {}); return require('./videosearch').videoSearch(String(o.q || ''), { log, ytdlpPath: settings && settings.ytdlpPath, game: String(o.game || ''), con: String(o.con || ''), cred: vidCred(), only: String(o.only || '') }); }));
+  ipcMain.handle('web:videoSearch', wrap(a => { const o = typeof a === 'string' ? { q: a } : (a || {}), { q, ...look } = lookUp(o); return require('./videosearch').videoSearch(q, { ...look, log, ytdlpPath: settings && settings.ytdlpPath, con: String(o.con || ''), cred: vidCred(), only: String(o.only || ''), setsFor: t => arcade.setsByTitle(t) }); }));
   ipcMain.handle('web:videoGet', wrap(url => require('./videosearch').videoGet(String(url || ''), { ytdlpPath: settings && settings.ytdlpPath, ffmpeg: ffmpegPath(), onProgress: (f, info) => { try { win.webContents.send('web:videoProgress', f, info || {}); } catch {} }, onStatus: t => { try { win.webContents.send('web:videoStatus', t); } catch {} } })));
-  ipcMain.handle('web:openPage', (_e, url) => { if (/^https:\/\/(www\.)?(youtube\.com|youtu\.be|archive\.org|vimeo\.com|dailymotion\.com|pouet\.net|emumovies\.com|screenscraper\.fr|thecoverproject\.net|gamesdatabase\.org)\//i.test(String(url))) shell.openExternal(url); });
+  ipcMain.handle('web:openPage', (_e, url) => { if (/^https:\/\/(www\.)?(youtube\.com|youtu\.be|archive\.org|vimeo\.com|dailymotion\.com|pouet\.net|emumovies\.com|screenscraper\.fr|thecoverproject\.net|gamesdatabase\.org|(adb\.)?arcadeitalia\.net|arcade-history\.com)\//i.test(String(url))) shell.openExternal(url); });
   ipcMain.handle('web:locateYtdlp', wrap(async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Where is yt-dlp?', properties: ['openFile'], filters: process.platform === 'win32' ? [{ name: 'yt-dlp', extensions: ['exe'] }] : [] });
     if (r.canceled || !r.filePaths.length) return null; saveSettings({ ytdlpPath: r.filePaths[0] }); return r.filePaths[0];
@@ -433,8 +469,28 @@ function registerIpc() {
     try { return await consoles.fetchArt(ids, { force, isCancelled: () => job.cancel, onProgress: p => win && !win.isDestroyed() && win.webContents.send('con:artProgress', p) }); }
     finally { if (artJob === job) artJob = null; }
   }));
+  // the long download jobs - pictures and gameplay videos, each for the console shelves and for the arcade's: four of them. Each runs once
+  // at a time and goes on while its window is closed (and while the others do); the computer is kept from going to sleep until it's done.
+  const jobs = {};
+  const fetchJob = (id, counts, run) => {
+    const send = p => { try { if (win && !win.isDestroyed()) win.webContents.send('fetch:progress', { id, ...p }); } catch {} };
+    ipcMain.handle(`fetch:${id}:state`, wrap(() => { const job = jobs[id]; return { ...counts(), running: !!(job && job.running), at: job && job.running ? job.at : null, last: job && job.last }; }));
+    ipcMain.handle(`fetch:${id}:start`, wrap((o = {}) => {
+      if (jobs[id] && jobs[id].running) return true;
+      const job = jobs[id] = { running: true, cancel: false, at: null, last: null }, { powerSaveBlocker } = require('electron'), awake = powerSaveBlocker.start('prevent-app-suspension');
+      run({ ...o, ffmpeg: ffmpegPath(), ytdlpPath: settings && settings.ytdlpPath, isCancelled: () => job.cancel, onProgress: p => { if (p.what !== undefined) job.at = p; send(p); } })
+        .then(r => { job.last = r; }, e => { log('fetch', id, e.message); job.last = { error: e.message, missing: [] }; }).finally(() => { job.running = false; try { powerSaveBlocker.stop(awake); } catch {} send({ end: job.last }); });
+      return true;
+    }));
+    ipcMain.handle(`fetch:${id}:stop`, wrap(() => { if (jobs[id]) jobs[id].cancel = true; return true; }));
+  };
+  fetchJob('conVideos', () => consoles.clipCounts(), o => consoles.fetchVideos(o));
+  fetchJob('conArt', () => consoles.artCounts(), o => consoles.fetchAllArt(o));
+  fetchJob('arcadeArt', () => arcade.mediaCounts(), o => arcade.fetchMedia({ ...o, videos: false, lb: consoles.lb }));
+  fetchJob('arcadeVideos', () => arcade.mediaCounts(), o => arcade.fetchMedia({ ...o, pictures: false }));
+  app.on('before-quit', () => { for (const j of Object.values(jobs)) j.cancel = true; });
   ipcMain.handle('con:play', wrap(({ id, track, seconds } = {}) => consoles.play(id, track, { seconds, sender: win && win.webContents })));
-  ipcMain.handle('con:model', wrap(name => { if (!/^[a-z0-9]+\/([a-z0-9-]+\/)?[a-z0-9-]+\.(stl|glb|png|jpg|json)$/.test(name)) throw new Error('bad model name'); return fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'consoles', 'models', name)); }));
+  ipcMain.handle('con:model', wrap(name => { if (!/^[a-z0-9]+\/([a-z0-9-]+\/)?[a-z0-9-]+\.(stl|glb|png|jpg|json|webp)$/.test(name)) throw new Error('bad model name'); return fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'consoles', 'models', name)); }));
   ipcMain.handle('con:stop', wrap(id => consoles.stop(id)));
   ipcMain.handle('con:artCancel', wrap(() => { if (artJob) artJob.cancel = true; return true; }));
   ipcMain.handle('con:importLaunchBox', wrap(async () => {
@@ -449,6 +505,7 @@ function registerIpc() {
   ipcMain.handle('gpl:load', wrap(() => { try { return JSON.parse(fs.readFileSync(gplFile(), 'utf8')); } catch { return { lists: [] }; } }));
   ipcMain.handle('gpl:save', wrap(data => { const f = gplFile(), t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(data, null, 1)); fs.renameSync(t, f); return true; }));
   ipcMain.handle('arcade:game', wrap(name => arcade.game(name)));
+  ipcMain.handle('arcade:details', wrap(name => arcade.lookDetails(String(name))));      // (what Arcade Database knows about its board, when that isn't known yet)
   ipcMain.handle('arcade:setVersion', wrap(({ key, name, manual } = {}) => arcade.setVersion(key, name, manual)));
   ipcMain.handle('arcade:scan', wrap(async ({ kind, paths } = {}) => {
     if (!paths || !paths.length) {
@@ -463,6 +520,39 @@ function registerIpc() {
   ipcMain.handle('arcade:update', wrap(({ name, changes }) => arcade.update(name, changes)));
   ipcMain.handle('arcade:rescan', wrap(() => arcade.rescan()));
   ipcMain.handle('arcade:removeAll', wrap(() => arcade.removeAll()));
+  // a library item's file in the system's file manager (its folder when the file itself is gone)
+  ipcMain.handle('app:showInFolder', wrap(({ file }) => { const p = String(file || ''); if (!p) return false; if (fs.existsSync(p)) shell.showItemInFolder(p); else if (fs.existsSync(path.dirname(p))) shell.openPath(path.dirname(p)); else return false; return true; }));
+  // the ROM Checker (a companion app): found where it's installed, or where the user pointed to it once, and started on its own
+  const romCheckerFind = () => {
+    const st = settings || {}, la = process.env.LOCALAPPDATA || '', home = require('os').homedir();
+    const names = ['Digi-Deck ROM Checker', 'digi-deck-rom-checker'];
+    const cands = [st.romCheckerPath].filter(Boolean);
+    if (process.platform === 'win32') for (const n of names) cands.push(path.join(la, 'Programs', n, 'Digi-Deck ROM Checker.exe'), path.join(process.env.ProgramFiles || 'C:\\Program Files', n, 'Digi-Deck ROM Checker.exe'));
+    else if (process.platform === 'darwin') cands.push('/Applications/Digi-Deck ROM Checker.app', path.join(home, 'Applications', 'Digi-Deck ROM Checker.app'));
+    else cands.push('/opt/Digi-Deck ROM Checker/digi-deck-rom-checker', '/usr/bin/digi-deck-rom-checker');
+    // a portable copy or an AppImage beside Digi-Deck, or in the usual places
+    for (const d of [path.dirname(process.execPath), path.dirname(path.dirname(process.execPath)), path.join(home, 'Applications'), path.join(home, 'Downloads'), path.join(home, 'Desktop')]) {
+      try { for (const f of fs.readdirSync(d)) if (/rom[ -]?checker/i.test(f) && /\.(exe|AppImage|app)$/i.test(f)) cands.push(path.join(d, f)); } catch {}
+    }
+    return cands.find(p => p && fs.existsSync(p)) || null;
+  };
+  ipcMain.handle('app:romChecker', wrap(async ({ choose } = {}) => {
+    let p = choose ? null : romCheckerFind();
+    if (!p) {
+      const r = await dialog.showOpenDialog(win, { title: 'Where is Digi-Deck ROM Checker?', properties: ['openFile'], filters: process.platform === 'win32' ? [{ name: 'ROM Checker', extensions: ['exe'] }] : process.platform === 'darwin' ? [{ name: 'ROM Checker', extensions: ['app'] }] : [] });
+      if (r.canceled) return { started: false };
+      p = r.filePaths[0]; saveSettings({ romCheckerPath: p });
+    }
+    const { spawn } = require('child_process');
+    const child = process.platform === 'darwin' && p.endsWith('.app') ? spawn('open', ['-a', p], { detached: true, stdio: 'ignore' }) : spawn(p, [], { detached: true, stdio: 'ignore', cwd: path.dirname(p) });
+    child.on('error', e => log('rom checker:', e.message)); child.unref();
+    return { started: true, path: p };
+  }));
+  ipcMain.handle('arcade:versions', wrap(({ name }) => arcade.versions(name)));
+  ipcMain.handle('arcade:setRunAs', wrap(({ name, as }) => arcade.setRunAs(name, as === undefined ? null : as)));
+  // board photos as they were: adjusted and turned ones put back (one game's, or all of them)
+  ipcMain.handle('arcade:resetBoards', wrap(names => arcade.resetBoards(names)));
+  ipcMain.handle('arcade:boardOriginal', wrap(({ name, from } = {}) => arcade.boardOriginal(name, from)));
   ipcMain.handle('arcade:setArt', wrap(({ name, slot, file }) => arcade.setArt(name, slot, file)));
   ipcMain.handle('arcade:engine', wrap(refresh => arcade.engine(!!refresh)));
   ipcMain.handle('arcade:play', wrap(async ({ name, mode, seconds, track }) => arcade.play(name, { mode, seconds, track, sender: win && win.webContents })));
@@ -471,6 +561,10 @@ function registerIpc() {
   ipcMain.handle('arcade:teach', wrap(name => arcade.teach(name)));
   let buildStop = false;
   ipcMain.handle('arcade:buildAll', wrap(async () => { buildStop = false; return arcade.buildAll({ onProgress: p => win && !win.isDestroyed() && win.webContents.send('arcade:buildProgress', p), isCancelled: () => buildStop }); }));
+  let checkStop = false;
+  ipcMain.handle('arcade:soundCheck', wrap(async ({ all } = {}) => { checkStop = false; return arcade.soundCheck({ all, onProgress: p => win && !win.isDestroyed() && win.webContents.send('arcade:checkProgress', p), isCancelled: () => checkStop }); }));
+  ipcMain.handle('arcade:soundCheckStop', wrap(() => { checkStop = true; return true; }));
+  ipcMain.handle('arcade:soundCheckOpen', wrap(() => { const f = arcade.checkFile('txt'); if (!fs.existsSync(f)) return false; shell.openPath(f); return true; }));
   ipcMain.handle('arcade:buildStop', wrap(() => { buildStop = true; arcade.cancelScan(); return true; }));
   ipcMain.handle('arcade:dsfSet', wrap(async name => {
     const r = await dialog.showOpenDialog(win, { title: 'Choose the DSF set (a .zip or .7z, or cancel to pick a folder)', properties: ['openFile'], filters: [{ name: 'DSF set', extensions: ['zip', '7z'] }] });

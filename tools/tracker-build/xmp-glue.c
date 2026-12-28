@@ -39,3 +39,33 @@ EX(xm_cell) int *xm_cell(int p, int row, int ch) {
   struct xmp_event *e = &t->event[row];
   cell[0] = e->note; cell[1] = e->ins; cell[2] = e->vol; cell[3] = e->fxt; cell[4] = e->fxp; cell[5] = e->f2t; cell[6] = e->f2p; return cell;
 }
+
+// ---- ProWizard: packed ProTracker modules (The Player 6.1, ProPacker, NoisePacker, Promizer, Unic...) on raw disk tracks.
+// pw_scan finds the next offset where a packed module starts; pw_depack turns it back into an ordinary ProTracker MOD.
+#ifndef LIBXMP_NO_PROWIZARD
+#include "loaders/prowizard/prowiz.h"
+#include "hio.h"
+static char *pwbuf = 0; static size_t pwlen = 0; static int pwfmt = -1;
+EX(pw_scan) int pw_scan(const unsigned char *p, int n, int from) {
+  char title[21];
+  for (int i = from & ~1; i + 1084 <= n; i += 2)
+    for (int k = 0; pw_formats[k]; k++) if (pw_formats[k]->test(p + i, title, n - i) == 0) { pwfmt = k; return i; }
+  return -1;
+}
+EX(pw_depack) int pw_depack(const unsigned char *p, int n) {
+  if (pwfmt < 0) return 0;
+  if (pwbuf) { free(pwbuf); pwbuf = 0; } pwlen = 0;
+  HIO_HANDLE *in = hio_open_const_mem(p, n); if (!in) return 0;
+  FILE *out = open_memstream(&pwbuf, &pwlen);
+  int r = out ? pw_formats[pwfmt]->depack(in, out) : -1;
+  if (out) fclose(out); hio_close(in);
+  return r < 0 ? 0 : (int)pwlen;
+}
+EX(pw_out) const char *pw_out(void) { return pwbuf; }
+EX(pw_name) const char *pw_name(void) { return pwfmt >= 0 ? pw_formats[pwfmt]->name : ""; }
+#endif
+#ifndef LIBXMP_NO_PROWIZARD
+// libxmp's own ProWizard loader wants temp files; Digi-Deck depacks to memory itself, so that loader just declines
+FILE *make_temp_file(char **name) { (void)name; return 0; }
+void unlink_temp_file(char *name) { (void)name; }
+#endif

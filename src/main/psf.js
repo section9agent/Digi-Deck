@@ -29,7 +29,7 @@ function openZip(file) {
   };
   // by CRC, the way MAME finds a ROM whatever the file is called
   const readCrc = crc => { const en = [...entries.values()].find(x => x.crc === (crc >>> 0)); return en ? read(en.name) : null; };
-  return { names: [...entries.keys()], read, readCrc, close: () => fs.closeSync(fd) };
+  return { names: [...entries.keys()], files: [...entries.values()], read, readCrc, close: () => fs.closeSync(fd) };
 }
 // a source of files: a zip, or a folder
 function openSet(src) {

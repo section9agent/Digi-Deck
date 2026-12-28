@@ -153,7 +153,7 @@
     'fnk liq stim ahx thx hvl a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got ha2 hsc hsp hsq sqx sdb agd jbm ksm laa lds mad mdi mkj msc mtk mtr mus ' +
     'pis plx rac rad raw rix rol sa2 sat sci sng sop xad xms xsm wlf adlib vgm vgz').split(' '));
   const PREFIX = /^(mod|fnk|liq|stim|ahx|thx|hvl|med|okt|xm|s3m|it|669|mtm|ptm|ult|far|dmf|psm|gdm|mdl|rtm|stm|stx)\.[^.\\/]+$/i;
-  S.isTrackerPath = p => { const b = String(p || '').split(/[\\/]/).pop(); const m = /\.([^.]+)$/.exec(b); return (m && EXT.has(m[1].toLowerCase())) || PREFIX.test(b); };
+  S.isTrackerPath = p => { const b = String(p || '').replace(/#\d+$/, '').split(/[\\/]/).pop(); const m = /\.([^.]+)$/.exec(b); return (m && EXT.has(m[1].toLowerCase())) || PREFIX.test(b); };
   // AdLib formats (played by AdPlug); id Software's .imf unless it is an Imago Orpheus module - the screen corrects that once loaded
   const ADLIB = new Set('a2m a2t adl amd bam bmf cff cmf d00 dfm dmo dro dtm got ha2 hsc hsp hsq sqx sdb agd jbm ksm laa lds mad mdi mkj msc mtk mtr mus pis plx rac rad raw rix rol sa2 sat sci sng sop xad xms xsm wlf adlib imf'.split(' '));
   S.isAdlibPath = p => { const m = /\.([^.\\/]+)$/.exec(String(p || '')); return !!(m && ADLIB.has(m[1].toLowerCase())); };

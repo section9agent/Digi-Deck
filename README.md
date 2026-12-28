@@ -38,9 +38,11 @@ The arcade deck runs boards in MAME without video and plays their music. You sup
 2. **ROMs:** pick **Arcade** on the start screen, open **Library** and use **Add ROMs…** or **Add ROM folder…** for MAME ROM sets (`.zip` / `.7z`). Games are identified from MAME's list and shelved per board. By default only games whose music can be played are shelved (M1's database, plus IGS PGM, CPS-3 and Atomiswave); **Only games in M1's database** turns that off.
 3. **BIOS and shared files** go in the same folder as the games: `neogeo.zip` (Neo Geo), `pgm.zip` (IGS PGM), `awbios.zip` (Atomiswave), `qsound.zip` (CPS-2 and CPS-1 QSound games). The app copies anything MAME expects under another name (such as `qsound_hle.zip`) into its own support folder, so your ROM folders are never changed.
 4. **CPS-3:** put each game's CHD next to its zip. Old CHDs are converted for you, and the first time a CPS-3 game is plugged in it installs from the CD (a few minutes, once).
-5. **Atomiswave / NAOMI music:** these play from DSF rips. Set **Settings > Arcade > DSF sets folder** to a folder of DSF zips or folders, matched by game name.
-6. **Artwork (optional):** in Settings > Arcade, point **Board photos**, **Marquees**, **Cart labels** and **Box art** at folders or zips of pictures in any layout (matched by set name, parent or title), or set an **Artwork folder** laid out like the Progetto-SNAPS packs. **Download Neo Geo MVS labels** fetches about 150 MVS label scans. **Neo Geo games are** chooses MVS carts or AES boxes.
-7. **Playing:** click a game on the shelf, then **Plug in and play**. Pick a track, or use **Start a game** / **Attract mode**. Track lists come from M1's database, the game's own sound test (IGS PGM, CPS-3, or **Teach the sound test**), a DSF set, or a one-time read of the sound ROM.
+5. **Atomiswave / NAOMI music:** these play from DSF rips. **Download music…** on the arcade shelves finds them (Modland, JoshW's archive, Zophar), or set **Settings > Arcade > DSF sets folder** to a folder of DSF zips or folders, matched by game name.
+6. **Artwork (optional):** in Settings > Arcade, point **Board photos**, **Marquees**, **Cart labels**, **Box art**, **Title screens**, **Screenshots** and **Flyers** at folders or zips of pictures in any layout, and **Gameplay videos** at a folder of clips (matched by set name, parent or title), or set an **Artwork folder** laid out like the Progetto-SNAPS packs. **Get art…** and **Get videos…** on the arcade shelves download what your own files don't have, from ScreenScraper, the LaunchBox Games Database and Arcade Database. **Download Neo Geo MVS labels** fetches about 150 MVS label scans. **Neo Geo games are** chooses MVS carts or AES boxes.
+7. **Playing:** click a game on the shelf, then **Plug in and play**: the board stands in the player's connector, and its music plays on the screens and the arcade cabinet beside it. Pick a track, or use **Start a game** / **Attract mode**. Track lists come from M1's database, the game's own sound test (IGS PGM, CPS-3, or **Teach the sound test**), a DSF set, or a one-time read of the sound ROM.
+
+The player shows each game's real board: its name, its processors and sound chips, and their speeds. That comes from MAME's own list, built in with `tools/arcade-gamedb.py`; the board's ID numbers come from Arcade Database (scraping using Arcade Database by motoschifo, https://adb.arcadeitalia.net).
 
 What MAME plays is not kept on disk by default; **Keep what is played** turns the cache on.
 
@@ -76,3 +78,7 @@ Artwork is looked up per format: the vinyl library prefers the artwork of the ma
 - The portable `.exe` can't replace itself; it tells you a new version exists and opens the download page.
 
 - **Microcassette**: right-to-left tape at 15/16 in/s, door-and-slide loading, lo-fi ALC/EQ chain with ChowTapeModel-derived saturation (GPLv3, see THIRD_PARTY_NOTICES.md).
+
+## Credits and removal requests
+
+Digi-Deck is free, open source and will never be sold. Everything in it that isn't ours is credited to its creator where we know who that is, and we claim no ownership of it. If you made something that's included here (a model, picture, sound or anything else) and would like it credited differently or taken out, open an issue at https://github.com/section9agent/Digi-Deck/issues and it will be fixed or removed. The full credits and licences are in `THIRD_PARTY_NOTICES.md`.

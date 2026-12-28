@@ -36,9 +36,17 @@
     if (ink) { const c = S.newCanvas(Math.max(1, Math.ceil(dw)), Math.max(1, Math.ceil(dh))), q = c.getContext('2d'); q.drawImage(im, 0, 0, dw, dh); q.globalCompositeOperation = 'source-in'; q.fillStyle = ink; q.fillRect(0, 0, dw, dh); src = c; }
     x.save(); x.translate(cx, cy); x.rotate(rot); x.drawImage(src, -dw / 2, -dh / 2, dw, dh); x.restore(); return true;
   }
-  const SLOTS = [['front', 'Box front'], ['back', 'Box back'], ['spine', 'Spine'], ['cart', 'Cartridge label'], ['disc', 'Disc'], ['title', 'Title screen (TV)'], ['shot', 'Screenshot (TV)'], ['video', 'Gameplay video (TV)']];
+  const SLOTS = [['front', 'Box front'], ['back', 'Box back'], ['spine', 'Spine'], ['cart', 'Cartridge label'], ['disc', 'Disc'], ['title', 'Title screen (TV)'], ['shot', 'Screenshot (TV)'], ['video', 'Gameplay video (TV)'], ['logo', 'Title logo (for the boxes Digi-Deck draws)']];
   const imgCache = new Map(), img = p => { if (!p) return Promise.resolve(null); if (!imgCache.has(p)) imgCache.set(p, S.loadImage(p).catch(() => null)); return imgCache.get(p); };
   const fmtLen = s => s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '';
+  // the game's own title logo (its "clear logo", from ScreenScraper or LaunchBox) in place of the typed-out title on the
+  // boxes Digi-Deck draws: fitted inside w x h, centred on (X, Y) - or starting at X when align is 'left'. False if it has none.
+  async function titleLogo(x, g, X, Y, w, h, align = 'center') {
+    const im = g.art && g.art.logo ? await img(g.art.logo) : null; if (!im || !im.width) return false;
+    const k = Math.min(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k, dx = align === 'left' ? X : X - dw / 2;
+    x.save(); x.shadowColor = 'rgba(0,0,0,0.55)'; x.shadowBlur = dh * 0.06; x.shadowOffsetY = dh * 0.03; x.drawImage(im, dx, Y - dh / 2, dw, dh); x.restore();
+    return true;
+  }
   const fit = (x, t, maxW, size, font) => { x.font = font(size); const w = x.measureText(t).width; return w > maxW ? size * maxW / w : size; };
   const C = {
     CON, ORDER,
@@ -231,8 +239,10 @@
       for (let i = 0; i < 26; i++) { const bx = P.x + (i % 6) * P.w / 6, by = P.y + Math.floor(i / 6) * P.h / 5; if (R() < 0.45) { x.fillStyle = '#8fb6ec'; x.fillRect(bx + u, by + u, P.w / 6 - 2 * u, P.h / 5 - 2 * u); x.fillStyle = '#cfe1fa'; x.fillRect(bx + u, by + u, P.w / 6 - 2 * u, u * 0.8); } }
       // the title, red, in heavy condensed capitals
       x.fillStyle = '#e3221b'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+      if (!(await titleLogo(x, g, W * 0.07, H * 0.6, W * 0.86, H * 0.14, 'left'))) {
       const t = g.title.toUpperCase(), f = s2 => `900 ${s2}px Impact, "Arial Narrow", "Arial Black", sans-serif`, sz = fit(x, t, W * 0.86, H * 0.1, f);
       x.font = f(sz); x.fillText(t, W * 0.07, H * 0.645);
+      }
       // the Nintendo badge and ENTERTAINMENT SYSTEM
       const bx = W * 0.07, by = H * 0.665, bw = W * 0.34, bh = H * 0.045;
       x.fillStyle = '#e3221b'; x.beginPath(); x.ellipse(bx + bw / 2, by + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2); x.fill();
@@ -269,9 +279,11 @@
       // the art window, with the game's name across it in a yellow title block
       const A = { x: W * 0.035, y: H * 0.075, w: W * 0.79, h: H * 0.66 };
       const gr = x.createLinearGradient(A.x, A.y, A.x + A.w, A.y + A.h); gr.addColorStop(0, '#3e5fae'); gr.addColorStop(1, '#1c2c63'); x.fillStyle = gr; x.fillRect(A.x, A.y, A.w, A.h);
+      if (!(await titleLogo(x, g, A.x + A.w * 0.04, A.y + A.h * 0.15, A.w * 0.6, A.h * 0.18, 'left'))) {
       const t = g.title.toUpperCase(), f = s2 => `900 ${s2}px "Arial Black", Impact, sans-serif`, sz = fit(x, t, A.w * 0.6, A.h * 0.14, f);
       x.font = f(sz); const tw = x.measureText(t).width; x.fillStyle = '#f6dc1e'; x.fillRect(A.x + A.w * 0.04, A.y + A.h * 0.06, tw + sz * 0.6, sz * 1.35); x.strokeStyle = '#111'; x.lineWidth = u * 0.4; x.strokeRect(A.x + A.w * 0.04, A.y + A.h * 0.06, tw + sz * 0.6, sz * 1.35);
       x.fillStyle = '#111'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(t, A.x + A.w * 0.04 + sz * 0.3, A.y + A.h * 0.06 + sz * 0.7);
+      }
       // the right column
       x.fillStyle = '#fff'; x.font = `700 ${H * 0.022}px Arial`; x.textAlign = 'center'; x.fillText('LICENSED BY', W * 0.885, H * 0.05);
       const bx = W * 0.82, by = H * 0.075, bw = W * 0.13, bh = H * 0.05;
@@ -330,16 +342,20 @@
         const bw = I.w * 0.22; C.stripes32(x, I.x, I.y, I.w, I.h); C.sega32(x, I.x + bw / 2, I.y + I.h * 0.05, bw);
         C.mark32(x, I.x + bw / 2, I.y + I.h * 0.5, I.h * 0.7, bw * 0.8, -Math.PI / 2);
         const A = { x: I.x + bw, y: I.y + I.h * 0.03, w: I.w - bw - I.w * 0.03, h: I.h * 0.94 }, gr = x.createLinearGradient(A.x, A.y, A.x, A.y + A.h); gr.addColorStop(0, '#1a2c66'); gr.addColorStop(1, '#5a1a1a'); x.fillStyle = gr; x.fillRect(A.x, A.y, A.w, A.h);
+        if (!(await titleLogo(x, g, A.x + A.w / 2, A.y + A.h * 0.12, A.w * 0.9, A.h * 0.16))) {
         const t = g.title.toUpperCase(), f = s2 => `900 italic ${s2}px Impact, "Arial Black", sans-serif`, sz = fit(x, t, A.w * 0.9, A.h * 0.09, f);
         x.font = f(sz); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = sz * 0.12; x.strokeStyle = '#111'; x.strokeText(t, A.x + A.w / 2, A.y + A.h * 0.12); x.fillStyle = '#f7c21a'; x.fillText(t, A.x + A.w / 2, A.y + A.h * 0.12);
+        }
       }
       else {
         const sms = g.console === 'sms'; C.genesisGrid(x, I.x, I.y, I.w, I.h, I.w / 11, sms);
         const A = { x: I.x + I.w * 0.1, y: I.y + I.h * 0.12, w: I.w * 0.86, h: I.h * 0.6 };
         const gr = x.createLinearGradient(A.x, A.y, A.x, A.y + A.h); gr.addColorStop(0, '#2b4a8f'); gr.addColorStop(1, '#a8452a'); x.fillStyle = gr; x.fillRect(A.x, A.y, A.w, A.h);
         if (!(g.console === '32x' && drawLogo(x, '32x', A.x + A.w / 2, A.y, A.w * 0.4, A.h * 0.25))) C.genesisBadge(x, A.x + A.w / 2, A.y, A.w * 0.6, false, sms);
+        if (!(await titleLogo(x, g, A.x + A.w / 2, I.y + I.h * 0.82, I.w * 0.84, I.h * 0.15))) {
         const t = g.title.toUpperCase(), f = s2 => `900 italic ${s2}px Impact, "Arial Black", sans-serif`, sz = fit(x, t, I.w * 0.84, I.h * 0.09, f);
         x.font = f(sz); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = sz * 0.12; x.strokeStyle = '#111'; x.strokeText(t, A.x + A.w / 2, I.y + I.h * 0.82); x.fillStyle = '#ff3f7f'; x.fillText(t, A.x + A.w / 2, I.y + I.h * 0.82);
+        }
         // the gold seal at the right edge of the art
         const sx = A.x + A.w * 0.93, sy = A.y + A.h * 0.9, sr = I.w * 0.06; x.fillStyle = '#d6b14a'; x.beginPath(); for (let k = 0; k < 32; k++) { const a2 = k / 32 * Math.PI * 2, r = k % 2 ? sr : sr * 0.9; x.lineTo(sx + Math.cos(a2) * r, sy + Math.sin(a2) * r); } x.fill(); x.fillStyle = '#7a2a12'; x.font = `900 ${sr * 0.45}px Arial`; x.fillText('SEGA', sx, sy);
       }
@@ -374,8 +390,10 @@
         if (!three) { x.fillStyle = '#2f8fd8'; x.fillRect(I.x + bw * 0.08, I.y + I.h * 0.25, Math.max(1, bw * 0.04), I.h * 0.72); }
         C.dsLogo(x, I.x + bw * 0.55, I.y + I.h * 0.44, bw * (three ? 0.55 : 0.68), three, three ? '#c8102e' : '#222');
         const A = { x: I.x + bw, y: I.y, w: I.w - bw, h: I.h }, gr = x.createLinearGradient(A.x, A.y, A.x, A.y + A.h); gr.addColorStop(0, '#4fa8e8'); gr.addColorStop(1, '#2a5fae'); x.fillStyle = gr; x.fillRect(A.x, A.y, A.w, A.h);
+        if (!(await titleLogo(x, g, A.x + A.w / 2, A.y + A.h * 0.55, A.w * 0.86, A.h * 0.3))) {
         const t = g.title.toUpperCase(), f = s2 => `900 ${s2}px "Arial Black", Arial, sans-serif`, sz = fit(x, t, A.w * 0.86, A.h * 0.12, f);
         x.font = f(sz); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = sz * 0.16; x.strokeStyle = '#1a1a1a'; x.strokeText(t, A.x + A.w / 2, A.y + A.h * 0.55); x.fillStyle = '#fff'; x.fillText(t, A.x + A.w / 2, A.y + A.h * 0.55);
+        }
         x.fillStyle = '#fff'; x.fillRect(A.x + A.w * 0.84, A.y + A.h * 0.9, A.w * 0.13, A.h * 0.05); x.fillStyle = '#e60012'; x.font = `italic 800 ${A.h * 0.035}px Arial`; x.fillText('Nintendo', A.x + A.w * 0.905, A.y + A.h * 0.926);
       }
       const sh = x.createLinearGradient(0, 0, W, H); sh.addColorStop(0, '#ffffff24'); sh.addColorStop(0.3, '#ffffff06'); sh.addColorStop(0.7, '#ffffff00'); sh.addColorStop(1, '#ffffff12'); x.fillStyle = sh; x.fillRect(I.x, I.y, I.w, I.h);
@@ -413,8 +431,10 @@
       C.gbLogo(x, bw * 0.55, H * 0.55, bw * 0.66, kind, H * 0.8);
       // the art panel, the title, the GAME PAK mark and the seal
       const A = { x: bw, y: 0, w: W - bw, h: H }, gr = x.createLinearGradient(A.x, 0, A.x, H); gr.addColorStop(0, kind === 'vb' ? '#2a0306' : '#3f78c9'); gr.addColorStop(1, kind === 'vb' ? '#050101' : '#2a4f8f'); x.fillStyle = gr; x.fillRect(A.x, A.y, A.w, A.h);
+      if (!(await titleLogo(x, g, A.x + A.w / 2, H * 0.2, A.w * 0.84, H * 0.2))) {
       const t = g.title.toUpperCase(), f = s2 => `900 ${s2}px "Arial Black", Arial, sans-serif`, sz = fit(x, t, A.w * 0.84, H * 0.1, f);
       x.font = f(sz); x.lineJoin = 'round'; x.lineWidth = sz * 0.18; x.strokeStyle = '#7a1010'; x.strokeText(t, A.x + A.w / 2, H * 0.2); x.fillStyle = '#ffd23a'; x.fillText(t, A.x + A.w / 2, H * 0.2);
+      }
       if (kind !== 'vb') {
       x.fillStyle = '#fff'; x.fillRect(A.x + A.w * 0.76, H * 0.3, A.w * 0.18, A.w * 0.2); x.fillStyle = '#111'; x.fillRect(A.x + A.w * 0.775, H * 0.315, A.w * 0.15, A.w * 0.12);
       x.font = `700 ${A.w * 0.026}px Arial`; x.fillStyle = '#111'; x.fillText('GAME BOY', A.x + A.w * 0.85, H * 0.3 + A.w * 0.165); x.fillText('ORIGINAL', A.x + A.w * 0.85, H * 0.3 - A.w * 0.02); }
@@ -430,8 +450,10 @@
       const c = S.newCanvas(W, H), x = c.getContext('2d'), u = W / 100, im = await img(g.art.front);
       if (im) { S.drawCover(x, im, 0, 0, W, H); C.cardboard(x, W, H); return c; }
       const A = { x: 0, y: 0, w: W, h: H * 0.8 }, gr = x.createLinearGradient(0, 0, 0, A.h); gr.addColorStop(0, '#8fc6f2'); gr.addColorStop(0.55, '#4f8fd8'); gr.addColorStop(1, '#2f7a3a'); x.fillStyle = gr; x.fillRect(A.x, A.y, A.w, A.h);
+      if (!(await titleLogo(x, g, W / 2, H * 0.1, W * 0.86, H * 0.15))) {
       const t = g.title.toUpperCase(), f = s2 => `900 ${s2}px "Arial Black", Impact, sans-serif`, sz = fit(x, t, W * 0.86, H * 0.09, f);
       x.font = f(sz); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = sz * 0.2; x.strokeStyle = '#1b1b4f'; x.strokeText(t, W / 2, H * 0.1); x.fillStyle = '#e8233a'; x.fillText(t, W / 2, H * 0.1);
+      }
       const bd = x.createLinearGradient(0, H * 0.8, 0, H); bd.addColorStop(0, '#1d2563'); bd.addColorStop(1, '#0c0f2c'); x.fillStyle = bd; x.fillRect(0, H * 0.8, W, H * 0.2);
       x.fillStyle = '#2a6fd8'; x.font = `900 ${H * 0.035}px Arial`; x.textAlign = 'left'; x.fillText('SEGA', W * 0.06, H * 0.832);
       const gt = 'GAME GEAR', gf = s2 => `italic 900 ${s2}px "Arial Black", Arial, sans-serif`, gs = fit(x, gt, W * 0.66, H * 0.075, gf); if (!drawLogo(x, 'gamegear', W * 0.39, H * 0.865, W * 0.66, H * 0.075)) { x.font = gf(gs); x.fillStyle = '#fff'; x.fillText(gt, W * 0.06, H * 0.885); }
@@ -460,8 +482,10 @@
       x.fillStyle = '#111'; x.font = `800 ${H * 0.045}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('NINTENDO64', W * 0.9, H * 0.07);
       C.n64Logo(x, W * 0.9, H * 0.19, H * 0.16);
       x.fillStyle = '#d6201b'; x.font = `italic 700 ${H * 0.05}px "Brush Script MT", "Segoe Script", cursive`; x.fillText('Only For', W * 0.9, H * 0.33);
+      if (!(await titleLogo(x, g, W * 0.06, H * 0.73, W * 0.62, H * 0.2, 'left'))) {
       const t = g.title.toUpperCase(), f = s2 => `900 ${s2}px "Arial Black", Impact, sans-serif`, sz = fit(x, t, W * 0.62, H * 0.16, f);
       x.font = f(sz); x.textAlign = 'left'; x.lineJoin = 'round'; x.lineWidth = sz * 0.2; x.strokeStyle = '#7a1a10'; x.strokeText(t, W * 0.06, H * 0.78); x.fillStyle = '#ffd22e'; x.fillText(t, W * 0.06, H * 0.78);
+      }
       x.fillStyle = '#fff'; x.fillRect(W * 0.87, H * 0.72, W * 0.09, H * 0.2); x.fillStyle = '#111'; x.fillRect(W * 0.88, H * 0.74, W * 0.07, H * 0.13); x.fillStyle = '#fff'; x.font = `900 ${H * 0.08}px Arial`; x.textAlign = 'center'; x.fillText('E', W * 0.915, H * 0.81);
       C.cardboard(x, W, H); return c;
     },
@@ -500,8 +524,10 @@
           x.fillStyle = '#fff'; x.font = `italic 700 ${bh * 0.5}px Arial`; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText('PlayStation', I.x + I.w * 0.05, I.y + bh / 2);
           const pw = x.measureText('PlayStation').width; x.font = `700 ${bh * 0.62}px Arial`; x.fillText('2', I.x + I.w * 0.05 + pw + bh * 0.12, I.y + bh / 2);
         }
+        if (!(await titleLogo(x, g, W / 2, I.y + I.h * 0.5, I.w * 0.86, I.h * 0.22))) {
         const t = g.title.toUpperCase(), f = s2 => `900 ${s2}px "Arial Black", Arial, sans-serif`, sz = fit(x, t, I.w * 0.86, I.h * 0.07, f);
         x.font = f(sz); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText(t, W / 2, I.y + I.h * 0.5);
+        }
       }
       const sh = x.createLinearGradient(0, 0, W, H); sh.addColorStop(0, '#ffffff24'); sh.addColorStop(0.3, '#ffffff06'); sh.addColorStop(0.7, '#ffffff00'); sh.addColorStop(1, '#ffffff12'); x.fillStyle = sh; x.fillRect(I.x, I.y, I.w, I.h);
       x.strokeStyle = '#ffffff2a'; x.lineWidth = u * 0.3; x.strokeRect(I.x, I.y, I.w, I.h);
@@ -541,34 +567,25 @@
       const esc = e => { if (e.key === 'Escape' && !sh.querySelector('.pv-ov') && $('#modal').hidden) close(); };
       window.addEventListener('keydown', esc);
       const q = el('input', { class: 'arc-search', placeholder: 'Search games…', value: keepQ, oninput: () => draw() });
-      const status = el('span', { class: 'con-status note' });
-      const artBtn = el('button', { title: 'Look every game up in the LaunchBox Games Database and keep its box, spine, cartridge and disc pictures here (pictures you set by hand are kept)', onclick: async () => {
-        artBtn.disabled = true; status.textContent = 'Getting box art…';
-        try { const r = await window.api.conFetchArt(); S.toast(`Box art: ${r.found} game${r.found === 1 ? '' : 's'} found${r.missed ? `, ${r.missed} not in the LaunchBox database (Edit info lets you set the pictures yourself)` : ''}`); }
-        catch (e) {
-          // no internet, or LaunchBox unreachable: a Metadata.zip downloaded some other way works too
-          if (/download the LaunchBox/.test(e.message) && confirm(e.message + '\n\nIf you have LaunchBox\'s Metadata.zip (gamesdb.launchbox-app.com/Metadata.zip), choose it now?')) {
-            try { if (await window.api.conImportLaunchBox()) { const r = await window.api.conFetchArt(); S.toast(`Box art: ${r.found} found, ${r.missed} not found`); } } catch (x) { S.toast(x.message); }
-          } else S.toast(e.message);
-        }
-        C.shelves();
-      } }, 'Get box art');
-      const top = el('div', { class: 'shelf-top' }, el('h2', {}, 'Console shelves'), tabs, el('div', { class: 'spacer' }), status, q,
+      const status = el('span', {}), artStatus = el('span', {});
+      const artBtn = el('button', { title: 'Find the pictures your games don\'t have yet: box, cartridge or disc, title screen and screenshot. On ScreenScraper, then in the LaunchBox Games Database', onclick: () => C.getArt() }, 'Get art…');
+      const vidBtn = el('button', { title: 'Find a small gameplay video for every game that has none: on ScreenScraper, then on YouTube', onclick: () => C.videos() }, 'Get videos…');
+      const top = el('div', { class: 'shelf-top con-top' }, el('h2', {}, 'Console shelves'), tabs, el('div', { class: 'spacer' }), el('span', { class: 'con-status note' }, artStatus, status), q,
         el('button', { onclick: () => C.add('files') }, 'Add music…'), el('button', { onclick: () => C.add('folder') }, 'Add folder…'),
-        el('button', { title: 'Find game music on vgmrips.net or zophar.net and download it onto the shelves', onclick: () => C.downloader() }, 'Download music…'),
+        el('button', { title: 'Find game music on Modland, vgmrips, Zophar and other sites, and download it onto the shelves', onclick: () => C.downloader() }, 'Download music…'),
         el('button', { title: 'Look at your music again, for when files have changed: new sets in your folders are added, every set on the shelf has its tracks read again, and sets whose files have gone are taken off. Pictures and your edits are kept.', onclick: async e => {
           const b = e.currentTarget; b.disabled = true; status.textContent = 'Rescanning…';
           try { const r = await window.api.conRescan(); S.toast(`Library rescanned: ${r.added} new${r.restored ? ` (${r.restored} with ${r.restored === 1 ? 'its' : 'their'} pictures and edits from before)` : ''}, ${r.changed} updated${r.merged ? `, ${r.merged} CD audio set${r.merged === 1 ? '' : 's'} joined to ${r.merged === 1 ? 'its game' : 'their games'}` : ''}${r.removed - (r.merged || 0) > 0 ? `, ${r.removed - (r.merged || 0)} gone` : ''}`); } catch (x) { S.toast(x.message); }
           C.shelves();
         } }, 'Rescan library'),
-        artBtn,
+        artBtn, vidBtn,
         el('button', { class: 'danger', onclick: async () => {
           if (!games.length || !confirm(`Remove ALL ${games.length} game${games.length === 1 ? '' : 's'} from the console shelves?\n(Your music files are not touched, and Digi-Deck remembers each game's pictures, clips and edits: add the same games again and they come back.)`)) return;
           await window.api.conRemoveAll(); C.shelves();
         } }, 'Clear shelf'),
         el('button', { onclick: close }, 'Close'));
       sh.replaceChildren(top, body); sh.hidden = false;
-      C._status = status;
+      C._status = status; C._artStatus = artStatus; C._games = games;
       const draw = async () => {
         const t = q.value.trim().toLowerCase(), list = games.filter(g => !t || `${g.title} ${g.publisher || ''} ${g.artist || ''}`.toLowerCase().includes(t));
         body.replaceChildren(); tabs.replaceChildren();
@@ -592,6 +609,7 @@
       const c = S.lazyCanvas(w, h, () => C.spine(g, Math.round(w * 2), Math.round(h * 2)));      // (drawn when it comes into view)
       const it = el('div', { class: 'arc-spine arc-item con-item', title: `${g.title}\n${[g.publisher, g.year].filter(Boolean).join(' ')}\n${g.tracks.length} track${g.tracks.length === 1 ? '' : 's'}${g.exists ? '' : '\n(file missing)'}` }, c);
       if (!g.exists) it.classList.add('missing');
+      it.dataset.id = g.id; it._redraw = () => it.replaceChildren(S.lazyCanvas(w, h, () => C.spine(g, Math.round(w * 2), Math.round(h * 2))));      // (when a picture for it comes)
       it.onclick = () => { C.unpop(); C.info(g, it, close); };
       it.oncontextmenu = e => { e.preventDefault(); C.unpop(); C.edit(g); };
       it.onmouseenter = () => C.pop(g, it); it.onmouseleave = () => C.unpop();
@@ -638,7 +656,7 @@
               el('button', { class: 'primary', disabled: !g.exists, onclick: () => playIt(0) }, '▶  Play'),
               el('button', { onclick: () => { close(); C.edit(g); } }, '✎  Edit info'),
               el('button', { onclick: async () => {
-                try { const r = await window.api.conFetchArt([g.id], true); S.toast(r.found ? 'Box art updated' : 'Not found in the LaunchBox database - check the name in Edit info'); } catch (e) { S.toast(e.message); }
+                try { const r = await window.api.conFetchArt([g.id], true); S.toast(r.found ? `Box art updated (${r.screenscraper ? 'ScreenScraper' : ''}${r.screenscraper && r.launchbox ? ' and ' : ''}${r.launchbox ? 'LaunchBox' : ''})` : 'Not found on ScreenScraper or in the LaunchBox database - check the name in Edit info'); } catch (e) { S.toast(e.message); }
                 close(); C.shelves();
               } }, 'Find box art'),
               flip,
@@ -649,13 +667,17 @@
     },
     // Adjust: the picture in a frame of the slot's shape - dragged to move it, the wheel or the slider to zoom, turned a quarter at a
     // time - over guides (the middle, thirds, a margin, and for a disc its edge and hole); Use saves what's in the frame as a new picture
-    adjust(file, slot, F, aspect) {
+    // prev: the settings it was last left at ({ z, x, y, rot }, x and y as fractions of the frame's width), when file is the
+    // original that picture was made from. Resolves to { file, from, adj } (from: the picture the settings apply to), or null
+    adjust(file, slot, F, aspect, prev = null) {
       return new Promise(async resolve => {
+        let from = file, unwarped = false;
         let im = await S.loadImage(file).catch(() => null); if (!im) { S.toast('Could not open that picture'); return resolve(null); }
         const asp = aspect ? aspect : slot === 'disc' ? 1 : slot === 'spine' ? F.box[2] / (F.stand === 'end' ? Math.max(F.box[0], F.box[1]) : F.box[1]) : slot === 'front' || slot === 'back' ? F.box[0] / F.box[1] : slot === 'title' || slot === 'shot' ? 4 / 3 : im.width / im.height;
         const VH = 460, VW = Math.round(Math.min(640, VH * asp)), vh = Math.round(VW / asp), cv = el('canvas', { width: VW * 2, height: vh * 2, style: { width: VW + 'px', height: vh + 'px', cursor: 'grab', background: '#111', borderRadius: '4px' } }), x = cv.getContext('2d');
         // rot: degrees, as in every other Adjust (the slider, or the ⟲ ⟳ buttons: 0.1° a click, 1° with Shift, held to repeat)
         let rot = 0, zoom = 1, ox = 0, oy = 0, guides = true;
+        if (prev) { rot = +prev.rot || 0; zoom = +prev.z || 1; ox = (+prev.x || 0) * cv.width; oy = (+prev.y || 0) * cv.width; }
         const dims = () => Math.round(Math.abs(rot) / 90) % 2 ? [im.height, im.width] : [im.width, im.height];
         const fill = () => { const [w, h] = dims(); return Math.max(cv.width / w, cv.height / h); };
         const draw = (c = x, W = cv.width, H = cv.height, lines = guides) => {
@@ -688,23 +710,27 @@
         const use = async () => {
           const W = Math.round(asp >= 1 ? 1600 : 1600 * asp), H = Math.round(W / asp), out = el('canvas', { width: W, height: H }); draw(out.getContext('2d'), W, H, false);
           if (slot === 'disc') { const c = out.getContext('2d'); c.globalCompositeOperation = 'destination-in'; c.beginPath(); c.arc(W / 2, H / 2, W / 2, 0, 7); c.fill(); }
-          try { finish(await window.api.webSaveImage(out.toDataURL('image/png'))); } catch (e) { S.toast('Could not save it: ' + e.message); }
+          try {
+            // an unwarped photo is what the settings now apply to: it's kept as the original instead of the photo it came from
+            if (unwarped) { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); from = await window.api.webSaveImage(c.toDataURL('image/png')); }
+            finish({ file: await window.api.webSaveImage(out.toDataURL('image/png')), from, adj: { z: zoom, x: ox / cv.width, y: oy / cv.width, rot } });
+          } catch (e) { S.toast('Could not save it: ' + e.message); }
         };
         dlg = S.modal('Adjust the picture', [el('div', { class: 'con-adjust' }, cv,
           el('div', { class: 'con-row2', style: { alignItems: 'center', gap: '8px', marginTop: '8px' } }, el('span', { class: 'note' }, 'Zoom'), zs,
             el('button', { title: 'A quarter turn left', onclick: () => setRot(rot - 90) }, '↺ 90°'), el('button', { title: 'A quarter turn right', onclick: () => setRot(rot + 90) }, '↻ 90°'),
             el('button', { title: 'The whole picture in the frame', onclick: () => { const [w, h] = dims(); setZ(Math.min(cv.width / w, cv.height / h) / fill()); ox = oy = 0; draw(); } }, 'Fit'),
             el('button', { title: 'Fill the frame', onclick: () => { setZ(1); ox = oy = 0; draw(); } }, 'Fill'),
-            // a photo taken at an angle: its corners lined up first (as the arcade's board photos are), then adjusted as usual
-            S.straighten ? el('button', { title: 'A photo taken at an angle: drag its four corners onto the corners of the box, label or disc, and it comes out flat and square-on - then adjust it as usual', onclick: async () => {
-              const r = await S.straighten.editor(im.src && /^data:/.test(im.src) ? im.src : file, null, { generic: true }); if (!r) return;
-              im = r.canvas; setRot(0); setZ(1); ox = oy = 0; draw(); } }, 'Unwarp…') : null,
+            // a photo taken at an angle: its corners lined up first, then adjusted as usual
+            S.unwarp ? el('button', { title: 'A photo taken at an angle: drag its four corners onto the corners of the box, label or disc, and it comes out flat and square-on - then adjust it as usual', onclick: async () => {
+              const r = await S.unwarp.editor(im.src === undefined ? im : /^data:/.test(im.src) ? im.src : file); if (!r) return;          // (once unwarped, it's a canvas: gone on from there)
+              im = r; unwarped = true; setRot(0); setZ(1); ox = oy = 0; draw(); } }, 'Unwarp…') : null,
             el('label', { class: 'note' }, el('input', { type: 'checkbox', checked: true, onchange: e => { guides = e.target.checked; draw(); } }), ' Guides')),
           el('div', { class: 'con-row2', style: { alignItems: 'center', gap: '8px', marginTop: '6px' } }, el('span', { class: 'note' }, 'Rotate'), rotIn, hold('⟲', -1, 'Rotate left 0.1°'), hold('⟳', 1, 'Rotate right 0.1°'), rotVal,
             el('button', { onclick: () => { setRot(0); setZ(1); ox = oy = 0; draw(); } }, 'Reset')),
           el('div', { class: 'note' }, 'Drag to move, scroll to zoom. Yellow: the middle; blue: keep words inside it' + (slot === 'disc' ? '; red: the disc\'s edge and hole' : '') + '.'))],
           [el('button', { onclick: () => finish(null) }, 'Cancel'), el('button', { class: 'primary', onclick: use }, 'Use')], { onClose: () => { if (!done) { done = true; resolve(null); } } });
-        draw();
+        setZ(zoom); setRot(rot); draw();
       });
     },
     // a cartridge in another colour (Edit info): its shell's parts recoloured - the label and anything printed left alone.
@@ -741,7 +767,9 @@
     },
     // Edit info: the name (as it goes on labels and spines), year, publisher, which console, and each picture
     async edit(g) {
-      const cur = { ...g, art: { ...g.art } };
+      const cur = { ...g, art: { ...g.art }, orig: { ...(g.orig || {}) }, adj: { ...(g.adj || {}) } };
+      // pictures are saved the moment they're set (Use, Choose…, Clear): whichever way this closes, the console and shelves show them
+      let changed = false;
       const name = el('input', { value: g.title, style: { width: '100%' } }), year = el('input', { value: g.year || '', style: { width: '6em' } }), pub = el('input', { value: g.publisher || '', style: { width: '100%' } });
       const con = el('select', {}, ...ORDER.map(k => el('option', { value: k, selected: k === g.console }, CON[k].label)));
       const jp = el('select', { title: 'A Japanese release: a Saturn game then comes in a CD jewel case' }, ...[['auto', 'From its name'], ['yes', 'Japanese'], ['no', 'Not Japanese']].map(([v, t]) => el('option', { value: v, selected: v === (g.jp === true ? 'yes' : g.jp === false ? 'no' : 'auto') }, t)));
@@ -772,17 +800,21 @@
         // a small picture of what's in the slot, as in the other players' Edit info
         const thumb = el('div', { class: 'con-thumb' }), showThumb = () => { const p = cur.art[slot]; thumb.replaceChildren(!p ? el('span', {}, '—') : slot === 'video' ? el('span', {}, '▶') : el('img', { src: S.fileUrl(p) + '?t=' + Date.now(), draggable: 'false' })); };
         showThumb(); thumbs[slot] = showThumb;
-        const use = async f => { if (!f) return; const p = await window.api.conSetArt(g.id, slot, f); cur.art[slot] = p; imgCache.delete(p); name_.textContent = f.split(/[\\/]/).pop(); showThumb(); redraw(); };
+        const use = async f => { if (!f) return; const p = await window.api.conSetArt(g.id, slot, f); cur.art[slot] = p; if (cur.orig) delete cur.orig[slot]; if (cur.adj) delete cur.adj[slot]; imgCache.delete(p); name_.textContent = f.split(/[\\/]/).pop(); showThumb(); redraw(); changed = true; };
         const row = el('div', { class: 'con-slot', title: 'Drop a picture here - a file, or one dragged from a web page' }, thumb, el('b', {}, label), name_,
           el('button', { onclick: async () => use(await window.api.pickImage(slot === 'video' ? 'video' : undefined)) }, 'Choose…'),
-          el('button', { title: slot === 'video' ? 'Find a gameplay clip on the web (the Internet Archive, YouTube…), or paste its address' : 'Search the web for this picture, or paste its web address', onclick: async () => use(slot === 'video' ? await S.webVideo.pick(`${name.value || g.title} ${CON[con.value].label} gameplay`, { con: con.value, game: name.value || g.title }) : await S.webImage.pick(`${name.value || g.title} ${CON[con.value].short || CON[con.value].label} ${WHAT[slot] || ''}`.trim(), { title: `${label} - from the web`, game: name.value || g.title, platform: CON[con.value].label })) }, 'Web…'),
+          el('button', { title: slot === 'video' ? 'Find a gameplay clip on the web (the Internet Archive, YouTube…), or paste its address' : 'Search the web for this picture, or paste its web address', onclick: async () => use(slot === 'video' ? await S.webVideo.pick(`${name.value || g.title} ${CON[con.value].label} gameplay`, { con: con.value, game: name.value || g.title }) : await S.webImage.pick(`${name.value || g.title} ${CON[con.value].short || CON[con.value].label} ${WHAT[slot] || ''}`.trim(), { title: `${label} - from the web`, game: name.value || g.title, platform: CON[con.value].label , con: con.value, slot})) }, 'Web…'),
           slot === 'video' ? el('span') : el('button', { title: 'Move, zoom and turn the picture to fit, with guides', onclick: async () => {
             if (!cur.art[slot]) return S.toast('Choose a picture for this first');
             const F = C.boxOf({ ...cur, console: con.value });
             // (a cartridge label: framed to the label's own shape on this console's cartridge)
             const dk = C.deckKey({ ...cur, console: con.value, jp: jp.value === 'yes' ? true : jp.value === 'no' ? false : undefined }); let asp = null; if (slot === 'cart') { const mk = S.DECKS && S.DECKS[dk] && S.DECKS[dk].label; if (mk) { try { const c = await mk({ ...cur, console: con.value, art: { ...cur.art } }, img); const cc = c && (c.split || c); if (cc && cc.width) asp = c.wrap ? cc.width / (cc.height * (1 - c.wrap)) : cc.width / cc.height; } catch {} } }
-            use(await C.adjust(cur.art[slot], slot, F, asp)); } }, 'Adjust…'),
-          el('button', { onclick: async () => { await window.api.conSetArt(g.id, slot, null); delete cur.art[slot]; name_.textContent = 'none'; showThumb(); redraw(); } }, 'Clear'));
+            // opened on the original picture, where it was last left (when the slot's picture is an earlier Adjust)
+            const o = cur.orig && cur.orig[slot], r = await C.adjust(o || cur.art[slot], slot, F, asp, o ? (cur.adj || {})[slot] : null); if (!r) return;
+            const p = await window.api.conSetArt(g.id, slot, r.file, { from: r.from, ...r.adj });
+            const fresh = (await window.api.conList()).find(x => x.id === g.id); if (fresh) { cur.orig = fresh.orig || {}; cur.adj = fresh.adj || {}; }
+            cur.art[slot] = p; imgCache.delete(p); name_.textContent = r.file.split(/[\\/]/).pop(); showThumb(); redraw(); changed = true; } }, 'Adjust…'),
+          el('button', { onclick: async () => { await window.api.conSetArt(g.id, slot, null); delete cur.art[slot]; if (cur.orig) delete cur.orig[slot]; if (cur.adj) delete cur.adj[slot]; name_.textContent = 'none'; showThumb(); redraw(); changed = true; } }, 'Clear'));
         row.dataset.slot = slot; S.webImage.dropTarget(row, use); return row;
       }));
       // only the pictures this console's game has: a disc game (in a jewel, long or DVD case) has no cartridge label, and its spine
@@ -850,20 +882,25 @@
         whole.replaceChildren(wt, el('b', {}, kind === 'wrap' ? 'Wraparound cover' : 'Tray card'), wn,
           el('button', { title: kind === 'wrap' ? 'One picture of the back, the spine and the front side by side: it is cut into the three' : 'The card behind the CD tray (a spine, the back, a spine): it is cut into the back and the spine', onclick: async () => useWhole(await window.api.pickImage()) }, 'Choose…'),
           el('button', { title: 'Move the cuts between the back, the spine and the front', onclick: adjustWhole }, 'Adjust…'),
-          el('button', { onclick: async () => useWhole(await S.webImage.pick(`${name.value || g.title} ${CON[c].short} ${kind === 'wrap' ? 'full cover scan' : 'tray inlay scan'}`, { title: `${kind === 'wrap' ? 'Wraparound cover' : 'Tray card'} - from the web`, game: name.value || g.title, platform: CON[c].label })) }, 'Web…'));
+          el('button', { onclick: async () => useWhole(await S.webImage.pick(`${name.value || g.title} ${CON[c].short} ${kind === 'wrap' ? 'full cover scan' : 'tray inlay scan'}`, { title: `${kind === 'wrap' ? 'Wraparound cover' : 'Tray card'} - from the web`, game: name.value || g.title, platform: CON[c].label, con: c, slot: kind === 'wrap' ? 'wrap' : 'tray' })) }, 'Web…'));
         S.webImage.dropTarget(whole, useWhole);
       };
       drawWhole(); slots.prepend(whole); con.addEventListener('change', drawWhole);
       let dlg;
-      const save = async () => {
-        await window.api.conUpdate(g.id, { title: name.value.trim() || g.title, year: year.value.trim(), publisher: pub.value.trim(), console: con.value, jp: jp.value === 'yes' ? true : jp.value === 'no' ? false : null, cartColor: ccVal() || null }); dlg.close();
+      const refresh = async () => {
         const st = S.app.stage; if (st && st.game && st.game.id === g.id && $('#shelf').hidden) { const fresh = (await window.api.conList()).find(x => x.id === g.id); if (fresh) await st.refreshGame(fresh); }
         else C.shelves();
       };
+      const save = async () => {
+        await window.api.conUpdate(g.id, { title: name.value.trim() || g.title, year: year.value.trim(), publisher: pub.value.trim(), console: con.value, jp: jp.value === 'yes' ? true : jp.value === 'no' ? false : null, cartColor: ccVal() || null });
+        changed = true; dlg.close();
+      };
       dlg = S.modal('Edit info', [el('div', { class: 'con-edit' }, preview,
         el('label', { class: 'note' }, 'Name', name), el('div', { class: 'con-row2' }, el('label', { class: 'note' }, 'Year', year), el('label', { class: 'note', style: { flex: 1 } }, 'Publisher', pub)),
-        el('div', { class: 'con-row2' }, el('label', { class: 'note', style: { flex: 1 } }, 'Console', con), el('label', { class: 'note' }, 'Region', jp)), ccRow, slots)],
-        [el('button', { onclick: () => dlg.close() }, 'Cancel'), el('button', { class: 'primary', onclick: save }, 'Save')]);
+        el('div', { class: 'con-row2' }, el('label', { class: 'note', style: { flex: 1 } }, 'Console', con), el('label', { class: 'note' }, 'Region', jp)), ccRow, slots,
+        // where the game's music files are (a folder of tracks, an archive, or a disc image)
+        el('div', { class: 'file-box' }, el('div', { class: 'sec' }, 'Music files'), S.fileRow(g.inner ? 'Inside' : /\.(zip|7z|rar|lzh|lha)$/i.test(g.path || '') ? 'Archive' : 'Location', g.path, (g.tracks || []).length ? `${g.tracks.length} track${g.tracks.length === 1 ? '' : 's'}` : '')))],
+        [el('button', { onclick: () => dlg.close() }, 'Cancel'), el('button', { class: 'primary', onclick: save }, 'Save')], { onClose: () => { if (changed) refresh(); } });
       redraw();
     },
   };
@@ -872,46 +909,50 @@
     const mb = n => (n / 1048576).toFixed(0) + ' MB';
     s.textContent = p.phase === 'download' ? `Downloading the LaunchBox database… ${mb(p.done)}${p.total ? ' of ' + mb(p.total) : ''}` : p.phase === 'index' ? `Reading the LaunchBox database… ${p.total ? Math.round(p.done / p.total * 100) + ' %' : ''}` : `Box art ${p.done} / ${p.total}: ${p.title}`;
   });
-  // game music from vgmrips.net and zophar.net: pick the site and a console, see its games page by page, download one onto the
-  // shelves (into a folder per console under the download folder)
-  C.downloader = async function () {
-    const st = { site: 'vgmrips', con: 'genesis', page: 1, games: [], next: false, busy: false };
-    const siteSel = el('select', {}, el('option', { value: 'vgmrips' }, 'vgmrips.net (VGM packs)'), el('option', { value: 'zophar' }, 'zophar.net (NSF, SPC, PSF and more)'));
-    const conSel = el('select', {}), filt = el('input', { placeholder: 'Filter this page…', oninput: () => draw() });
-    const list = el('div', { class: 'dl-list' }), msg = el('div', { class: 'note' }), folderNote = el('div', { class: 'note' });
-    const prev = el('button', { onclick: () => { if (st.page > 1) { st.page--; load(); } } }, '‹ Previous'), next = el('button', { onclick: () => { st.page++; load(); } }, 'Next ›'), pageLbl = el('span', { class: 'note' });
-    const fill = async () => {
-      const cur = conSel.value || st.con; conSel.replaceChildren();
-      for (const c of ORDER) { let ok = {}; try { ok = await window.api.conSitesFor(c); } catch {} if (ok[st.site]) conSel.append(el('option', { value: c, selected: c === cur }, CON[c].label)); if (ok.folder) folderNote.textContent = 'Downloads go to: ' + ok.folder; }
-      st.con = conSel.value;
-    };
-    const draw = () => {
-      const t = filt.value.trim().toLowerCase(), gs = st.games.filter(g => !t || g.title.toLowerCase().includes(t));
-      list.replaceChildren(...gs.map(g => el('div', { class: 'dl-row' }, el('span', { class: 't' }, g.title),
-        el('button', { disabled: !!g.done || !!g.busy, onclick: async e => {
-          g.busy = true; draw(); msg.textContent = `Downloading ${g.title}…`;
-          try { const r = await window.api.conSiteDownload(st.site, st.con, g); g.done = true; msg.textContent = `${g.title}: ${(r.bytes / 1048576).toFixed(1)} MB${r.kind === 'mp3' ? ' (MP3s - the site has no emulated files for it)' : ''} - ${r.added ? 'added to the shelves' : 'already on the shelves'}.`; C._dirty = true; }
-          catch (x) { msg.textContent = `${g.title}: ${x.message}`; }
-          g.busy = false; draw();
-        } }, g.done ? 'Downloaded' : g.busy ? '…' : 'Download'))));
-      prev.disabled = st.page <= 1 || st.busy; next.disabled = !st.next || st.busy; pageLbl.textContent = `Page ${st.page}`;
-    };
-    const load = async () => {
-      st.busy = true; st.games = []; draw(); msg.textContent = `Reading ${st.site === 'vgmrips' ? 'vgmrips.net' : 'zophar.net'}… (the first page can take a few seconds)`;
-      try { const r = await window.api.conSiteList(st.site, st.con, st.page); st.games = r.games || []; st.next = !!r.next; msg.textContent = st.games.length ? '' : 'Nothing found on this page.'; }
-      catch (x) { msg.textContent = x.message; }
-      st.busy = false; draw();
-    };
-    siteSel.onchange = async () => { st.site = siteSel.value; st.page = 1; await fill(); load(); };
-    conSel.onchange = () => { st.con = conSel.value; st.page = 1; load(); };
-    const dlg = S.modal('Download game music', [
-      el('div', { class: 'dl-top' }, el('label', {}, 'Site ', siteSel), el('label', {}, 'Console ', conSel), filt),
-      el('p', { class: 'note' }, 'From Zophar only the emulated music files are downloaded (NSF, SPC, VGM, PSF and the like) - the MP3 sets only when a game has nothing else.'),
-      list, el('div', { class: 'dl-nav' }, prev, pageLbl, next), msg, folderNote,
-    ], [el('button', { onclick: async () => { const f = await window.api.conSiteFolder(); if (f) folderNote.textContent = 'Downloads go to: ' + f; } }, 'Download folder…'),
-        el('button', { class: 'primary', onclick: () => { dlg.close(); if (C._dirty) { C._dirty = false; C.shelves(); } } }, 'Done')], { onClose: () => { if (C._dirty) { C._dirty = false; C.shelves(); } } });
-    await fill(); load();
+  // ---- Get art…: the pictures that are missing, for every game: a job that goes on in the background (see mediajob.js)
+  S.fetchJob.watch('conArt', 'Console art', () => C._artStatus, { onPiece: p => {
+    // a picture that has come: the game on the shelf (and the one playing) has it straight away
+    if (!p.got) return; const st = S.app.mode === 'console' ? S.app.stage : null;
+    for (const g of [...(C._games || []), st && st.game].filter(Boolean)) if (g.id === p.got.id) (g.art = g.art || {})[p.got.kind] = p.got.file;
+    if (/^(front|spine|logo)$/.test(p.got.kind)) { const it = document.querySelector(`#shelf .con-item[data-id="${CSS.escape(p.got.id)}"]`); if (it && it._redraw) it._redraw(); }
+  } });
+  C.getArt = () => {
+    const what = { front: 'box', cart: 'cartridge', disc: 'disc', title: 'title screen', shot: 'screenshot' };
+    return S.fetchJob.window({
+      id: 'conArt', title: 'Get console art', intro: 'Finds the pictures your games don\'t have yet: the box (front, back and spine), the cartridge or disc, the title screen and a screenshot for the TV, and the title logo. ScreenScraper first, then the LaunchBox Games Database for what it didn\'t have. Pictures you set yourself are never replaced.',
+      options: [{ key: 'again', label: 'Look again for things that weren\'t found in the last month', on: false, keep: false }],
+      counts: st => !st.games ? 'There are no games on the console shelves yet.' : `${S.count(st.games, 'game')}: ${st.front} have a box, ${st.media} a cartridge or disc, ${st.title} a title screen and ${st.shot} a screenshot.${st.bytes ? ` The pictures take ${S.bytes(st.bytes)}.` : ''}`,
+      idle: st => !st.games, nothing: 'Nothing to look for: every game has its pictures, or they weren\'t found in the last month (tick "Look again" to try those once more).',
+      soFar: p => S.count(p.pictures, 'picture'), got: r => `${S.count(r.pictures, 'picture')} added${r.bytes ? ` (${S.bytes(r.bytes)})` : ''}`,
+      missing: r => `No box found for ${S.count(r.missing.length, 'game')}. Edit info lets you choose one yourself (and check the name it's looked up by):`,
+      row: m => ({ title: m.title, sub: `${m.console}: no ${m.kinds.map(k => what[k] || k).join(', no ')}`, button: 'Edit info', find: () => { const g = (C._games || []).find(x => x.id === m.id); if (g) C.edit(g); else S.toast('That game isn\'t on the shelves any more'); } }),
+      // no internet, or LaunchBox can't be reached: a Metadata.zip downloaded some other way works too
+      onError: e => /download the LaunchBox/.test(e) ? [el('p', { class: 'note' }, 'If you have LaunchBox\'s Metadata.zip (gamesdb.launchbox-app.com/Metadata.zip), choose it here and press Start again. ',
+        el('button', { onclick: async x => { const b = x.currentTarget; b.disabled = true; try { if (await window.api.conImportLaunchBox()) S.toast('LaunchBox database ready: press Start'); } catch (y) { S.toast(y.message); } b.disabled = false; } }, 'Choose Metadata.zip…'))] : []
+    });
   };
+  // ---- gameplay videos for every game that has none: a job that goes on in the background (see mediajob.js)
+  S.fetchJob.watch('conVideos', 'Console videos', () => C._status, { onPiece: p => {
+    // a video that has come: the game on the shelf (and the one playing) has it straight away
+    if (!p.clip) return; const st = S.app.mode === 'console' ? S.app.stage : null;
+    for (const g of [...(C._games || []), st && st.game].filter(Boolean)) if (g.id === p.clip.id) { g.art = g.art || {}; g.art.video = p.clip.file; }
+    if (st && st.gp && st.gp.id === p.clip.id) st.gp = null;
+  } });
+  C.videos = () => S.fetchJob.window({
+    id: 'conVideos', title: 'Get console videos', intro: 'Finds a short gameplay video for every game that doesn\'t have one, always in the smallest version there is. It plays on the TV while you listen.',
+    options: [{ key: 'web', label: 'If ScreenScraper doesn\'t have a game, take a minute of someone playing it from YouTube' }],
+    counts: st => !st.games ? 'There are no games on the console shelves yet.' : `${S.count(st.games, 'game')}: ${st.have} ${st.have === 1 ? 'has' : 'have'} a video${st.have ? ` (${S.bytes(st.bytes)})` : ''}, ${st.need} ${st.need === 1 ? 'doesn\'t' : 'don\'t'}.${st.off ? ` ${S.count(st.off, 'game')} you took the video off ${st.off === 1 ? 'is' : 'are'} left alone.` : ''}`,
+    idle: st => !st.need, soFar: p => S.count(p.got, 'video'),
+    got: r => { const from = [r.screenscraper && `${r.screenscraper} from ScreenScraper`, r.youtube && `${r.youtube} from YouTube`].filter(Boolean).join(', '); return `${S.count(r.got, 'video')} added${r.got ? ` (${S.bytes(r.bytes)}${from ? '; ' + from : ''})` : ''}`; },
+    missing: r => `Nothing found for ${S.count(r.missing.length, 'game')}. Find… looks for one with you choosing:`,
+    row: m => ({ title: m.title, sub: m.console, button: 'Find…', find: async row => {
+      const g = (C._games || []).find(x => x.id === m.id), con = g && g.console, F = con && CON[con], f = await S.webVideo.pick(`${m.title} ${F ? F.short || F.label : ''} gameplay`, { title: `Gameplay video - ${m.title}`, con: con || '', game: m.title }); if (!f) return;
+      try { const dst = await window.api.conSetArt(m.id, 'video', f); if (g) { g.art = g.art || {}; g.art.video = dst; } row.querySelector('button').replaceWith(el('span', { class: 'note' }, 'Added')); } catch (e) { S.toast(e.message); }
+    } })
+  });
+  // game music from the web (musicdl.js): what's downloaded goes into a folder per console under the download folder, and onto the shelves
+  C.downloader = () => { let open = true, dirty = false; return S.musicDownload({ consoles: ORDER.map(k => [k, CON[k].label]), closed: () => { open = false; if (dirty) C.shelves(); },
+    added: () => { if (open) dirty = true; else if (!$('#shelf').hidden && $('#modal').hidden && $('#shelf .con-shelves')) C.shelves(); } }); };
   S.consoles = C;
 
   // ---------------------------------------------------------------- the player (for now a plain panel: the box, the track, a
@@ -966,6 +1007,8 @@
     }
   }
 
+  // the console on the School TV's cart: its view's size against the cart's width, and where in that view the console's foot is
+  const CART = { w: 1.7 };
   class ConsoleStage {
     constructor(host) {
       this.host = host; this.alwaysRun = true; this.game = null; this.idx = 0; this.state = 'empty'; this.msg = '';
@@ -993,9 +1036,35 @@
       // a handheld has its own screen: it's shown on its own, large, and the TV is put away
       const hand = !!(this.deck && this.deck.handheld); this.tv.root.style.display = hand ? 'none' : '';
       if (hand) { this.deck.size(Math.max(300, W - 40), Math.max(240, H - 80)); this.deck.canvas.style.marginTop = '0px'; return; }
+      // a TV on a cart (the School TV): the whole cart in the height, the console on its middle shelf
+      const shelf = this.tv.shelf;
+      if (shelf && this.deck) {
+        const d = this.deck, tv = this.tv, tw = Math.max(200, Math.floor(Math.min(W * 0.46, (H - 24) / tv.aspect))); tv.size(tw);
+        // everything at its real size against the cart (tv.mm: the picture's pixels per millimetre, per pixel of its width), measured
+        // at the console's front, which sits near the front of the middle shelf; the console seen as it is on its own (no box beside)
+        d.camOverride = d.camView0 || null;
+        const pxmm = tw * tv.mm, dw = Math.min(W - 20, Math.round(tw * CART.w));
+        let dh = Math.round(tw * 0.34); d.size(dw, dh); const k = d.scaleAt(d.frontSpot()); dh = Math.max(40, Math.round(pxmm / k.pxmm));
+        const top = tw * tv.seat - dh * k.fy;
+        // the view reaches down over the bottom shelf, where the game stands
+        d.drop = Math.max(0, (tw * tv.foot - (top + dh)) / dh); d.size(dw, dh);
+        const up = Math.round(tw * tv.aspect - top + (d.liftPx || 0));
+        d.canvas.style.marginTop = -up + 'px';
+        // (the console's view ends above the cart's foot: the rest of the cart still counts, so the whole set is centred)
+        d.canvas.style.marginBottom = Math.max(0, Math.round(tw * tv.aspect - (top + dh + (d.dropPx || 0)))) + 'px';
+        const spot = { fx: 0.5, fy: (tw * tv.lower - top) / dh, pxmm };
+        if (d.box && d.box.toShelf) d.box.toShelf(spot); else if (d.toShelf) d.toShelf(spot);
+        return;
+      }
+      if (this.deck && this.deck.drop) { const d = this.deck; d.drop = 0; d.camOverride = null; if (d.box && d.box.toShelf) d.box.toShelf(null); else if (d.toShelf) d.toShelf(null); }
       const deck = !!this.deck, tw = Math.max(260, Math.floor(Math.min(W * (deck ? 0.6 : 0.86), (H - 84) / ((this.tv.aspect || 0.9) + (deck ? 0.36 : 0)))));
       this.tv.size(tw);
-      if (deck) { const dw = Math.min(W - 20, Math.round(tw * (this.deck.box ? 1.95 : 1.3))), dh = Math.round(tw * 0.52); this.deck.size(dw, dh); this.deck.canvas.style.marginTop = -(Math.round(tw * 0.14) + (this.deck.liftPx || 0)) + 'px'; }
+      if (deck) this.deck.canvas.style.marginBottom = '';
+      // (the console goes by the size of the screen, not the cabinet - the Panasonic's screen is the measure - and tucks up over the
+      // cabinet's foot, but never over the screen)
+      if (deck) { const sc = this.tv.screen, u = tw * sc.w / 0.8615, below = tw * (this.tv.aspect - sc.y - sc.h);
+        const dw = Math.min(W - 20, Math.round(u * (this.deck.box ? 1.95 : 1.3))), dh = Math.round(u * 0.52); this.deck.size(dw, dh);
+        this.deck.canvas.style.marginTop = -(Math.round(Math.max(0, Math.min(u * 0.14, below - u * 0.08))) + (this.deck.liftPx || 0)) + 'px'; }
     }
     // the console that goes with the game (the Super NES and the PlayStation so far)
     async deckFor(con) {
@@ -1172,7 +1241,7 @@
           el('input', { type: 'checkbox', checked: this.meters !== false, onchange: ev => { this.meters = ev.target.checked; window.api.setSettings({ consoleMeters: this.meters }).catch(() => {}); if (this.meters && this.picStage === 'shot') this.signal(); } }), ' Meters on the screen'),
         el('label', { class: 'con-meters', title: 'The TV the consoles play on' }, 'TV ',
           el('select', { onchange: e => { S.tvStyle = e.target.value; window.api.setSettings({ tvStyle: S.tvStyle }).catch(() => {}); if (this.tv) { this.tv.setStyle(S.tvStyle); this.fit(); } } },
-            el('option', { value: 'panasonic', selected: (S.tvStyle || 'panasonic') === 'panasonic' }, 'Panasonic (3D model)'), el('option', { value: 'sony', selected: S.tvStyle === 'sony' }, 'Sony Trinitron (drawn)'))),
+            ...S.CRT.styles().map(([v, l]) => el('option', { value: v, selected: (S.tvStyle || 'panasonic') === v }, l)))),
         S.gpl ? S.gpl.section() : '',
         ...(LOGO[g.console] && C.deckKey(g) !== 'famicom' ? [el('div', { class: 'arc-syslogo con-logo' }, el('img', { src: LOGO[g.console], alt: (CON[g.console] || {}).label || '', draggable: 'false' }))] : [])));
     }

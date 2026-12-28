@@ -16,9 +16,10 @@ for f in $SRC/libbinio/src/*.cpp $SRC/adplug/src/*.cpp $SRC/adplug/src/*.c $H/ad
   case $b in realopl.cpp|diskopl.cpp|binwrap.cpp|surroundopl.cpp) continue;; esac
   case $f in *.c) $CC $F -c $f -o $B/$b.o;; *) $CXX $F -std=c++14 -c $f -o $B/$b.o;; esac; done
 $CXX -O2 -mexec-model=reactor $B/*.o -o $OUT/adplug.wasm; rm -f $B/*.o
-# libxmp, without the depackers and ProWizard
-X=$SRC/libxmp; F="-O2 -I$X/include -I$X/src -DLIBXMP_NO_DEPACKERS -DLIBXMP_NO_PROWIZARD -DLIBXMP_STATIC -Wno-everything"
-for f in $(ls $X/src/*.c | grep -v -e win32.c -e mkstemp.c -e tempfile.c) $X/src/loaders/*.c $H/xmp-glue.c; do $CC $F -c $f -o $B/$(basename $f).o; done
+# libxmp, without the depackers (ancient does those) but with ProWizard (packed ProTracker modules, for raw Amiga disks)
+X=$SRC/libxmp; F="-O2 -I$X/include -I$X/src -DLIBXMP_NO_DEPACKERS -DLIBXMP_STATIC -Wno-everything"
+PW=$(sed -n '/^PROWIZ_OBJS\s*=/,/noiserun/p' $X/src/loaders/prowizard/Makefile | sed 's/PROWIZ_OBJS\s*=//; s/\\//g' | tr ' \t' '\n\n' | grep '\.o$' | sed "s/\.o$/.c/; s#^#$X/src/loaders/prowizard/#")
+for f in $(ls $X/src/*.c | grep -v -e win32.c -e mkstemp.c -e tempfile.c) $X/src/loaders/*.c $PW $H/xmp-glue.c; do $CC $F -c $f -o $B/$(basename $f).o; done
 $CC -O2 -mexec-model=reactor $B/*.o -o $OUT/xmp.wasm; rm -f $B/*.o
 # HivelyTracker
 $CC -O2 -mexec-model=reactor -I$SRC/hivelytracker/hvl2wav -Wno-everything $H/hively-glue.c $SRC/hivelytracker/hvl2wav/replay.c -o $OUT/hively.wasm

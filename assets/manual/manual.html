@@ -292,7 +292,7 @@ th{background:var(--code)}li{margin:3px 0}
 <li>the folds and spine of J-cards and tray cards;</li>
 <li>the 70.8 × 50.6 mm label for floppy disks, with "▼ shutter end" along the bottom.</li>
 </ul>
-<p><strong>Unwarp…</strong> is for a photo taken at an angle (a sleeve, a box or a label on a table): drag its four corners onto the corners of the cover, and it comes out flat and square-on; then adjust it as usual. It is the same tool that straightens the arcade's board photos, and it is in the consoles' Adjust too.</p>
+<p><strong>Unwarp…</strong> is for a photo taken at an angle (a sleeve, a box or a label on a table): drag its four corners onto the corners of the cover, and it comes out flat and square-on; then adjust it as usual. It is in every Adjust window: albums, console games and the arcade's boards alike.</p>
 <p>The adjusted picture is saved as its own file; your original is kept.</p>
 <h3 id="create-art">Create art</h3>
 <p><strong>Create art</strong> designs any slot at its exact shape, with the same guides.</p>
@@ -435,16 +435,22 @@ th{background:var(--code)}li{margin:3px 0}
 </tbody>
 </table>
 <p>Some AdLib formats need a file beside the song. ROL songs need <code>standard.bnk</code> in the same folder. Sierra SCI songs need their patch file (the first three letters of the song's name + <code>patch.003</code>, such as <code>icepatch.003</code>). KSM songs need <code>insts.dat</code>.</p>
+<p>Some modules hold several songs (sub-songs). Game soundtracks often do this: Bejeweled 2's MO3 keeps all its music in one file. Each song becomes its own track, named after the module with "song 1", "song 2" and so on. Very short silent songs (under 3 seconds), which games use to stop the music, are left out. A song longer than 30 minutes fades out at 30 minutes.</p>
 <p><strong>DISPLAY</strong> switches the PC screen between the patterns and the song's sample / instrument names.</p>
 <p>The badge on the remote shows what is playing: General MIDI for MIDI files, the tracker logo for tracker modules, the AdLib note for AdLib music, and Sound Blaster otherwise.</p>
 <p>Songs are rendered and cached like MIDI songs. <strong>Clear the tracker cache</strong> (Settings &gt; Floppy) frees that disk space. Other decks can play these files too; they just don't show the PC screen.</p>
 <h3 id="disk-images-and-archives">Disk images and archives</h3>
 <p>Drop a disk image or archive on the floppy deck (or open it with Open files), and the music on it plays like a folder's, as an album named after the disk:</p>
 <ul>
-<li><strong>ADF / ADZ / DMS:</strong> Amiga floppies (AmigaDOS OFS or FFS), plain, gzipped or in Disk Masher archives. Games and demos with their own loaders have no files to find.</li>
-<li><strong>IMG / IMA / DSK:</strong> PC floppy images (FAT). Amstrad CPC .dsk disks aren't read.</li>
-<li><strong>LHA / LZH, ZIP, 7Z, RAR:</strong> archives. Disks and archives inside them are opened too.</li>
+<li><strong>ADF / ADZ / DMS:</strong> Amiga floppies (AmigaDOS OFS or FFS), plain, gzipped or in Disk Masher archives. Many music disks have no file system: they boot into their own loader and keep the tunes straight on the disk's tracks. Digi-Deck searches those disks for music in three ways:</li>
+<li><strong>Packed files:</strong> PowerPacker, Imploder, CrunchMania, Rob Northen (RNC), StoneCracker, ByteKiller, XPK and dozens of other Amiga packers are unpacked and searched again (a packed module inside a cruncher is found too).</li>
+<li><strong>Packed modules:</strong> tunes converted with The Player, ProPacker, NoisePacker, Promizer, ProRunner, Unic Tracker and about 40 other module packers are turned back into ordinary ProTracker modules.</li>
+<li><strong>Plain modules</strong> sitting on the tracks.</li>
 </ul>
+<p>Each tune becomes its own track, with the tracker screen. Disks whose loader packs the music its own private way have nothing Digi-Deck can recognise, and say so.</p>
+<p><strong>Disks are only searched once.</strong> What was found on each disk is kept in the library database, matched by the disk's contents, so a disk opens straight away the next time, even renamed or moved. A disk where nothing could be found is remembered too, and says so at once. After an update that finds more kinds of music, those disks are searched again.
+- <strong>IMG / IMA / DSK:</strong> PC floppy images (FAT). Amstrad CPC .dsk disks aren't read.
+- <strong>LHA / LZH, ZIP, 7Z, RAR:</strong> archives. Disks and archives inside them are opened too.</p>
 <p>Amiga files often have no extension, or the format in front (<code>mod.song</code>, <code>THX.song</code>); they're recognised by their contents. Each disk is unpacked once, into Digi-Deck's data folder.</p>
 <h3 id="labels-from-pouetnet">Labels from pouet.net</h3>
 <p>In Edit info, a floppy album that came off a disk image or archive is looked up on <a href="https://www.pouet.net">pouet.net</a> by the disk's name. The productions found are shown with their screenshots; click one to crop it as the disk label. You can search any other name, or search the web.</p>
@@ -459,7 +465,7 @@ th{background:var(--code)}li{margin:3px 0}
 </ul>
 <p><strong>Use bundled</strong> goes back to GeneralUser GS. Songs are rendered again with the new sound the next time they play. <strong>Clear the MIDI cache</strong> frees the disk space used by rendered songs.</p>
 <h2 id="the-arcade">The arcade</h2>
-<p>The arcade deck plays the music of real arcade boards: MAME runs the board without video, and its sound streams into a player that shows the board's chips and a piano roll. You need your own MAME ROM sets; Digi-Deck doesn't include any.</p>
+<p>The arcade deck plays the music of real arcade boards: MAME runs the board without video, and its sound streams into a player built round an arcade cabinet, with screens for the notes, the sound chips and the board. You need your own MAME ROM sets; Digi-Deck doesn't include any.</p>
 <h3 id="versions-of-a-game">Versions of a game</h3>
 <p>Most games come in several versions (regions, revisions), and the shelf shows each game once. The version that plays first is the one with a track list, then the original set. If a version makes no sound or won't run, Digi-Deck tries the next version by itself, and the one that plays becomes the game's default. To use a particular version, pick it from <strong>Version</strong> in the side panel while the board is in: that choice is kept, and the automatic switching stops for that game.</p>
 <h3 id="setting-it-up_1">Setting it up</h3>
@@ -486,11 +492,11 @@ th{background:var(--code)}li{margin:3px 0}
 <li><strong>Rescan</strong> looks again in every folder you added, so a new folder put inside one (a pgm2 folder next to igs, say) is found.</li>
 </ul>
 <h3 id="playing-music">Playing music</h3>
-<p>Click a game on the shelf and press <strong>Plug in and play</strong>. The board slides into the player's side slot, and its tracks are listed in the side panel.</p>
+<p>Click a game on the shelf and press <strong>Plug in and play</strong>. The board or cartridge comes down into the player's connector, and its tracks are listed in the side panel.</p>
 <ul>
 <li><strong>Tracks:</strong> pick a piece to play it on its own, with the names and lengths from M1's lists. ⏮ / ⏭ move between tracks, and the list repeats.</li>
 <li><strong>Start a game:</strong> drops a coin and presses start, so the stage music plays.</li>
-<li><strong>Attract mode:</strong> lets the board run its demo. Choose 2, 4, 8 or 15 minutes.</li>
+<li><strong>Attract mode:</strong> lets the board run its demo. The list next to it sets the longest a piece plays, from 1½ to 15 minutes.</li>
 </ul>
 <p>Where the music comes from depends on the board:</p>
 <table>
@@ -531,6 +537,57 @@ th{background:var(--code)}li{margin:3px 0}
 </tr>
 </tbody>
 </table>
+<h3 id="the-player">The player</h3>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Top left screen</td>
+<td>The game's name on up to two lines, what the board is doing, the time, and a bar for how much of the piece is ready</td>
+</tr>
+<tr>
+<td>Connector (bottom left)</td>
+<td>Boards and cartridges plug in from above, just far enough to cover their contacts. Its two lists choose what plays (Tracks, Start a game, Attract mode) and the longest a piece plays</td>
+</tr>
+<tr>
+<td>Top middle screen</td>
+<td>The notes in the sound, as a piano roll</td>
+</tr>
+<tr>
+<td>Middle screen</td>
+<td>What the game's board is made of: its sound chips (how many, their voices, how they make their sound, their speed), its processors, the board's name and ID, and the system's logo</td>
+</tr>
+<tr>
+<td>Bottom middle screen</td>
+<td>The board's own processors and sound chips on a circuit board, as many of each as the real one has. Their lights flicker with the music, and pulses run along the copper</td>
+</tr>
+<tr>
+<td>Cabinet: marquee</td>
+<td>The game's marquee (for a Neo Geo MVS or PGM cartridge, its end label)</td>
+</tr>
+<tr>
+<td>Cabinet: monitor</td>
+<td>The title screen, then the gameplay video, which plays without its sound while the music does. A game with no video shows its screenshot instead, and one with no pictures its name. <strong>Get art…</strong> and <strong>Get videos…</strong> on the shelves find them</td>
+</tr>
+<tr>
+<td>Cabinet: buttons</td>
+<td>⏏ puts the board away, ■ stops, ⏮ and ⏭ change track, ▶/❚❚ plays and pauses, ⟲ starts the piece again</td>
+</tr>
+<tr>
+<td>Cabinet: panel at the foot</td>
+<td>The meters: a group for each sound chip, a bar for each of its voices (up to 16)</td>
+</tr>
+</tbody>
+</table>
+<p>The whole player takes the colours of the app's theme. The Original theme leaves it white and blue.</p>
+<p>A board with no photo is drawn, with the game's own processors and sound chips on it.</p>
+<p><strong>Where the board's details come from.</strong> The processors, sound chips and speeds are MAME's, built into Digi-Deck for every arcade game, so they show without an internet connection. They belong to the exact version of the game: Mortal Kombat's T-Unit version says T Unit, and its earlier one Y Unit. <em>Sound</em> beside a processor means it drives the sound chips. "FM + PSG + ADPCM" means a chip makes its sound in all three ways.</p>
+<p>The board's ID numbers, and the names of boards MAME has no name for, come from <strong>Arcade Database</strong> the first time you open a game. Only the ROM set's name is sent. <strong>Settings &gt; Arcade</strong> has a box to switch that off.</p>
 <h3 id="igs-pgm-digi-decks-own-sound-core">IGS PGM: Digi-Deck's own sound core</h3>
 <p>PGM music is played by Digi-Deck itself, not by MAME: a small core that is only the board's sound section (its Z80 sound CPU and ICS2115 sound chip).</p>
 <p>Making the track list is a one-time step per game, and it works one of two ways:</p>
@@ -558,13 +615,18 @@ th{background:var(--code)}li{margin:3px 0}
 <h3 id="music-sets-dsf-and-genh-atomiswave-and-naomi">Music sets: DSF and GENH (Atomiswave and NAOMI)</h3>
 <p><strong>Sega NAOMI</strong> games (NAOMI, NAOMI 2, NAOMI GD-ROM, and Hikaru) have their own shelf. They're the boards with the AICA, the Dreamcast's sound chip, and they play the same way as the Atomiswave: from a DSF set, through the same Dreamcast sound core. A DSF set ripped from a game's Dreamcast version plays too, since it's the same music on the same chip. On the shelf and in the player they're the NAOMI itself, seen from above: the ivory case (13.4" × 10.6"), with its ribbed side vents, speaker grille and badge, and the game's cart in the tray on top. NAOMI carts are ivory, NAOMI 2 carts dark grey, with the standard label: SEGA, the NAOMI logo, the part number, the red rule and the game's name. A label scan set in <strong>Edit info</strong> replaces the drawn label. GD-ROM games plug in with a GD-ROM drive attached, and their disc spins in its window while music plays: it uses the disc art found for the game, or the one set in <strong>Edit info</strong> (GD-ROM disc art), and the game's title art otherwise.</p>
 <p>Why a set and not the ROM itself: on these boards the main CPU (an SH-4) loads the music into the sound chip's memory and tells its ARM what to play, and most NAOMI ROM boards are encrypted. A DSF set is exactly that memory, saved once by whoever ripped it.</p>
-<p>Atomiswave and NAOMI music comes from rips, as they're found on download sites: DSF sets, and for a few games GENH files. Tracks play straight from the zip, with their titles and lengths.</p>
+<p>Atomiswave and NAOMI music comes from rips: DSF sets, and for a few games GENH files. Tracks play straight from the zip, with their titles and lengths.</p>
 <ul>
 <li><strong>On their own:</strong> put the zips (or folders) in a ROM folder and add or rescan it. Each set is matched to its game by the name of the zip or the game named inside it ("Dolphin Blue.zip", "Rumble Fish, The.zip", "Salary Man Kintarou.zip" all work) and goes on the shelf as that game's board. You don't need the game's ROM: without it the board plays in <strong>Tracks</strong> mode only.</li>
 <li><strong>With the ROM:</strong> choose a <strong>DSF sets folder</strong> in Settings &gt; Arcade, or use <strong>Open a DSF set</strong> in a game's panel.</li>
 </ul>
+<p><strong>Finding them:</strong> <strong>Download music…</strong> on the arcade shelves lists the NAOMI and Atomiswave music on <strong>Modland</strong>, and has <strong>Zophar</strong> and <strong>JoshW's archive</strong> too. Games you have on the shelf without their music come first, marked in yellow. <strong>Find its music online…</strong> in a game's panel in the player does the same for that game, and if Modland doesn't have it, goes straight on to the other sites.</p>
+<ul>
+<li>A download goes into your DSF sets folder and onto your copy of the game, with any other versions of it that have no music yet. If you don't have the game, its music goes on the shelf as that game's board.</li>
+<li>JoshW's archive opens in its own window at your game's letter. The arcade versions have <em>(Naomi)</em> or <em>(Atomiswave)</em> in their names. A set from the Dreamcast version plays too.</li>
+</ul>
 <h3 id="system-logos-and-standard-labels">System logos and standard labels</h3>
-<p>The player's hardware panel shows the system's logo under the sound chips: Neo Geo MVS, PGM, PGM2, Capcom Play System (CPS-1), CP System II and III, Taito F3, Mega System 32, Atomiswave, NAOMI and Sega Model 2 and 3. Capcom's other boards show the Capcom logo.</p>
+<p>The player's middle screen shows the system's logo under the sound chips: Neo Geo MVS, PGM, PGM2, Capcom Play System (CPS-1), CP System II and III, Taito F3, Mega System 32, Atomiswave, NAOMI and Sega Model 2 and 3. Capcom's other boards show the Capcom logo.</p>
 <p>Labels Digi-Deck draws carry the game's full name, exactly as in its Name field in <strong>Edit info</strong> (spines and marquees use the short form). CPS-1 and CPS-2 shells have the Capcom logo moulded into them in the shell's own colour.</p>
 <p>Taito F3 carts carry the standard F3 label: the F3 logo, a red bar, the game's name with TM, a red rule and the handling precautions. Only the name changes from game to game. A label picture set in <strong>Edit info</strong> replaces it.</p>
 <h3 id="neo-geo-mvs-and-aes">Neo Geo: MVS and AES</h3>
@@ -573,8 +635,17 @@ th{background:var(--code)}li{margin:3px 0}
 <li><strong>MVS carts</strong> stand end-on and use only an MVS label named for their set, never one marked AES. <strong>Download Neo Geo MVS labels</strong> fetches about 150 scans.</li>
 <li><strong>AES boxes</strong> stand spine-out. Box art and labels are found by set name first, then by the game's name. A wraparound box scan (back · spine · front) wraps the whole box.</li>
 </ul>
+<h3 id="checking-your-rom-sets">Checking your ROM sets</h3>
+<p><strong>Settings &gt; Arcade &gt; Check my ROMs… (ROM Checker)</strong> opens Digi-Deck ROM Checker, a companion app (a separate download, in the same releases). It compares the ROM sets and CHDs in your arcade folders, file by file, with the MAME Digi-Deck plays with, for the way your sets are laid out (split, merged or non-merged - it asks once). It lists what is up to date, out of date, incomplete or missing (including the BIOS and device sets your games need), saves a fix list (a DAT for RomVault, ClrMAMEPro and other ROM managers), and can rebuild sets that are only wrong because files are misnamed or in another zip, from your own files. If Digi-Deck can't find where it's installed, it asks once (<strong>Locate…</strong> changes it later). It can also clear sets that don't work out of your ROM folders (a Delete button on its Outdated, Incomplete and Missing lists, which marks the sets Digi-Deck still plays so you don't lose them), and can ignore BIOS sets. Sets you moved to a folder go back with its <strong>Put back</strong> button.</p>
+<h3 id="version">Version</h3>
+<p>The side panel's <strong>Version</strong> menu chooses which version of the game plays:
+- <strong>Automatic</strong> (the default): MAME checks your ROM set's files, and if they don't make the set whole (a set dumped for another MAME version, say) the parent set and its clones are tried in turn. The one that works is kept, and shown as "playing as …".
+- <strong>Run this ROM set as</strong>: every version MAME knows of the game (regions, revisions). Pick one to have MAME treat your ROM set as that version, for example when one revision plays silently. MAME checks the files first and says if they aren't complete for it. Recordings made with the old version are thrown away.
+- <strong>Other versions on your shelves</strong>: switches to that board.</p>
+<h3 id="music-files">Music files</h3>
+<p><strong>Edit info</strong> shows where the game's music comes from: the ROM set MAME plays (or the music set, DSF or GENH, for a music-only game), each with <strong>Show in folder</strong>. The consoles' Edit info shows the game's folder, archive or disc image the same way.</p>
 <h3 id="artwork">Artwork</h3>
-<p>Settings &gt; Arcade has four picture sources. Each takes a <strong>Folder…</strong> or <strong>Zip…</strong> in any layout and matches pictures to games by set name, parent set or game title:</p>
+<p>Settings &gt; Arcade has a source for each kind of picture. Each takes a <strong>Folder…</strong> or <strong>Zip…</strong> in any layout (gameplay videos: a folder) and matches files to games by set name, parent set or game title:</p>
 <table>
 <thead>
 <tr>
@@ -584,41 +655,66 @@ th{background:var(--code)}li{margin:3px 0}
 </thead>
 <tbody>
 <tr>
+<td>Flyers</td>
+<td>A game's main picture: on its card, in Edit info and on the phone remote. Also labels Digi-Deck draws itself</td>
+</tr>
+<tr>
 <td>Board photos</td>
-<td>The board on the shelf and in the player, with raised chips and shadows (can be turned off)</td>
+<td>The board in the player, shown whole and exactly as photographed, and on the game's card. A PNG with a see-through background keeps the board's own outline</td>
 </tr>
 <tr>
 <td>Marquees</td>
-<td>Over each board's slot, and across the top of the player</td>
+<td>Over each board's slot, and on the player's cabinet</td>
 </tr>
 <tr>
 <td>Cart labels</td>
-<td>Neo Geo MVS and IGS PGM end labels, also shown across the top of the player</td>
+<td>Neo Geo MVS and IGS PGM end labels, also shown as the cabinet's marquee</td>
 </tr>
 <tr>
 <td>Box art</td>
 <td>AES boxes and other boxed games</td>
 </tr>
+<tr>
+<td>Title screens, Screenshots</td>
+<td>The monitor of the player's cabinet, and the game's card (click a game on the shelves)</td>
+</tr>
+<tr>
+<td>Gameplay videos</td>
+<td>The monitor of the player's cabinet, and the game's card (MP4 or WebM)</td>
+</tr>
 </tbody>
 </table>
-<p>An <strong>Artwork folder</strong> laid out like the Progetto-SNAPS packs (pcb, marquees, labels, covers, titles, flyers, snap) also works. Hover over a game for a large view.</p>
-<h3 id="straighten-board-photos">Straighten board photos</h3>
-<p>Photos of real boards are usually taken at an angle on a table. <strong>Straighten board photos</strong> (at the top of the shelves) makes each one flat and square-on, turned so its edge connector is on the right, the way the player plugs boards in.</p>
-<ul>
-<li><strong>How it works:</strong> it finds the board against the background, finds its four corners, and flattens it with a perspective correction. It looks for the gold connector fingers to know which way round it goes. Only the photo's own pixels are moved; nothing is redrawn or invented, so chip markings and labels stay exactly as they are.</li>
-<li><strong>Checking:</strong> afterwards every board is shown. A tile outlined in amber is one where no connector could be seen; check which way round it is.</li>
-<li><strong>Adjust…</strong> opens the corner editor: drag the four corners onto the board's corners and see the result as you go. A corner can go past the edge of the photo when the board's corner is cut off. The dashed yellow lines carry each side across the whole picture, to lay along the board's edges, and the result has a grid to check it's square. <strong>Find the board again</strong> re-runs the detection, <strong>Whole photo</strong> is for a photo already cropped to the board, and <strong>⟲ / ⟳ Turn</strong> turns it.</li>
-<li><strong>Going back in</strong> starts from the corners and turn you used last, so you can refine them.</li>
-<li><strong>Original</strong> puts the untouched photo back. The original is always kept, and straightening again starts from it.</li>
-<li><strong>One board at a time:</strong> use <strong>Straighten…</strong> on the board photo in a game's <strong>Edit info</strong>.</li>
-</ul>
+<p>An <strong>Artwork folder</strong> laid out like the Progetto-SNAPS packs (pcb, marquees, labels, covers, titles, flyers, snap, videosnaps) also works. Hover over a game for a large view.</p>
+<p><strong>Where each picture comes from.</strong> Your own always come first, in this order: the picture you chose in Edit info, the sources above, the artwork folder. Only when none of those has one does Digi-Deck show a downloaded one, and it never downloads a picture or video you already have. Put a picture in one of your folders later and it takes over from the downloaded one.</p>
+<p><strong>The main picture</strong> of a game is its flyer. Click a game on the shelves and its flyer comes up first; the <strong>Show…</strong> button goes on to its board or cartridge, marquee, title screen, screenshot and gameplay video. A game with no flyer shows its board (or cartridge) first. A Neo Geo AES game shows its box first, since that's what it comes in.</p>
+<p><strong>Get art…</strong> and <strong>Get videos…</strong> (at the top of the arcade shelves) fill in what's missing. They are separate: get only the pictures, only the videos, or run both at once.
+- <strong>Get art…</strong> finds the flyer, marquee, title screen and screenshot, a photo of an ordinary game's board, and the box of a Neo Geo game. <strong>ScreenScraper</strong> is asked first, then the <strong>LaunchBox Games Database</strong>, then <strong>Arcade Database</strong>, each for what the ones before it didn't have. Photos of boards come from the last two.
+- <strong>Each game is looked up two ways:</strong> by its ROM's name (mk.zip, or its parent set's for a clone), and if that isn't known, by its title without the version ("Mortal Kombat", not "Mortal Kombat (rev 5.0 T-Unit 03/19/93)"). ScreenScraper files most arcade games under their maker or their board rather than under MAME, so the title is looked for there. A sequel or a home version isn't taken by mistake.
+- <strong>Get videos…</strong> takes ScreenScraper's gameplay video, found the same two ways, in whichever version is the smaller file, or else Arcade Database's short clip. If neither has one, a minute of someone playing the game from YouTube, in the smallest 240-line version and without sound. The video's title has to name the game and say it's the arcade one. Untick the box to leave YouTube out.
+- All the versions of a game (its clones) share what was downloaded, so each game is only looked up once.
+- You can close the window while it works: the top of the shelves shows how far each one is. <strong>Stop</strong> ends it at any time, and <strong>Start</strong> later goes on with what's missing. What nobody had isn't looked for again for a month, unless you tick <strong>Look again</strong>.
+- At the end each window lists what wasn't found, with a button beside each game to choose one yourself.
+- <strong>Edit info</strong> has a slot for each picture, marked <em>your picture</em>, <em>found automatically</em> or <em>downloaded</em>, with <strong>Choose…</strong>, <strong>Web…</strong> and <strong>Clear</strong>. Clearing a video leaves the game without one.
+- <strong>Web…</strong> in Edit info looks for one picture or video, with you choosing. The buttons at the top pick the site; ScreenScraper, LaunchBox and Arcade Database have flyers and marquees, and the last two have photos of boards. They're asked for the game's ROM or its title, and you can type either one in the box: <em>mslug3</em> finds the same as <em>Metal Slug 3</em>. A ROM name works for the other sites too, since Digi-Deck knows which game it is.</p>
+<h3 id="board-photos-and-the-connector-marker">Board photos and the connector marker</h3>
+<p>Boards stand in the player with their connector down, just far enough in to cover the contacts. The photos are shown whole, flat and as they were taken.</p>
+<p>Digi-Deck finds the connector by its row of evenly spaced contacts, and stands the board level on it. When it can't make one out, it takes the photo's right-hand edge, so those boards may need a hand.</p>
+<p><strong>Board photos…</strong> (at the top of the shelves) shows every board that has a photo, the way it stands in the player. Each has:
+- <strong>Adjust…</strong> shows the board with a yellow <strong>connector</strong> marker along its foot, and beside it how the board will look in the player.
+  - <strong>The connector is on another side?</strong> Drag the marker over to that side. The board turns to stand on it. (<strong>↺ 90°</strong> and <strong>↻ 90°</strong> turn it too.)
+  - <strong>How far it goes in:</strong> drag the marker's line up or down to the inner end of the contacts. Everything below the line goes into the slot. <strong>Connector −</strong> and <strong>+</strong> move it a little at a time.
+  - <strong>A photo taken at an angle</strong>, on a table say: <strong>Unwarp…</strong> makes the board flat and square-on. Drag the four corners onto the board's corners. A corner can go past the edge of the photo when the board's corner is cut off, and a connector that sticks out past the corners is kept.
+  - Drag, zoom and turn the photo itself as in any other Adjust window. <strong>Reset</strong> in the window starts again.
+- <strong>Turn</strong> gives a board a quarter turn to the right, for when that's all it needs. (<strong>Board photo</strong> in <strong>Edit info</strong> does the same.)
+- <strong>Reset</strong> puts the photo back as it was, and lets Digi-Deck find the connector again. <strong>Reset all</strong> does every board at once. If the photo has moved since, the one found for the game in your board photo source is used. The adjusted copies are deleted; your own photos are never touched.</p>
+<p><strong>Adjust…</strong> and <strong>Reset</strong> are on the board photo in a game's <strong>Edit info</strong> too. There, a new photo for a board starts afresh: Digi-Deck looks for its connector again.</p>
 <h3 id="edit-info">Edit info</h3>
 <p>Right-click a game, or press <strong>Edit info</strong> in its info window. Like the other decks' editor, nothing changes until you press <strong>Save</strong>; <strong>Cancel</strong> leaves the game as it was.</p>
 <ul>
 <li><strong>Name:</strong> the name shown on the shelf, labels and player. Clear it to go back to MAME's name.</li>
-<li><strong>Artwork:</strong> one slot for each picture the game uses: board photo, MVS end label / AES cart label / cart label, AES box, CPS-3 <strong>CD</strong> (the disc in the CD case) and marquee. Each slot has <strong>Choose…</strong>, <strong>Adjust…</strong> and <strong>Clear</strong>. Adjust opens the crop tool with a guide in the exact shape the picture is drawn at: the marquee strip, the board's edge, the disc with its centre hole, the label (a CPS-3 cart label shows the part the CAPCOM strip covers), or the AES box. A full back · spine · front box scan shows where the back, spine and front fall.</li>
-<li><strong>Neo Geo on the player:</strong> the strip above the board always shows the game's spine: an MVS cart's end label, or an AES box's spine, turned to read left to right.</li>
-<li><strong>Options:</strong> board rotation, Neo Geo MVS / AES, and shell colours.</li>
+<li><strong>Artwork:</strong> one slot for each picture the game uses: board photo, MVS end label / AES cart label / cart label, AES box, CPS-3 <strong>CD</strong> (the disc in the CD case), marquee, title screen, screenshot, flyer and gameplay video. Each slot has <strong>Choose…</strong>, <strong>Adjust…</strong> and <strong>Clear</strong>. Adjust opens the crop tool with a guide in the exact shape the picture is drawn at: the marquee strip, the disc with its centre hole, the label (a CPS-3 cart label shows the part the CAPCOM strip covers), or the AES box. A full back · spine · front box scan shows where the back, spine and front fall. For a board it shows the connector marker (above).</li>
+<li><strong>Neo Geo on the player:</strong> an AES game shows its marquee on the cabinet, like any other game. An MVS cart shows its end label.</li>
+<li><strong>Options:</strong> which way round the board stands (<strong>Board photo</strong>), Neo Geo MVS / AES, and shell colours.</li>
 </ul>
 <p>Pictures you choose are copied into Digi-Deck's own arcade picture folder, so they stay even if the original is moved.</p>
 <h3 id="disk-space">Disk space</h3>
@@ -714,13 +810,8 @@ th{background:var(--code)}li{margin:3px 0}
 </tr>
 <tr>
 <td>Arcade</td>
-<td>Artwork folder; Board photos, Marquees, Cart labels, Box art</td>
-<td>Where pictures come from (see The arcade).</td>
-</tr>
-<tr>
-<td>Arcade</td>
-<td>Raised parts on board photos</td>
-<td>Chips and connectors stand up off the board.</td>
+<td>Artwork folder; Board photos, Marquees, Cart labels, Box art, Title screens, Screenshots, Flyers, Gameplay videos</td>
+<td>Your own pictures and videos: these always come before downloaded ones (see The arcade).</td>
 </tr>
 <tr>
 <td>Arcade</td>
@@ -740,7 +831,12 @@ th{background:var(--code)}li{margin:3px 0}
 <tr>
 <td>Arcade</td>
 <td>DSF sets folder</td>
-<td>Atomiswave / NAOMI music rips.</td>
+<td>Atomiswave / NAOMI music rips. <strong>Download music…</strong> on the arcade shelves puts them here.</td>
+</tr>
+<tr>
+<td>Arcade</td>
+<td>Look up each game's board on Arcade Database</td>
+<td>On: the board's name and ID numbers are looked up the first time a game is opened. Only the ROM set's name is sent.</td>
 </tr>
 <tr>
 <td>Arcade</td>
@@ -869,17 +965,35 @@ th{background:var(--code)}li{margin:3px 0}
 </tr>
 </tbody>
 </table>
+<h3 id="checking-every-games-sound">Checking every game's sound</h3>
+<p><strong>Settings &gt; Arcade &gt; Check every game's sound</strong> plays a piece of music from every game on the arcade shelves (Game mode for games without a track list), listens for sound, and writes a report. Leave it running: it takes a few seconds a game, with several games going at once, and <strong>Stop the sound check</strong> stops it (what's done is kept). <strong>Open the report</strong> shows the result, grouped into <em>No sound</em>, <em>Plays in Game mode only</em>, <em>MAME could not run it</em>, <em>ROM set empty or incomplete - needs a full copy</em>, <em>ROM set missing</em> and <em>Plays</em>, with each game's board and the reason when there is one. A second piece is tried as well, and has to sound different, so a board that only hums isn't counted as playing. The report is kept in Digi-Deck's data folder (<code>arcade/sound-check.txt</code>). Games that played are skipped the next time, so after an update only the others are tried again (when the check itself has changed, everything is tried once more).</p>
+<p><strong>ROM repair.</strong> MAME refuses to start a game when any file of its set is missing, even one that has nothing to do with sound. When that happens, Digi-Deck makes up for what's missing by itself, from your own files: the same file from another set in your ROM folders, the same chip from an older revision in the set, or a blank for a chip the music doesn't need (logic chips, colour PROMs, graphics, a protection chip). The made-up files are kept in Digi-Deck's data folder (<code>arcade/repaired</code>); your ROM files are never changed and nothing is downloaded. When you add or replace files in your ROM folders, the repair is worked out again with them. If only the game's own program is missing, its sound board can often still be played: tracks work, Game mode doesn't. A set whose sound program isn't there can't be repaired: Digi-Deck says how many of the game's files the ROM file holds. Those need a full copy of the set - <strong>Settings &gt; Arcade &gt; ROM Checker</strong> lists exactly which files. Some games also need a small file that belongs to a chip on the board rather than to the game, such as <code>c75.bin</code> from <code>namcoc75.zip</code> (Point Blank) or <code>c76.bin</code> from <code>namcoc76.zip</code> (Xevious 3D/G).</p>
 <h2 id="credits-and-licences">Credits and licences</h2>
 <p>Digi-Deck is free software under the GPLv3. The full list of licences is in Help &gt; About and in <code>THIRD_PARTY_NOTICES.md</code>.</p>
+<p>Digi-Deck is free, open source and will never be sold. Everything in it that isn't ours is credited to its creator where we know who that is, and we claim no ownership of it. If you made something that's included here (a model, picture, sound or anything else) and would like it credited differently or taken out, open an issue at https://github.com/section9agent/Digi-Deck/issues and it will be fixed or removed.</p>
 <ul>
 <li><strong>Name and logo:</strong> Tylor Hornbeck.</li>
 <li><strong>MAME:</strong> the arcade sound engine.</li>
 <li><strong>M1</strong> song lists: the arcade track names and lengths.</li>
+<li><strong>Arcade Database:</strong> arcade pictures, photos of boards, short videos and board IDs. Scraping using Arcade Database by motoschifo (adb.arcadeitalia.net). The IDs are from Arcade-History, © Alexis Bousiges.</li>
+<li><strong>ScreenScraper</strong> and the <strong>LaunchBox Games Database:</strong> pictures and videos of games.</li>
+<li><strong>Modland</strong> (modland.com), kept by Menace and Ziphoid: game music files.</li>
 <li><strong>Highly Theoretical</strong> (GPLv3): the Dreamcast sound core that plays DSF sets.</li>
 <li><strong>SpessaSynth:</strong> the MIDI synthesizer.</li>
 <li><strong>GeneralUser GS</strong> by S. Christian Collins: the bundled MIDI sound set.</li>
 <li><strong>ChowTapeModel</strong> (GPLv3): the tape saturation on the tape decks.</li>
 <li><strong>3D cart models:</strong> the CPS-3 cart housing by twistedsymphony (CC BY-NC-SA) and the Taito F3 shell by Arthrimus (CC BY-SA).</li>
+<li><strong>School TV:</strong> "Old Retro TV (2K)" by Minh Nguyen (CC BY-NC 4.0: non-commercial use only).</li>
+<li><strong>Simpsons TV:</strong> a low-poly model of the set with its cable box and rabbit ears (found on the web; its author and licence are unknown).</li>
+<li><strong>Royal Star (1950s):</strong> "Retro 1950s TV" by improvinator (CC BY 4.0).</li>
+<li><strong>Radiation King:</strong> "Fallout: Television Set" by emijar (CC BY 4.0).</li>
+<li><strong>1980s Wood-Grain TV:</strong> "Old 1980s retro TV with 2k texture" by CGI Tutorials (CC BY 4.0).</li>
+<li><strong>Red Retro TV:</strong> "Retro TV" by ItsRobin (CC BY 4.0).</li>
+<li><strong>Grandma's TV:</strong> "Grandma's TV" by A.stark (CC BY 4.0).</li>
+<li><strong>Sony PVM-14L2:</strong> "Sony PVM-14L2 CRT TV" by Poring (CC BY 4.0).</li>
+<li><strong>Old TV/VCR:</strong> "TV , Old TV , Retro TV" by fan7774 (CC BY-NC 4.0: non-commercial use only).</li>
+<li><strong>BioShock 2 TV</strong> and <strong>New Vegas TV:</strong> from the games BioShock 2 (2K Games) and Fallout: New Vegas (Bethesda Softworks).</li>
+<li><strong>PlayStation jewel case and disc:</strong> the free "PSX Jewel Case" asset by sodaraptor (US model and templates).</li>
 <li><strong>Famicom cartridge:</strong> "Famicom cartridge" by omkommersind on Sketchfab (CC BY 4.0).</li>
 <li><strong>3.5" floppy disk</strong> 3D model and textures ("eksport", from the user).</li>
 <li><strong>ws</strong> and <strong>qrcode</strong> (MIT): the companion link and its QR code.</li>
@@ -901,7 +1015,7 @@ th{background:var(--code)}li{margin:3px 0}
 <li><strong>The label:</strong> a photo of the real cart (LaunchBox's cartridge picture) when the label can be found in it, otherwise a US-style label made from the box art: black, the Nintendo mark and seal on the left, the publisher's block and the red SUPER NINTENDO bar on the right.</li>
 </ul>
 <h3 id="the-playstation">The PlayStation</h3>
-<p>PlayStation games play on a US PlayStation (the original grey SCPH-1001), drawn in 3D to its real size, with the game's jewel case lying beside it. Playing a game slides the case in and opens it, OPEN lifts the console's lid, the disc goes across from the case onto the spindle, both lids shut, POWER comes on with its green light, and the game comes up on the TV.</p>
+<p>PlayStation games play on a US PlayStation (the original grey SCPH-1001), drawn in 3D to its real size, with the game's jewel case lying beside it. The case and disc are a model of the real US PlayStation jewel case (the chrome hinge, the black ribbed spine, the clear lid and tray) and its black-bottomed disc. The game's cover goes under the lid, its back and spine into the tray (a tray-card scan with both spines is split up for you; without a spine picture one is made with the title), the booklet shows inside the lid, and the disc label is the disc's own picture or the one Digi-Deck makes. Playing a game slides the case in and opens it, OPEN lifts the console's lid, the disc goes across from the case onto the spindle, both lids shut, POWER comes on with its green light, and the game comes up on the TV.</p>
 <ul>
 <li><strong>POWER:</strong> switches it off (the music stops, the TV goes to snow) and on.</li>
 <li><strong>RESET:</strong> starts the track again.</li>
@@ -926,7 +1040,7 @@ th{background:var(--code)}li{margin:3px 0}
 </ul>
 <p>32X games play on the same Genesis with the 32X plugged into its slot, as on the real one; the cartridge goes into the 32X's own slot on top (its flaps fold down), and its label carries the 32X logo. 32X boxes are drawn like the US ones: yellow with orange stripes, with the red 32X and GENESIS down the side. The TV's meters add the 32X's PWM channels to the Genesis's chips.</p>
 <h3 id="the-virtual-boy">The Virtual Boy</h3>
-<p>The Virtual Boy has no TV: it stands on its own stand, seen from behind (the side you look into), with the picture in both eyepieces in red on black as on the real one, the meters included. The Game Pak goes up into the slot under the front of the head. Click the head to switch it off and on, and the Game Pak to take it out. Its boxes are drawn like the Game Boy's, in black and red, with the VIRTUAL BOY logo. Beside the stand, on a pole, is a small LCD monitor showing the same picture for anyone watching; its light is green while the Virtual Boy is on.</p>
+<p>The Virtual Boy has no TV: it stands on its own stand, seen from behind (the side you look into), with the picture in both eyepieces in red on black as on the real one, the meters included. The Game Pak goes up into the slot under the front of the head. Click the head to switch it off and on, and the Game Pak to take it out. Its boxes are drawn like the Game Boy's, in black and red, with the VIRTUAL BOY logo. Switching it on shows the VIRTUAL BOY boot screen; title screens and screenshots show in its red at full brightness. To the left of the stand, on a two-pole stand and facing you, is an LCD monitor showing the same picture for anyone watching (its light is green while the Virtual Boy is on); the game's box stands to the right.</p>
 <h3 id="the-game-gear">The Game Gear</h3>
 <p>The Game Gear is a handheld, shown on its own with its colour screen. The cartridge goes into the slot at the top of the back, label to the back. Click the power switch on the top to switch it off and on, START to pause, 1 or 2 to start the track again, left or right on the D-pad to change track, and the cartridge to take it out.</p>
 <h3 id="the-ds-and-the-3ds">The DS and the 3DS</h3>
@@ -944,13 +1058,15 @@ th{background:var(--code)}li{margin:3px 0}
 <h3 id="pictures-in-edit-info">Pictures in Edit info</h3>
 <p>Each picture (box front, back, spine, cartridge, disc, title screen, screenshot) can come from a file (<strong>Choose…</strong>, or dropped on its row) or from the web (<strong>Web…</strong>).</p>
 <ul>
-<li><strong>Web…</strong> searches the web, or the <strong>LaunchBox</strong> games database, <strong>TheGamesDB</strong>, <strong>The Cover Project</strong> or <strong>Games Database</strong> (gamesdatabase.org) (the buttons at the top), for the game you're editing. The Cover Project's scans are mostly whole covers (back, spine and front in one): use one on the Wraparound / Tray card row, or Adjust… to take the part you want. The first time you use The Cover Project a small window may open with its "Verify you are human" box: tick it, and the window closes by itself; the app then remembers it. You can also paste a picture's address. Web results that have nothing to do with the game are left out.</li>
+<li><strong>Web…</strong> searches the web, or <strong>ScreenScraper</strong>, the <strong>LaunchBox</strong> games database, <strong>TheGamesDB</strong>, <strong>The Cover Project</strong> or <strong>Games Database</strong> (gamesdatabase.org) (the buttons at the top), for the game you're editing. ScreenScraper has the box front, back and spine, the whole box texture (a wrap), the cartridge or disc, title screen and screenshots for each region (and arcade games' flyers and marquees); the kind of picture for the slot you're filling comes first (the spine for Spine, say). It uses the same ScreenScraper account as the video search (Settings &gt; Consoles), or none. The Cover Project's scans are mostly whole covers (back, spine and front in one): use one on the Wraparound / Tray card row, or Adjust… to take the part you want. The first time you use The Cover Project a small window may open with its "Verify you are human" box: tick it, and the window closes by itself; the app then remembers it. (Digi-Deck tells sites exactly which browser it is, so a check you've passed stays passed.) You can also paste a picture's address. Web results that have nothing to do with the game are left out.</li>
 <li><strong>Adjust…</strong> opens over Edit info, with the picture in the shape it's used in and guides: drag it to move it, scroll or use the slider to zoom (the slider starts in the middle, so it zooms out as far as it zooms in), ⟲ ⟳ to turn it, <strong>Fit</strong> or <strong>Fill</strong>. Yellow lines mark the middle, the blue frame is the margin to keep words inside, and for a disc the red circles are its edge and hole. <strong>Use</strong> keeps what's in the frame. <strong>Rotate</strong> works as in the other players: the slider turns the picture any amount (−180° to 180°), ⟲ ⟳ turn it 0.1° a click (1° with Shift, held down to repeat), and ↺ 90° / ↻ 90° turn it a quarter. <strong>Unwarp…</strong> flattens a photo taken at an angle first.</li>
 <li><strong>Region:</strong> a Japanese Saturn game is drawn in a CD jewel case, and a Japanese NES game plays on the <strong>Famicom</strong> (see below). This is found from its name or file; set it here if that's wrong.</li>
 <li><strong>Which pictures:</strong> only the ones the game's media has. Disc games (PlayStation, PlayStation 2, Saturn, Sega CD, Dreamcast, GameCube) have no cartridge label, and their spine comes from the <strong>Tray card</strong> or <strong>Wraparound cover</strong> row; cartridge games have no disc. Each row shows a small copy of its picture.</li>
+<li><strong>Title logo:</strong> the game's own logo (ScreenScraper's wheel or LaunchBox's clear logo, fetched by Get art). Boxes and labels Digi-Deck draws for games without scans use it in place of the typed title.</li>
+<li><strong>Cartridge label:</strong> any picture can go here: a scan of the label, a photo of the whole cartridge (the label is found in it), or another picture. It's always fitted to the shape of that console's label (tall on the N64, wide on the Super NES) by trimming the edges, never stretched. Adjust… lets you choose exactly which part is used.</li>
 </ul>
 <h3 id="meters-or-pictures-on-the-screen">Meters or pictures on the screen</h3>
-<p><strong>Meters on the screen</strong>, under the track list, shows each sound channel's meter over the picture while it plays. Turn it off to see the game's title screen. After 15 seconds the TV moves on to gameplay: the game's screenshots in turn (up to six from Get box art), each drifting and zooming slowly. If you give the game a video in Edit info (<strong>Gameplay video</strong>), the video plays instead, along with the music.</p>
+<p><strong>Meters on the screen</strong>, under the track list, shows each sound channel's meter over the picture while it plays. Turn it off to see the game's title screen. After 15 seconds the TV moves on to gameplay: the game's screenshots in turn (up to six from Get art), each drifting and zooming slowly. If you give the game a video in Edit info (<strong>Gameplay video</strong>), the video plays instead, along with the music.</p>
 <h3 id="cd-audio-red-book">CD audio (Red Book)</h3>
 <p>The CD consoles (Sega CD, Saturn, PlayStation, Dreamcast) often have music as ordinary CD audio tracks on the disc. Rip those to FLAC, MP3, WAV or OGG and put them with the game's rip: in the same archive or folder, in a folder of their own inside it ("Red-Book", "CD Audio"...), or in a folder beside it named for the same game ("Daytona USA (CD Audio)" next to "Daytona USA"). They can also stand alone, in a folder named for the console. They join the same game on the shelf - one entry - listed after its own music under <strong>CD audio (Red Book)</strong>, and the meters show CD-DA left and right while they play. A game can be CD audio only. FFmpeg plays them; their lengths and titles come from their tags.</p>
 <h3 id="the-sega-cd">The Sega CD</h3>
@@ -960,7 +1076,60 @@ th{background:var(--code)}li{margin:3px 0}
 <h3 id="playlists-of-game-music">Playlists of game music</h3>
 <p>Under the track list (console and arcade alike), <strong>Playlists</strong> makes lists of single pieces from any games and systems. Play a track, then use <strong>+ Add this track to…</strong> (or pick <strong>A new playlist…</strong>). Choose a list to see it: <strong>Play</strong> plays it from the top (or click a piece to play from there), and each game is plugged in in turn - switching between the console and arcade players when the next piece needs the other. ▲ ▼ move a piece and ✕ takes it out. The lists are kept in game-playlists.json, which the library backup includes.</p>
 <h3 id="downloading-game-music">Downloading game music</h3>
-<p><strong>Download music…</strong> at the top of the console shelves finds music on <strong>vgmrips.net</strong> (VGM packs for Sega and some Nintendo consoles) or <strong>zophar.net</strong> (most consoles). Pick the site and the console, page through its games (the box above the list filters the page), and press <strong>Download</strong> on a game: it goes into a folder for that console under your download folder (<strong>Download folder…</strong> changes it) and onto the shelves. From Zophar only the emulated music files are taken (NSF, SPC, VGM, PSF and the like); the MP3 set only when a game has nothing else.</p>
+<p><strong>Download music…</strong> at the top of the console shelves finds music for every console. Pick the console, then the site, and press <strong>Download</strong> on a game: it goes into a folder for that console under your download folder (<strong>Download folder…</strong> changes it) and onto the shelves. (The arcade shelves have a <strong>Download music…</strong> of their own for NAOMI and Atomiswave games.)</p>
+<table>
+<thead>
+<tr>
+<th>Site</th>
+<th>Consoles</th>
+<th>How it works</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Modland</strong></td>
+<td>All but GameCube and 3DS</td>
+<td>Type part of a game's or a composer's name. Digits and Roman numerals both work (<em>final fantasy 7</em>)</td>
+</tr>
+<tr>
+<td><strong>vgmrips.net</strong></td>
+<td>NES, Game Boy, Virtual Boy, Genesis, 32X, Sega CD</td>
+<td>Page through the games. The box above the list filters the page</td>
+</tr>
+<tr>
+<td><strong>zophar.net</strong></td>
+<td>All but Virtual Boy, 32X and Sega CD</td>
+<td>The same. Only the emulated music files are taken (NSF, SPC, VGM, PSF and the like); the MP3 set only when a game has nothing else</td>
+</tr>
+<tr>
+<td><strong>JoshW's archive</strong></td>
+<td>All but Virtual Boy and 32X</td>
+<td>Opens in a window of its own (below)</td>
+</tr>
+<tr>
+<td><strong>SMS Power</strong></td>
+<td>Master System, Game Gear</td>
+<td>Opens in a window of its own</td>
+</tr>
+<tr>
+<td><strong>Project 2612</strong></td>
+<td>Genesis</td>
+<td>Opens in a window of its own</td>
+</tr>
+<tr>
+<td><strong>SNESmusic</strong></td>
+<td>SNES</td>
+<td>Opens in a window of its own</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Modland</strong> has no search of its own, but it publishes a list of everything it has. Digi-Deck fetches that list once a month (about 6 MB) and searches it on your computer. <strong>Refresh the list</strong> gets today's.</li>
+<li><strong>Sites in a window of their own:</strong> look round the site as you would in a browser and click a game's download. Digi-Deck catches it, puts it on the right shelf and says so along the foot of the window. The window stays open for the next one. JoshW's archive asks automatic programs to stay out, so there Digi-Deck only shows you the site: you do the finding and clicking.</li>
+<li><strong>Several at once:</strong> press <strong>Download</strong> on as many games as you like. They're fetched one at a time, and the line under the list says how far the current one is.</li>
+<li><strong>All of a console's games:</strong> vgmrips keeps some consoles in more than one list. The NES pages go on into the Famicom and Famicom Disk System ones, the Game Boy pages into the Game Boy Color ones, and the Mega Drive pages into the Genesis ones, so keep pressing <strong>Next</strong> to see everything.</li>
+<li><strong>Site checks:</strong> vgmrips checks every visitor's browser for a second or two. That passes by itself. If a site ever wants a person to answer ("Verify you are human"), Digi-Deck opens its page in a window for you to answer, and carries on from there. Digi-Deck never answers for you.</li>
+</ul>
 <h3 id="edit-info-while-it-plays">Edit info while it plays</h3>
 <p><strong>✎ Edit info</strong> under the game's name in the side panel (console and arcade players) opens the same Edit info as on the shelves. Saving updates the game in the player at once: its name, the TV picture, the cartridge label and the box (or the arcade board and marquee).</p>
 <h3 id="cartridge-colour">Cartridge colour</h3>
@@ -968,13 +1137,20 @@ th{background:var(--code)}li{margin:3px 0}
 Games on cartridge consoles have <strong>Cartridge colour</strong> in Edit info: as the console's own, one of the usual colours (grey, black, gold, red, blue, clear, smoke and more), or <strong>Another colour…</strong> with any colour and a <strong>see-through</strong> box.</p>
 <h3 id="gameplay-videos-from-the-web">Gameplay videos from the web</h3>
 <p><strong>Where clips are kept:</strong> every gameplay clip, downloaded or chosen from your computer, is copied into Digi-Deck's own data, in <code>consoles/videos</code> (named by the game's id). Digi-Deck always finds it there, even if the original is moved or deleted. A downloaded clip's temporary copy is cleaned up, and clips from older versions are moved into this folder the first time the library opens.</p>
-<p><strong>Web…</strong> on the Gameplay video row searches for clips:
+<p><strong>Get videos…</strong> at the top of the console shelves gets a gameplay video for every game that doesn't have one. (Pictures have their own button, <strong>Get art…</strong>. The two can run at the same time.)
+- <strong>ScreenScraper</strong> is asked first, one game at a time. It keeps most videos in two versions, and Digi-Deck takes whichever file is smaller.
+- <strong>YouTube</strong> is next, for games ScreenScraper doesn't have. Digi-Deck takes one minute from a play-through, starting past the logos and menus, in the smallest 240-line version (about the size of the consoles' own picture) and without sound, which the TV doesn't play anyway. The video's title has to name both the game and the console, so a sequel, another console's version, a review or a soundtrack isn't picked by mistake. Untick the box to use ScreenScraper only.
+- Videos you chose yourself stay, and a game you took the video off is left without one.
+- You can close the window while it works: the top of the shelves shows how far it is, and opening <strong>Get videos…</strong> again shows the details. It keeps the computer awake until it's done. <strong>Stop</strong> ends it at any time, and <strong>Start</strong> later goes on with what's missing. If ScreenScraper says you've used your lookups for the day, it stops there too: start it again the next day.
+- At the end it lists the games nothing was found for. <strong>Find…</strong> beside each one opens the search below, so you can choose one yourself.
+- It always leaves at least 500 MB free on the drive.</p>
+<p><strong>Web…</strong> on the Gameplay video row searches for clips for one game:
 - <strong>ScreenScraper</strong> (screenscraper.fr), the game-video site, first. Your free screenscraper.fr account goes in <strong>Settings &gt; Consoles - gameplay videos</strong>. It's optional, but gives more downloads a day and keeps working when the site is busy ("API closed for non-registered members"). It's the same account RetroDECK, LaunchBox and Skraper use. Digi-Deck uses its own developer key, so you don't need one. (EmuMovies is switched off for now: its FTP downloads need more than a normal member's login.)
 - The <strong>Internet Archive</strong>'s films (they download straight away).
 - <strong>YouTube</strong> and other sites, through DuckDuckGo. These download with <strong>yt-dlp</strong>, which is built into Digi-Deck and keeps itself up to date (it checks once a week). If it is missing, it is downloaded from yt-dlp's GitHub the first time you use a YouTube clip. Digi-Deck's own FFmpeg joins the picture and sound. Only the first 10 minutes of a YouTube clip are kept. Settings &gt; Consoles can point at another copy of yt-dlp.</p>
-<p><strong>Only one site:</strong> the buttons above the search box (<strong>All, ScreenScraper, YouTube, Internet Archive</strong>) limit the search to one source. Digi-Deck remembers the last one you picked.</p>
+<p><strong>Only one site:</strong> the buttons above the search box (<strong>All, ScreenScraper, YouTube, Internet Archive</strong>, and <strong>Arcade Database</strong> for arcade games) limit the search to one source. Digi-Deck remembers the last one you picked.</p>
 <p><strong>Download progress:</strong> once you click <strong>Use</strong>, a bar shows the download: the step (finding the clip, downloading, converting to MP4, putting picture and sound together), the percent, the size, the speed and the time left. Stripes mean the size isn't known yet.</p>
-<p><strong>Test login:</strong> <strong>Test the ScreenScraper login</strong> in Settings &gt; Consoles uses what is in the boxes right now. It reports who you are logged in as and how many of today's downloads you've used, or that the name or password wasn't accepted.</p>
+<p><strong>Test login:</strong> <strong>Test the ScreenScraper login</strong> in Settings &gt; Consoles uses what is in the boxes right now. It checks the developer key first, then your account, and reports who you are logged in as and how many of today's lookups you've used, or which of the two ScreenScraper turned down and why. Use your screenscraper.fr <strong>user name</strong>, not your email address.</p>
 <p><strong>ScreenScraper key (for whoever builds Digi-Deck):</strong> ScreenScraper's API needs a developer key for each app, and gives one free to the app's developer. Ask on the screenscraper.fr forum for API credentials for "DigiDeck". Every app has to use its own key; borrowing another app's is against ScreenScraper's rules. Put the ID and password in <code>src/main/ss-dev.local.json</code> like this: <code>{"devid": "…", "devpassword": "…"}</code>. Git ignores that file, so the key stays out of a public repository. Or put them in <code>src/main/ss-dev.json</code>. Then build Digi-Deck. From then on its users only type their ordinary ScreenScraper account, or nothing at all. Until a key is in, Settings shows a ⚠ note and the search skips ScreenScraper. Someone with their own key can type it under <strong>Your own developer key</strong>.</p>
 <p>The logins are kept in Digi-Deck's settings file on your computer and are sent only to those sites.</p>
 <h3 id="wraparound-covers-and-tray-cards">Wraparound covers and tray cards</h3>
@@ -983,11 +1159,11 @@ Games on cartridge consoles have <strong>Cartridge colour</strong> in Edit info:
 <p>On the console shelves, <strong>Rescan library</strong> looks at your music again after files change: new sets in your folders are added, every set on the shelf has its tracks, names and console read again (sets added a file at a time too), and sets whose files have gone are taken off. Your pictures and edits are kept.</p>
 <h3 id="the-tv">The TV</h3>
 <p>The app's <strong>theme</strong> colours the TV (only the TV: the consoles keep their own colours); the Original theme leaves it as it is.
-<strong>TV</strong>, under the track list, picks the set: a late-'90s Panasonic (drawn from a 3D model, with its POWER button and standby light) or a mid-'90s Sony Trinitron. Either shows the game's title screen (or a gameplay screenshot, or its box when there's neither) at the console's own resolution, scanned out the way the tube did it: scanlines, the Trinitron's vertical phosphor stripes, the tube curved left to right but flat top to bottom, and the two thin damper wires across the picture that every Trinitron has. With no game in, it shows snow on channel 3.</p>
+<strong>TV</strong>, under the track list, picks the set: a late-'90s Panasonic (drawn from a 3D model, with its POWER button and standby light), a mid-'90s Sony Trinitron, the Simpsons TV (purple, with a cable box and rabbit ears on top; its upper knob is the power switch), or the School TV: an old set on a school AV cart, with the console on the cart's middle shelf where the VCR would be (its red dial is the power switch) and the game's box or case standing on the bottom shelf, its cover facing you. On the School TV everything is at its real size against the cart: a Super NES is about a quarter of the cart's width, and the boxes and cases are their real sizes too. When a game goes in, a cartridge box opens where it stands and the cartridge goes up to the console; a disc case tips back onto the shelf, opens and gives up its disc, then stands up again when the disc comes back. More sets are in the same menu: <strong>Royal Star (1950s)</strong>, <strong>Radiation King</strong>, <strong>1980s Wood-Grain TV</strong>, <strong>Red Retro TV</strong>, <strong>Grandma's TV</strong>, <strong>Sony PVM-14L2</strong> and <strong>Old TV/VCR</strong>, each with its own power switch (a knob, dial or button on the set). Two more, <strong>BioShock 2 TV</strong> and <strong>New Vegas TV</strong>, are made from models from those games (they belong to the games' publishers). On these sets the console is sized by the screen, so a small-screened set gets a smaller console, and it never covers the screen. On every set the picture fills the whole screen (a picture that's a different shape from the tube loses a little off its edges rather than showing bars). Each shows the game's title screen (or a gameplay screenshot, or its box when there's neither) at the console's own resolution, scanned out the way the tube did it: scanlines, the Trinitron's vertical phosphor stripes, the tube curved left to right but flat top to bottom, and the two thin damper wires across the picture that every Trinitron has. With no game in, it shows snow on channel 3.</p>
 <ul>
 <li><strong>On-screen text:</strong> changing track shows VIDEO 1 and the track in the TV's green lettering, and moving the volume brings up its volume bar.</li>
 <li><strong>POWER:</strong> click the switch below the screen to turn the set off. The picture folds to a line and a dot, the red standby light comes on and the sound goes quiet, since the sound comes out of the TV.</li>
-<li><strong>Pictures:</strong> title screens and screenshots come from the LaunchBox database with the box art. Run <strong>Get box art</strong> again to fetch them for games that already have boxes. You can also set your own in <strong>Edit info</strong> (Title screen (TV), Screenshot (TV)).</li>
+<li><strong>Pictures:</strong> title screens and screenshots come from the LaunchBox database with the box art. <strong>Get art…</strong> fetches them for games that already have boxes too. You can also set your own in <strong>Edit info</strong> (Title screen (TV), Screenshot (TV)).</li>
 </ul>
 <h3 id="playing_1">Playing</h3>
 <p><strong>Play</strong> on a game's card (or click any track in its list) plays it. The track list sits on the left; the transport bar, Next and Previous work as in the other players, and when a track ends the next one starts. <strong>Put Away</strong> takes the game out and puts it back in its case. The last game played is put back when you open the Console player again.</p>
@@ -1091,7 +1267,14 @@ Games on cartridge consoles have <strong>Cartridge colour</strong> in Edit info:
 </tbody>
 </table>
 <p>Files can be loose, in folders, or in <strong>.zip, .rar (.rsn) and .7z</strong> archives. One archive, or one folder of track files, is one game. Each game is named from its own tags (the game title in the PSF, SPC, NSF, GBS or VGM tags), falling back to the archive or folder name. The tracks keep their titles and lengths from the tags. <strong>Rescan</strong> looks through the folders you added again.</p>
-<h3 id="box-art-from-launchbox">Box art from LaunchBox</h3>
-<p><strong>Get box art</strong> looks every game up in the LaunchBox Games Database and keeps its box front, back, spine, cartridge and disc pictures in Digi-Deck's own folder, US releases first. The first time, the whole LaunchBox database is downloaded (Metadata.zip, a large file) and indexed. It's refreshed after a month. A game's <strong>Find box art</strong> button looks up just that one. If LaunchBox can't be reached, Digi-Deck offers to use a Metadata.zip you downloaded yourself.</p>
+<h3 id="get-art-box-art-and-the-other-pictures">Get art…: box art and the other pictures</h3>
+<p><strong>Get art…</strong> at the top of the console shelves finds the pictures your games don't have yet: the box front, back and spine, the cartridge or disc, the title screen, a screenshot and the title logo.
+- It looks every game up on <strong>ScreenScraper</strong> first (by its name on its console), then in the <strong>LaunchBox Games Database</strong> for any picture ScreenScraper didn't have. US releases come first (Japanese first for a game marked Japanese).
+- You can close the window while it works: the top of the shelves shows how far it is, and new boxes appear on the shelves as they come. <strong>Stop</strong> ends it at any time, and <strong>Start</strong> later goes on with what's missing. What neither site had isn't looked for again for a month, unless you tick <strong>Look again</strong>.
+- At the end it lists the games it found no box for. <strong>Edit info</strong> beside each one opens that game, so you can check its name or choose a picture yourself.
+- ScreenScraper uses your account from Settings &gt; Consoles if you've set one (more lookups a day). If its lookups for the day run out, or the site is busy or closed, LaunchBox does the rest of the run and the message says why.
+- The first time, the whole LaunchBox database is downloaded (Metadata.zip, a large file) and indexed. It's refreshed after a month. If LaunchBox can't be reached, you can choose a Metadata.zip you downloaded yourself.
+- A game's <strong>Find box art</strong> button looks up just that one, all of its pictures again.</p>
+<p>Digi-Deck remembers where each picture came from, so when a game is later matched to a different entry (after you fix its name, say), only that site's pictures are replaced.</p>
 <p>Pictures you set by hand in <strong>Edit info</strong> are never replaced. Edit info also changes a game's name (which is what's looked up and what goes on the spine), year, publisher and console.</p></main></div>
 <script>try{if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.dataset.theme='light'}catch(e){}</script></body></html>

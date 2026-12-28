@@ -57,7 +57,7 @@
   async function makeLabel(g, img) {
     const [LW, LH] = CART.labelSize, px = 12, c = document.createElement('canvas'); c.width = Math.round(LW * px); c.height = Math.round(LH * px);
     const x = c.getContext('2d'), W = c.width, H = c.height;
-    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && findLabel(cart);
+    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && findLabel(cart, W / H);
     if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, 0, W, H); return c; }
     x.fillStyle = '#0b0b0c'; x.fillRect(0, 0, W, H);
     const front = g.art && g.art.front ? await img(g.art.front) : null;
@@ -87,17 +87,31 @@
     return c;
   }
   // the label in a photo of a cart: the biggest block of rows and columns that aren't grey plastic
-  function findLabel(im) {
-    const w = 200, h = Math.round(200 * im.height / im.width); if (!h) return null;
+  // where the label is in a cartridge picture, as [x, y, w, h] in the picture, already the label's own shape (asp = its width over
+  // its height, so it's never stretched onto the cartridge). A picture that is the label's shape is the label itself (a label scan,
+  // or one framed with Adjust); otherwise the label is found as the biggest block of colour of about that shape (a photo of the
+  // whole cartridge); and if none is found, the picture is still used, cut to the label's shape - it was chosen as the label.
+  function fitTo(x, y, w, h, asp) {
+    if (!asp) return [x, y, w, h];
+    if (w / h > asp) { const nw = h * asp; return [x + (w - nw) / 2, y, nw, h]; }
+    const nh = w / asp; return [x, y + (h - nh) / 2, w, nh];
+  }
+  function findLabel(im, asp) {
+    if (!im || !im.width || !im.height) return null;
+    if (asp && Math.abs(Math.log(im.width / im.height / asp)) < Math.log(1.18)) return fitTo(0, 0, im.width, im.height, asp);
+    const w = 200, h = Math.round(200 * im.height / im.width), whole = () => asp ? fitTo(0, 0, im.width, im.height, asp) : null; if (!h) return whole();
     const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h);
-    let d; try { d = x.getImageData(0, 0, w, h).data; } catch { return null; }
+    let d; try { d = x.getImageData(0, 0, w, h).data; } catch { return whole(); }
     const lab = (i, j) => { const o = (j * w + i) * 4, r = d[o], g = d[o + 1], b = d[o + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (r + g + b) / 3; return d[o + 3] > 128 && (mx - mn > 26 || l < 80); };
     const run = (n, f) => { let best = [0, 0], s = -1; for (let i = 0; i <= n; i++) { if (i < n && f(i)) { if (s < 0) s = i; } else if (s >= 0) { if (i - s > best[1] - best[0]) best = [s, i]; s = -1; } } return best; };
-    const rows = run(h, j => { let k = 0; for (let i = Math.round(w * 0.15); i < w * 0.85; i++) k += lab(i, j); return k > w * 0.7 * 0.55; });
+    const rows = run(h, j => { let k = 0; for (let i = Math.round(w * 0.15); i < w * 0.85; i++) k += lab(i, j); return k > w * 0.7 * (asp && asp < 1.2 ? 0.4 : 0.55); });
     const cols = run(w, i => { let k = 0; for (let j = rows[0]; j < rows[1]; j++) k += lab(i, j); return k > (rows[1] - rows[0]) * 0.55; });
-    const cw = cols[1] - cols[0], ch = rows[1] - rows[0], asp = cw / Math.max(1, ch);
-    if (cw * ch < w * h * 0.18 || asp < 1.3 || asp > 3) return null;
-    const k = im.width / w; return [cols[0] * k, rows[0] * k, cw * k, ch * k];
+    const cw = cols[1] - cols[0], ch = rows[1] - rows[0], a = cw / Math.max(1, ch), lo = asp ? asp / 1.6 : 1.3, hi = asp ? asp * 1.6 : 3;
+    if (cw * ch < w * h * 0.18 || a < lo || a > hi) return whole();
+    // (wider than the label: the rest of it is likely a plain strip under the colour - N64 and Game Boy labels have a white one -
+    // so it's taken in, as far as the picture goes, before anything is cut)
+    const k = im.width / w; let lh = ch * k; if (asp && cw / ch > asp) lh = Math.min(cw * k / asp, im.height - rows[0] * k);
+    return fitTo(cols[0] * k, rows[0] * k, cw * k, lh, asp);
   }
 
   // ---- the console
@@ -170,13 +184,53 @@
     }
     // w x h: the console's own frame; `lift` (a fraction of h) is extra room above it, for a lid that opens up over the TV - the
     // view is the same, the canvas just reaches higher
-    size(w, h, lift = this.lift || 0) {
-      const H = Math.round(h * (1 + lift)), dpr = Math.min(2, devicePixelRatio || 1); this.canvas.style.width = w + 'px'; this.canvas.style.height = H + 'px'; this.liftPx = H - h;
+    size(w, h, lift = this.lift || 0, drop = this.drop || 0) {
+      // (`drop`, also a fraction of h: room below it - the School TV's bottom shelf, where the game stands)
+      const lp = Math.round(h * lift), H = h + lp + Math.round(h * drop), dpr = Math.min(2, devicePixelRatio || 1); this.canvas.style.width = w + 'px'; this.canvas.style.height = H + 'px'; this.liftPx = lp; this.dropPx = H - h - lp; this.frameW = w; this.frameH = h;
       if (!this.r) return; this.r.setPixelRatio(dpr); this.r.setSize(w, H, false);
-      if (lift) this.cam.setViewOffset(w, h, 0, -(H - h), w, H); else this.cam.clearViewOffset();
+      if (H !== h) this.cam.setViewOffset(w, h, 0, -lp, w, H); else this.cam.clearViewOffset();
       // seen from in front and a little above, as it would sit under the TV
       const c = this.camOverride || this.camView; this.cam.aspect = w / h; this.cam.position.set(c[0], c[1], c[2]); this.cam.lookAt(c[3], c[4], c[5]); this.cam.updateProjectionMatrix(); this.dirty = true;
     }
+    // a place in the deck's frame that's seen at (fx, fy) of the console's own frame (0..1; fy past 1 is below it, in the drop)
+    // and that far off that a thing `tall` high there looks `px` pixels high: where a game box stands on the shelf below
+    spotAt(fx, fy, tall, px) {
+      const { T } = S.C3D, c = this.camOverride || this.camView, w = this.frameW || 400, h = this.frameH || 300;
+      const cam = new T.PerspectiveCamera(this.cam.fov, w / h, 1, 5000); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+      this.g.updateMatrixWorld(true);
+      const dir = new T.Vector3(fx * 2 - 1, 1 - fy * 2, 0.5).unproject(cam).sub(cam.position).normalize();
+      // (measured across, square to the view: up and down is foreshortened when it's seen from above)
+      const side = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).normalize();
+      const pxAt = t => { const q = cam.position.clone().addScaledVector(dir, t), r = q.clone().addScaledVector(side, tall);
+        const a = q.clone().project(cam), b = r.project(cam); return Math.abs(b.x - a.x) * w / 2; };
+      let t = 600; for (let i = 0; i < 6; i++) t = Math.max(60, t * pxAt(t) / px);
+      return this.g.worldToLocal(cam.position.clone().addScaledVector(dir, t));
+    }
+    // how big things are seen at a place in the deck's frame (by default the console's own spot, its middle on the floor): pixels per
+    // millimetre for each pixel of the frame's height, and where that place is seen (fractions of the frame) - to show the console
+    // at a size true to what it stands on
+    // (the console's front: the front of the biggest thing in the deck, at the floor)
+    frontSpot() {
+      const { T } = S.C3D; let best = null, bv = 0; this.g.updateMatrixWorld(true);
+      for (const o of this.g.children) { if (!o.visible || (this.box && o === this.box.root) || o === this.case || o === this.disc) continue; const b = new T.Box3().setFromObject(o); if (b.isEmpty()) continue; const s = b.getSize(new T.Vector3()), v = s.x * s.y * s.z; if (v > bv) { bv = v; best = b; } }
+      return best ? { x: (best.min.x + best.max.x) / 2, y: 0, z: best.max.z } : { x: 0, y: 0, z: 0 };
+    }
+    scaleAt(p = { x: 0, y: 0, z: 0 }) {
+      const { T } = S.C3D, c = this.camOverride || this.camView, w = this.frameW || 400, h = this.frameH || 300;
+      const cam = new T.PerspectiveCamera(this.cam.fov, w / h, 1, 5000); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+      this.g.updateMatrixWorld(true);
+      // (across, square to the view, as for spotAt)
+      const side = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).normalize(), o = this.g.localToWorld(new T.Vector3(p.x, p.y, p.z));
+      const a = o.clone().project(cam), b = o.clone().addScaledVector(side, 50).project(cam);
+      return { pxmm: Math.abs(b.x - a.x) * (w / h) / 2 / 50, fx: (a.x + 1) / 2, fy: (1 - a.y) / 2 };
+    }
+    // the School TV's bottom shelf, for a deck whose game comes in its own case (the Genesis-style case): see CartCase.toShelf
+    toShelf(spot) { if (this.case && this.case.toShelf) this.case.toShelf(spot); }
+    // how far back a thing standing at p leans, so it looks upright and settled from up here: the camera looks down on the bottom
+    // shelf steeply, and something truly upright seen that way looks as if it's tipping toward you
+    leanAt(p) { const c = this.camOverride || this.camView; return 0.35 * Math.atan2(c[1] - p.y, Math.hypot(c[0] - p.x, c[2] - p.z)); }
+    // which way is toward the viewer, from a place in the deck's frame (a turn about the up axis)
+    yawTo(p) { const c = this.camOverride || this.camView; return Math.atan2(c[0] - p.x, c[2] - p.z); }
     frame(dt) {
       if (!this.r) return;
       if (this.tick) this.tick(dt);

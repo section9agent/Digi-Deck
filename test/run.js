@@ -12,6 +12,8 @@ let pass = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('ok  ', name); } catch (e) { console.error('FAIL', name, '\n', e.message); process.exitCode = 1; } };
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-deck-'));
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmp;   // everything the tests write goes in there, and it's deleted at the end
+process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* something still has a file open */ } });
 const base = '/music/album';
 
 t('m3u with EXTINF and relative paths', () => {
@@ -247,6 +249,33 @@ t('findAlbumDirs: one entry per album folder, multi-disc folded into the parent,
       pass++; console.log('ok   arcade ROM sets identified and shelved by board family');
     })().catch(e => { console.error('FAIL arcade', e.message); process.exitCode = 1; });
   } catch (e) { console.error('FAIL arcade', e.message); process.exitCode = 1; }
+  // arcade: ROM repair - an incomplete set is made up for in the app's own folder (an older revision's file, a blank for a logic
+  // chip), a set without its sound program is told apart, and the user's own files aren't touched
+  try {
+    const { RomRepair, parseList, explain, crc32 } = require('../src/main/romrepair');
+    const d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dd-rep-')), roms = path.join(d, 'roms'), hx = b => crc32(b).toString(16).padStart(8, '0');
+    const f = { prg: Buffer.alloc(64, 1), snd: Buffer.alloc(32, 2), pcm: Buffer.alloc(128, 3) };
+    fs.mkdirSync(path.join(roms, 'game'), { recursive: true }); fs.mkdirSync(path.join(roms, 'shell'));
+    fs.writeFileSync(path.join(roms, 'game', 'old_v1.u10'), Buffer.alloc(64, 9)); fs.writeFileSync(path.join(roms, 'game', 'game_snd.u5'), f.snd); fs.writeFileSync(path.join(roms, 'game', 'game_pcm.u6'), f.pcm); fs.writeFileSync(path.join(roms, 'shell', 'pal.u1'), Buffer.alloc(9, 4));
+    const rom = (n, s, c, r) => `<rom name="${n}" size="${s}" crc="${c}" region="${r}" offset="0"/>`;
+    const xml = n => `<mame><machine name="${n}">` + rom(n + '_v2.u10', 64, hx(f.prg), 'maincpu') + rom(n + '_snd.u5', 32, hx(f.snd), 'audiocpu') + rom(n + '_pcm.u6', 128, hx(f.pcm), 'oki') + rom('pal.u1', 9, hx(Buffer.alloc(9, 4)), 'plds') + '</machine></mame>';
+    const rep = new RomRepair({ dir: d }); rep.list = async (_e, _v, n) => parseList(xml(n), n);
+    (async () => {
+      const a = await rep.repair('game', 'x', {}, [roms]), b = await rep.repair('shell', 'x', {}, [roms]), made = path.join(d, 'repaired', 'game');
+      assert.ok(a.level === 'patched' && a.older.length === 1 && a.blank.join() === 'pal.u1', 'repaired: ' + JSON.stringify(a));
+      assert.ok(fs.readFileSync(path.join(made, 'game_v2.u10'))[0] === 9 && fs.statSync(path.join(made, 'pal.u1')).size === 9 && fs.readdirSync(path.join(roms, 'game')).length === 3, 'the made-up files are in the app folder only');
+      assert.ok(b.level === 'gone' && /missing files|nearly empty/.test(explain(b, 'Shell')) && !fs.existsSync(path.join(d, 'repaired', 'shell')), 'an empty set is told apart: ' + JSON.stringify(b));
+      const nb = parseList('<machine name="neo"><biosset name="euro"/><biosset name="uni"/><rom name="a" size="4" crc="1" bios="euro"/><rom name="b" size="4" crc="2" bios="uni"/><rom name="c" size="4" crc="3"/></machine>', 'neo').neo.roms.map(r => r.name).join();
+      assert.strictEqual(nb, 'a,c', 'spare BIOS versions are not missing files'); assert.strictEqual(explain({ level: 'unknown' }, 'x'), null);
+      { const { Arcade } = require('../src/main/arcade'), a = new Arcade({ userData: fs.mkdtempSync(path.join(require('os').tmpdir(), 'dd-m3-')), appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => ({}) });
+        for (const [n, c] of [['lemans24', 41], ['von2', 49], ['dirtdvls', 16], ['skichamp', 18], ['lamachin', 16]]) assert.strictEqual((a.m1For(n) || { tracks: [] }).tracks.length, c, n + ' tracks'); assert.ok(a.m1For('dayto2pe').tracks.length > 10);
+        const heard = { game: 3.8, attract: 50 }; a.listen = async (_n, o) => ({ heard: heard[o.mode], listened: 40, peak: 1, error: null, env: [] }); a.info = () => ({ family: 'igs' });
+        const r = await a.checkOne({ name: 'ddp2', title: 'x', exists: true }); assert.ok(r.status === 'game' && r.mode === 'attract'); heard.attract = 9; assert.strictEqual((await a.checkOne({ name: 'ddp2', title: 'x', exists: true })).status, 'silent', 'a boot jingle is not music'); }
+      fs.writeFileSync(path.join(roms, 'packed.7z'), 'x'); const c = await rep.repair('packed', 'x', {}, [roms]);
+      assert.ok(c.level === 'unknown' && !explain(c, 'Packed'), 'a .7z is left to MAME, not called empty: ' + JSON.stringify(c));
+      pass++; console.log('ok   arcade ROM repair (older revision, blank chips; empty sets told apart)');
+    })().catch(e => { console.error('FAIL romrepair', e.message); process.exitCode = 1; });
+  } catch (e) { console.error('FAIL romrepair', e.message); process.exitCode = 1; }
   // arcade: M1's database names the tracks, and games it doesn't document are left off the shelves
   try {
     const { Arcade } = require('../src/main/arcade');
@@ -373,7 +402,7 @@ t('findAlbumDirs: one entry per album folder, multi-disc folded into the parent,
   // LaunchBox's database (read as a stream out of Metadata.zip)
   try {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-con-')); require('./console-fixtures').make(d);
-    const { Consoles } = require('../src/main/consoles'), { buildIndex } = require('../src/main/launchbox');
+    const { Consoles } = require('../src/main/consoles'), { LaunchBox, buildIndex, ARCADE_PLATFORMS } = require('../src/main/launchbox');
     const C = new Consoles({ userData: fs.mkdtempSync(path.join(os.tmpdir(), 'dd-conu-')) });
     const r = C.scan([d]), L = C.list(), by = c => L.find(g => g.console === c) || {};
     assert.strictEqual(r.added, 6, 'six games');
@@ -383,6 +412,15 @@ t('findAlbumDirs: one entry per album folder, multi-disc folded into the parent,
     const f = (t, p) => (C.lb.find(t, [p]) || {}).name;
     assert.deepStrictEqual([f('Mega Man II', 'Nintendo Entertainment System'), f('Bare Knuckle 2', 'Sega Genesis'), f('Mega Man 2', 'Sega Genesis')], ['Mega Man 2', 'Streets of Rage 2', undefined], 'launchbox matching');
     assert.ok(/mm2-us\.jpg$/.test(C.lb.find('Mega Man 2', ['Nintendo Entertainment System']).images.front), 'US box first');
+    // the arcade's games are in it too, apart from a console's game of the same name
+    const am = C.lb.find('Mega Man 2', ARCADE_PLATFORMS); assert.ok(am && am.platform === 'Arcade' && /mm2-flyer\.jpg$/.test(am.images.flyer) && /mm2-marquee\.png$/.test(am.images.marquee), 'arcade flyer and marquee');
+    assert.deepStrictEqual([...new Set((await C.lbPictures('Mega Man 2', 'Arcade')).map(x => x.title))], ['Mega Man 2 (Arcade, 1996) - Flyer', 'Mega Man 2 (Arcade, 1996) - Marquee'].sort((a, b) => a < b ? 1 : -1).sort(), 'and in the web picker');
+    // by ROM set (Mame.xml says which game each is), a clone as its parent; else by title
+    assert.strictEqual(C.lb.findArcade(['mm2ax', 'mm2a'], []).id, '4'); assert.strictEqual(C.lb.findArcade(['MM2A'], ['Something Else']).id, '4'); assert.strictEqual(C.lb.findArcade(['zzz'], ['Mega Man 2']).id, '4'); assert.strictEqual(C.lb.findArcade(['zzz', ''], ['Something Else']), null);
+    assert.ok((await C.lbPictures('mm2a', 'Arcade'))[0].title.startsWith('Mega Man 2 (Arcade'));
+    // made ready by two jobs at once: read once, from the Metadata.zip that's there; an older version's index goes
+    const lbd = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-lb-')); fs.copyFileSync(path.join(d, 'Metadata.zip'), path.join(lbd, 'Metadata.zip')); fs.writeFileSync(path.join(lbd, 'launchbox-index-5.json'), '[]'); const LB = new LaunchBox({ dir: lbd }), one = LB.ready(), two = LB.ready({ local: true }); assert.strictEqual(one, two); await one;
+    assert.ok(LB.find('Final Fantasy VII', ['Sony Playstation'])); assert.deepStrictEqual(fs.readdirSync(lbd).sort(), ['Metadata.zip', path.basename(LB.indexFile)].sort());
     pass++; console.log('ok   console library: rips sorted by console from their tags; LaunchBox box art matched');
   } catch (e) { console.error('FAIL console library', e.stack); process.exitCode = 1; }
   // NEZplug .m3u playlists name, time and order a GBS set's tracks, and leave out the ones they don't list
@@ -483,13 +521,46 @@ t('findAlbumDirs: one entry per album folder, multi-disc folded into the parent,
     const j = await M.open(hp), w = j.complete ? j.file : await j.done; assert.ok(rms(fs.readFileSync(w)) > 100, 'HMP silent'); M.stop();
     pass++; console.log('ok   floppy extras: VGM / VGZ with OPL and SN76489 note views, HMP converted and played as MIDI');
   } catch (e) { console.error('FAIL floppy extras', e.stack); process.exitCode = 1; }
+  // MAME 0.278+ records one channel per speaker (mono for most older boards, 4+ for some, with a longer header): the deck's
+  // stereo copy is right whatever MAME writes
+  try {
+    const { wavFollower } = require('../src/main/arcade');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-wav-'));
+    for (const [ch, ext] of [[1, false], [2, false], [4, true]]) {
+      const fl = ext ? 40 : 16, h = Buffer.alloc(28 + fl); h.write('RIFF', 0); h.write('WAVEfmt ', 8); h.writeUInt32LE(fl, 16); h.writeUInt16LE(ext ? 0xfffe : 1, 20); h.writeUInt16LE(ch, 22); h.writeUInt32LE(48000, 24); h.writeUInt16LE(16, 34); h.write('data', 20 + fl);
+      const raw = path.join(d, ch + '.mame.wav'), out = path.join(d, ch + '.wav'), f = wavFollower(raw, out); fs.writeFileSync(raw, h);
+      const pcm = Buffer.alloc(4800 * ch * 2); for (let i = 0; i < 4800; i++) for (let c = 0; c < ch; c++) pcm.writeInt16LE((c + 1) * 1000, (i * ch + c) * 2);
+      fs.appendFileSync(raw, pcm.subarray(0, 333)); f.step(); fs.appendFileSync(raw, pcm.subarray(333)); f.finish();
+      const o = fs.readFileSync(out), want = ch === 1 ? [1000, 1000] : ch === 2 ? [1000, 2000] : [2000, 3000];
+      assert.strictEqual(o.length, 44 + 4800 * 4, ch + ' channel length'); assert.deepStrictEqual([o.readInt16LE(44 + 400), o.readInt16LE(46 + 400)], want, ch + ' channel mix'); assert.ok(!fs.existsSync(raw));
+    }
+    pass++; console.log('ok   MAME recordings in any channel count become the deck\'s stereo');
+  } catch (e) { console.error('FAIL MAME recordings', e.stack); process.exitCode = 1; }
+  // a music disk with no file system (its own loader): modules found on the raw tracks, and the result kept in the library
+  // database, so opening it again (or a renamed copy) needs no search; a disk with nothing on it is remembered as such
+  try {
+    const D = require('../src/main/diskimage'), { Store } = require('../src/main/db');
+    const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-raw-')); D.setRoot(ud); const st = new Store(path.join(ud, 'db')); D.setStore(st);
+    const mod = fs.readFileSync(path.join(__dirname, 'fixtures', 'tracker', 'digideck.mod'));
+    const disk = Buffer.alloc(901120); for (let i = 0; i < disk.length; i++) disk[i] = (i * 2654435761 >>> 24) & 0xff;
+    disk.write('DOS\0', 0, 'latin1'); mod.copy(disk, 0x12000); mod.copy(disk, 0x60000);
+    const a = path.join(ud, 'raw.adf'), b = path.join(ud, 'renamed.adf'), empty = path.join(ud, 'empty.adf');
+    fs.writeFileSync(a, disk); fs.writeFileSync(b, disk); const e = Buffer.from(disk); e.fill(0x55, 4); fs.writeFileSync(empty, e);
+    const r = D.expand(a); assert.strictEqual(r.method, 'raw tracks'); assert.strictEqual(r.files.length, 2, 'raw modules ' + r.files);
+    assert.ok(fs.readFileSync(r.files[0]).equals(mod), 'module copied whole');
+    let t = Date.now(); const r2 = D.expand(b); assert.ok(Date.now() - t < 200, 'renamed copy searched again'); assert.strictEqual(r2.files.length, 2);
+    assert.throws(() => D.expand(empty), /own loader/); t = Date.now(); assert.throws(() => D.expand(empty), /own loader/); assert.ok(Date.now() - t < 200, 'empty disk searched again');
+    const rows = st.db('floppy').prepare('SELECT ok, method FROM disk_scans ORDER BY ok').all(); assert.deepStrictEqual(rows.map(x => x.ok + ':' + x.method), ['0:no-music', '1:raw tracks']);
+    D.setStore(null);
+    pass++; console.log('ok   raw music disks: modules found on the tracks, results kept in the database');
+  } catch (e) { console.error('FAIL raw music disks', e.stack); process.exitCode = 1; }
   // disk images and archives (floppy deck): an Amiga FFS disk (gzipped ADF) and an LHA, opened like folders - files with no
   // extension or a format prefix told by their contents; Pouet queries made from disk names
   try {
     const D = require('../src/main/diskimage'), { isAudio } = require('../src/main/playlists');
     D.setRoot(fs.mkdtempSync(path.join(os.tmpdir(), 'dd-disk-')));
     const adf = D.expand(path.join(__dirname, 'fixtures', 'disks', 'amiga-ffs.adz')).files.filter(isAudio).map(f => path.relative(path.dirname(f), f) && f.split(/[\\/]/).slice(-2).join('/')).sort();
-    assert.deepStrictEqual(adf.map(f => f.replace(/^[^/]+-[0-9a-f]{10}\//, '')), ['Songs/intro.mod', 'Songs/karma.ahx', 'mod.digideck.mod'].sort(), 'ADF contents ' + adf);
+    assert.deepStrictEqual(adf.map(f => f.replace(/^[^/]+-[0-9a-f]{10,16}\//, '')), ['Songs/intro.mod', 'Songs/karma.ahx', 'mod.digideck.mod'].sort(), 'ADF contents ' + adf);
     const lha = D.expand(path.join(__dirname, 'fixtures', 'disks', 'songs.lha')).files.filter(isAudio).map(f => path.basename(f)).sort();
     assert.deepStrictEqual(lha, ['karma.ahx', 'tune.mod'], 'LHA contents');
     const dms = D.expand(path.join(__dirname, 'fixtures', 'disks', 'amiga-ffs.dms')).files.filter(isAudio).map(f => path.basename(f)).sort();
@@ -579,6 +650,248 @@ t('findAlbumDirs: one entry per album folder, multi-disc folded into the parent,
     assert.equal(lookups, n0, 'not looked up again'); assert.equal(b.front, pic); assert.equal(b.color, 'blue'); assert.equal(b.tracks[0].title, 'One (edited)');
     pass++; console.log('ok   remembered after removing: console pictures, clips and edits; album covers and edits');
   } catch (e) { console.error('FAIL remembered after removing', e.stack); process.exitCode = 1; }
+  // game music from vgmrips and Zophar: which page a request may say it came from (naming the whole page to another address is
+  // what made Zophar's downloads fail), what a download really is and is called, and the sites' lists read as they are laid out
+  try {
+    const { refererFor } = require('../src/main/browserua'), { MusicSites, VGMRIPS, ZOPHAR, archiveType, fileName, CHECK } = require('../src/main/musicsites');
+    assert.equal(refererFor('https://fi.zophar.net/soundfiles/x.zip', 'https://www.zophar.net/music/genesis/x'), 'https://www.zophar.net/');
+    assert.equal(refererFor('https://vgmrips.net/files/x.zip', 'https://vgmrips.net/packs/pack/x#autoplay'), 'https://vgmrips.net/packs/pack/x');
+    assert.equal(refererFor('http://pics.example/x.png', 'https://example.com/page'), undefined); assert.equal(refererFor('https://x.example/a', undefined), undefined);
+    assert.equal(archiveType(Buffer.from('PK\x03\x04....', 'latin1')), '.zip'); assert.equal(archiveType(Buffer.from('377abcaf271c0004', 'hex')), '.7z'); assert.equal(archiveType(Buffer.from('Rar!\x1a\x07\x00', 'latin1')), '.rar');
+    assert.equal(archiveType(Buffer.from('<!doctype html><html>')), null); assert.equal(archiveType(Buffer.alloc(0)), null);
+    assert.equal(fileName('Time Trax (EMU).zophar.zip', '.zip', false), 'Time Trax.zip'); assert.equal(fileName('Time Trax (MP3).zophar.zip', '.zip', true), 'Time Trax (MP3).zip'); assert.equal(fileName('Set.zip', '.zip', true), 'Set (MP3).zip');
+    assert.equal(fileName('a/b:c?.zip', '.zip', false), 'a_b_c_.zip'); assert.equal(fileName('', '.7z', false), 'download.7z'); assert.equal(fileName('download.php', '.rar', false), 'download.php.rar');
+    assert.ok(CHECK.test("Making sure you're not a bot!") && CHECK.test('Just a moment...') && !CHECK.test('Earthworm Jim (Genesis) - VGMRips'));
+    for (const c of ['sms', 'gamegear']) assert.ok(!VGMRIPS[c] && ZOPHAR[c], c + ' is only on Zophar'); for (const c of ['32x', 'segacd', 'virtualboy']) assert.ok(VGMRIPS[c] && !ZOPHAR[c], c + ' is only on vgmrips');
+    // vgmrips: each pack's zip is the one in its own row; NES goes on into Famicom; a list that has gone is passed over
+    const row = (slug, title, zip) => [{ href: `https://vgmrips.net/packs/pack/${slug}#autoplay`, text: '' }, { href: `https://vgmrips.net/packs/pack/${slug}`, text: title }, ...(zip ? [{ href: 'https://vgmrips.net/files/' + encodeURIComponent(zip), text: '15 songs' }] : []), { href: 'https://vgmrips.net/packs/composer/x', text: 'someone' }];
+    const pages = (sys, n) => Array.from({ length: n }, (_, i) => ({ href: `https://vgmrips.net/packs/system/${sys}?p=${i}`, text: String(i + 1) })), asked = [];
+    const web = { 'nintendo/nintendo-entertainment-system': [[...row('sor3', 'Streets of Rage 3 (W) / Bare Knuckle III (J)', 'Streets of Rage 3 (Bare Knuckle III).zip'), ...row('sor', 'Streets of Rage (W) / Bare Knuckle (J)'), ...row('dev', 'Devilish: The Next Possession (U) / Bad Omen (J)', 'Devilish.zip')], row('b', 'B', 'b.zip')], 'nintendo/family-computer': [row('c', 'C', 'c.zip')] };
+    const M = new MusicSites(); M.links = async url => { asked.push(url.replace('https://vgmrips.net/packs/system/', '')); const m = url.match(/system\/([^?]+)(?:\?p=(\d+))?/), L = web[m[1]]; return L ? { url, links: [...(L[+(m[2] || 0)] || []), ...pages(m[1], L.length)], status: 200 } : { url, links: [], status: 404 }; };
+    const l1 = await M.list('vgmrips', 'nes', 1); assert.deepEqual(l1.games.map(g => [g.title.slice(0, 18), g.download && decodeURIComponent(g.download.split('/').pop())]), [['Streets of Rage 3 ', 'Streets of Rage 3 (Bare Knuckle III).zip'], ['Streets of Rage (W', undefined], ['Devilish: The Next', 'Devilish.zip']]); assert.equal(l1.next, true);
+    assert.deepEqual((await M.list('vgmrips', 'nes', 2)).games.map(g => g.title), ['B']); const l3 = await M.list('vgmrips', 'nes', 3); assert.deepEqual(l3.games.map(g => g.title), ['C']); assert.equal(l3.next, true);
+    assert.deepEqual(await M.list('vgmrips', 'nes', 4), { games: [], next: false }); assert.equal(asked[2], 'nintendo/family-computer'); assert.deepEqual(await M.list('vgmrips', 'sms', 1), { games: [], next: false });
+    // Zophar: the emulated files, the MP3s only when there is nothing else
+    const Z = new MusicSites(), z = (...f) => { Z.links = async url => ({ url, links: f.map(([t, h]) => ({ text: t, href: 'https://fi.zophar.net/soundfiles/g/' + h })), status: 200 }); return Z.pick('zophar', { title: 'x', url: 'https://www.zophar.net/music/g/x' }); };
+    assert.deepEqual(await z(['Download all files as MP3 (61 MB)', 'X%20(MP3).zophar.zip'], ['Download original music files (1 MB)', 'X%20(EMU).zophar.zip'], ['Download', '01.mp3']), { url: 'https://fi.zophar.net/soundfiles/g/X%20(EMU).zophar.zip', kind: 'emu' });
+    assert.equal((await z(['Download all files as MP3 (61 MB)', 'X%20(MP3).zophar.zip'])).kind, 'mp3'); await assert.rejects(z(), /No download/);
+    pass++; console.log('ok   game music sites: which page a request names, real archives only, file names, each pack\'s own zip, a console\'s lists in turn');
+  } catch (e) { console.error('FAIL game music sites', e.stack); process.exitCode = 1; }
+  // gameplay videos for the whole shelf: the smallest version, the right game or none, clips chosen or taken off by hand left alone,
+  // stopped by the user or by ScreenScraper and carried on later
+  try {
+    const V = require('../src/main/videosearch'), { Consoles } = require('../src/main/consoles'), { QuotaError } = require('../src/main/ssart');
+    assert.deepEqual(V.ssClips({ medias: [{ type: 'video', url: 'a', size: '900', format: 'mp4' }, { type: 'ss', url: 'p', size: '1' }, { type: 'video-normalized', url: 'b', size: '300', format: 'mp4' }] }).map(c => c.url), ['b', 'a']);
+    assert.deepEqual(V.ssClips({ medias: [{ type: 'video', url: 'a', size: '200' }, { type: 'video-normalized', url: 'b', size: '300' }] }).map(c => c.url), ['a', 'b']); assert.deepEqual(V.ssClips({ medias: [{ type: 'video', url: 'a' }, { type: 'video-normalized', url: 'b' }] }).map(c => c.url), ['b', 'a']); assert.deepEqual(V.ssClips(null), []);
+    assert.deepEqual(V.clipNames('Streets of Rage 2 (W) / Bare Knuckle II: Shitou e no Requiem (J)'), ['Streets of Rage 2', 'Bare Knuckle II: Shitou e no Requiem']); assert.deepEqual(V.clipNames('AC/DC Live'), ['AC/DC Live']);
+    const yes = [['Time Trax (Sega Genesis) - Full Longplay [No Commentary]', 'Time Trax', 'genesis'], ['NES Longplay [046] Contra', 'Contra', 'nes'], ['Mega Drive Longplay - Turrican', 'Turrican', 'genesis'], ['Mega Man 2 - NES Gameplay', 'Mega Man II', 'nes'], ['Crash Bandicoot | PlayStation 1 | Full Game Walkthrough', 'Crash Bandicoot', 'ps1'],
+      ['Pokemon Red Version Game Boy Longplay', 'Pokémon Red Version', 'gb'], ['Disney\'s Aladdin - Genesis Longplay', 'Aladdin', 'genesis'], ['1943 NES gameplay', '1943', 'nes'], ['Top Gear (SNES) gameplay', 'Top Gear', 'snes'], ['Contra Super Famicom', 'Contra', 'snes']];
+    const no = [['Time Trax SNES Longplay', 'Time Trax', 'genesis'], ['Time Trax (Genesis) Review', 'Time Trax', 'genesis'], ['Sonic the Hedgehog 2 (Genesis) Longplay', 'Sonic the Hedgehog', 'genesis'], ['Super Castlevania IV (SNES) Playthrough', 'Castlevania', 'snes'], ['Castlevania: Bloodlines (Sega Genesis) Playthrough', 'Castlevania', 'genesis'],
+      ['Super Contra NES longplay', 'Contra', 'nes'], ['Mega Turrican Genesis longplay', 'Turrican', 'genesis'], ['Bare Knuckle II OST Genesis', 'Bare Knuckle II', 'genesis'], ['Okami HD PS3 gameplay', 'Okami', 'ps2'], ['Tetris DX Game Boy Color gameplay', 'Tetris', 'gb'], ['Mario Kart 64 vs Diddy Kong Racing N64', 'Mario Kart 64', 'n64'], ['Snatcher Longplay', 'Snatcher', 'segacd']];
+    for (const [v, g, c] of yes) assert.ok(V.clipRank(v, g, c) >= 0.7, 'should be taken: ' + v); for (const [v, g, c] of no) assert.ok(V.clipRank(v, g, c) < 0.7, 'should not be taken: ' + v);
+    const { vgm, zipOf } = require('./console-fixtures'), ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-vids-')), dir = path.join(ud, 'g', 'Genesis'); fs.mkdirSync(dir, { recursive: true });
+    for (const g of ['Alisia Dragoon', 'Battle Mania', 'Columns', 'Dynamite Headdy', 'Eternal Champions', 'Flashback']) fs.writeFileSync(path.join(dir, g + '.zip'), zipOf([['01.vgm', vgm({ ym2612: 7670453, sn: 3579545, title: 'T', game: g, system: 'Sega Genesis' })]]));
+    const C = new Consoles({ userData: ud, getSettings: () => ({}) }); C.scan([path.join(ud, 'g')]); const by = t => Object.values(C.load().games).find(g => g.title === t), mine = path.join(ud, 'mine.mp4'); fs.writeFileSync(mine, 'my own');
+    const own = C.setArt(by('Columns').id, 'video', mine); C.setArt(by('Flashback').id, 'video', mine); C.setArt(by('Flashback').id, 'video', null);
+    assert.deepEqual({ ...C.clipCounts(), bytes: 0 }, { games: 6, have: 1, off: 1, need: 4, bytes: 0 });
+    let quota = true; const got = [], hit = (a, b) => ({ id: 1, medias: [{ type: 'video', url: 'big', size: a, format: 'mp4' }, { type: 'video-normalized', url: 'small', size: b, format: 'mp4' }] });
+    const SS = { QuotaError, SS_SYS: { genesis: 1 }, available: () => true, findConsole: async t => { if (t === 'Dynamite Headdy' && quota) { const e = new QuotaError('HTTP 430'); e.status = 430; throw e; } return t === 'Battle Mania' ? null : hit('900', '300'); } };
+    const F = { ...V, clipGet: async (c, d) => { got.push(c.url); const f = path.join(d, 'clip.mp4'); fs.writeFileSync(f, c.url.padEnd(3000)); return f; }, clipOk: async () => true, ytTool: async () => 'yt', ytFind: async (_y, n) => n === 'Battle Mania' ? [{ url: 'v', seconds: 500 }] : [], ytPiece: async (_y, _v, d) => { const f = path.join(d, 'clip.webm'); fs.writeFileSync(f, 'yt'.padEnd(2500)); return f; } };
+    const said = [], clips = [], run = o => C.fetchVideos({ SS, V: F, pace: 0, onProgress: p => p.clip ? clips.push(p.clip.id) : said.push(p), ...o });
+    let r = await run(); assert.equal(r.got, 2); assert.equal(r.screenscraper, 1); assert.equal(r.youtube, 1); assert.deepEqual(got, ['small']); assert.match(r.note, /used its lookups for today/); assert.equal(r.finished, false); assert.equal(r.left, 2); assert.deepEqual(clips, [by('Alisia Dragoon').id, by('Battle Mania').id]);
+    assert.ok(by('Alisia Dragoon').art.video.startsWith(C.videoDir()) && /\.mp4$/.test(by('Alisia Dragoon').art.video)); assert.equal(by('Battle Mania').src.video, 'yt'); assert.ok(!by('Alisia Dragoon').mine || !by('Alisia Dragoon').mine.video, 'not marked as chosen by hand');
+    quota = false; let n = 0; r = await run({ isCancelled: () => n > 0, onProgress: p => { if (p.clip) n++; } }); assert.ok(r.stopped); assert.equal(r.got, 1); assert.equal(r.left, 0 + r.total - r.done);
+    r = await run({ web: false }); assert.ok(r.finished); assert.equal(r.total, 1); assert.equal(r.got, 1); assert.deepEqual(r.missing, []); assert.equal(by('Columns').art.video, own); assert.ok(!(by('Flashback').art || {}).video, 'a clip taken off by hand stays off'); assert.equal(C.clipCounts().need, 0);
+    assert.equal(fs.readdirSync(C.videoDir()).filter(x => x.startsWith(by('Eternal Champions').id)).length, 1); assert.ok(said.some(p => p.what === 'Looking on ScreenScraper' && p.console === 'Sega Genesis' && p.total === 4));
+    // nothing anywhere: listed, so the user can look for it
+    C.setArt(by('Eternal Champions').id, 'video', null); delete by('Eternal Champions').mine.video; r = await run({ SS: { ...SS, findConsole: async () => null } }); assert.deepEqual(r.missing.map(m => m.title), ['Eternal Champions']);
+    await assert.rejects(run({ SS: { ...SS, available: () => false }, web: false }), /nowhere to look/);
+    pass++; console.log('ok   gameplay videos for the whole shelf: smallest version, right game or none, hand-picked ones left alone, stops and carries on');
+  } catch (e) { console.error('FAIL gameplay videos', e.stack); process.exitCode = 1; }
+  // ScreenScraper: an arcade game by its ROM set's name, its parent's, or its title - looked for where the site files it, which is mostly not
+  // under Mame - and its answers read with care
+  try {
+    const SS = require('../src/main/ssart'), fetch0 = global.fetch, cred = { ssDevId: 'dev', ssDevPassword: 'x' }, asked = []; let special = null;
+    const game = (id, sys, sysName, names, kinds, more = {}) => ({ id: String(id), noms: names.map(text => ({ region: 'wor', text })), systeme: { id: String(sys), text: sysName }, medias: kinds.map(type => ({ type, url: `http://m/${id}/${type}`, region: 'wor', size: type === 'video' ? '900' : '300', format: /video/.test(type) ? 'mp4' : 'png' })), ...more });
+    const mk = game(1, 150, 'Midway Classics', ['Mortal Kombat'], ['flyer', 'marquee', 'ss', 'video']), roms = { mk, mslug: game(2, 142, 'Neo-Geo', ['Metal Slug'], ['ss'], { dates: [{ region: 'wor', text: '1996' }] }), demo: game(9, 168, 'non Jeu', ['ZZZ(notgame):Fichier'], ['ss'], { notgame: 'true' }) };
+    const all = [mk, roms.mslug, game(3, 1, 'Megadrive', ['Mortal Kombat'], ['ss', 'box-2D']), game(4, 147, 'Sega Classics', ['Golden Axe'], ['flyer'], { dates: [{ region: 'wor', text: '1989' }] }), game(5, 158, 'Konami Classics', ['Contra', 'Gryzor'], ['flyer']), game(6, 4, 'Super Nintendo', ['Contra III - The Alien Wars'], ['box-2D'])];
+    const res = (body, status = 200) => ({ ok: status < 400, status, text: async () => typeof body === 'string' ? body : JSON.stringify(body), arrayBuffer: async () => Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) });
+    global.fetch = async u => {
+      const p = new URL(u).searchParams, rom = p.get('romnom'), q = p.get('recherche'), sys = p.get('systemeid'); asked.push(rom || `${q} @${sys || 'all'}`); if (special) return special(rom || q);
+      if (rom) { const g = sys === '75' && roms[rom.replace('.zip', '')]; return g ? res({ response: { jeu: g } }) : res('Erreur : Rom/Iso/Dossier non trouvée !', 404); }
+      const w = q.toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 2), l = all.filter(g => (!sys || g.systeme.id === sys) && g.noms.some(n => w.some(x => n.text.toLowerCase().includes(x)))); return res({ response: { jeux: l.length ? l : [{}] } });
+    };
+    try {
+      const find = async g => { asked.length = 0; const h = await SS.findArcadeGame(g, cred); return h && [h.name, h.system, h.by]; }, MK = { name: 'mkr4', parent: 'mk', title: 'Mortal Kombat (rev 4.0 09/28/92)', maker: 'Midway', family: 'regular', year: '1992' };
+      assert.deepEqual(await find(MK), ['Mortal Kombat', 'Midway Classics', 'mk.zip']); assert.deepEqual(asked, ['mkr4.zip', 'mk.zip'], 'its ROM set, then the parent\'s');
+      assert.deepEqual(await find({ ...MK, name: 'mkx', parent: '' }), ['Mortal Kombat', 'Midway Classics', 'Mortal Kombat']); assert.deepEqual(asked, ['mkx.zip', 'Mortal Kombat @150'], 'or its title, without the version, where the site files Midway\'s games');
+      assert.deepEqual(await find({ name: 'gryzorx', title: 'Contra (US) / Gryzor (Europe)', maker: 'some bootleg', family: 'regular' }), ['Contra', 'Konami Classics', 'Contra']); assert.deepEqual(asked, ['gryzorx.zip', 'Contra @all'], 'with nothing to go by, on all of them, but only an arcade game will do');
+      assert.equal(await find({ name: 'x', title: 'Contra III: The Alien Wars', maker: 'Konami', family: 'regular' }), null, 'a home game is not it');
+      // without its subtitle only when the year is right too
+      assert.deepEqual((await find({ name: 'x', title: 'Metal Slug: Super Vehicle-001', maker: 'Nazca', family: 'neogeo', year: '1996' }))[1], 'Neo-Geo'); assert.equal(await find({ name: 'x', title: 'Golden Axe: The Revenge of Death Adder', maker: 'Sega', family: 'regular', year: '1992' }), null); assert.equal(await find({ name: 'demo', title: 'zz', maker: '', family: 'regular' }), null, 'things that are not games are left out');
+      for (const [g, id] of [[{ family: 'neogeo', maker: 'SNK' }, 142], [{ family: 'cps2' }, 7], [{ family: 'naomi', gdrom: true }, 227], [{ family: 'regular', maker: 'Strata/Incredible Technologies' }, 193], [{ family: 'regular', maker: 'bootleg' }, 0]]) assert.equal(SS._homeOf(g), id);
+      // the videos after the pictures: a game isn't asked about again (nor one that isn't there), unless it's asked for afresh
+      asked.length = 0; const again = { ...MK, name: 'mkr3' }; await SS.findArcadeGame(again, cred); const [a, b] = await Promise.all([SS.findArcadeGame({ ...again, name: 'mkr2' }, cred), SS.findArcadeGame({ ...again, name: 'mkr2' }, cred)]); assert.equal(a.id, b.id); await SS.findArcadeGame(again, cred); assert.deepEqual(asked, ['mkr3.zip', 'mk.zip', 'mkr2.zip', 'mk.zip']); await SS.findArcadeGame(again, cred, { fresh: true }); assert.equal(asked.length, 6);
+      let stop = false; const half = SS.findArcadeGame({ ...MK, name: 'mkh', parent: 'none' }, cred, { isCancelled: () => stop, ask: async fn => { const r = await fn(); stop = true; return r; } }); assert.equal(await half, null); assert.equal((await SS.findArcadeGame({ ...MK, name: 'mkh', parent: 'none' }, cred)).id, '1', 'one stopped half way is not taken for one that is not there');
+      // chosen by hand: either can be typed, and the home versions only come when there's nothing else
+      const by = async (q, g, o) => { asked.length = 0; return (await SS.arcadeGames(q, g, cred, o)).map(x => `${x.name} (${x.system})`); }, has = k => ({ enough: g => g.medias.some(m => m.type === k) });
+      assert.deepEqual(await by('Mortal Kombat', MK, has('flyer')), ['Mortal Kombat (Midway Classics)']); assert.deepEqual(asked, ['mkr4.zip', 'mk.zip'], 'no need to look further'); assert.deepEqual(await by('mslug', MK, { own: false, ...has('ss') }), ['Metal Slug (Neo-Geo)']); assert.deepEqual(asked, ['mslug.zip']);
+      assert.deepEqual(await by('MSLUG.ZIP', MK, { own: false }), ['Metal Slug (Neo-Geo)']); assert.deepEqual(asked, ['mslug.zip']); assert.deepEqual(await by('golden axe', MK, { own: false }), ['Golden Axe (Sega Classics)']); assert.deepEqual(await by('contra iii', null, { own: false }), ['Contra (Konami Classics)'].concat([]));
+      assert.deepEqual(await by('alien wars', null, { own: false }), ['Contra III - The Alien Wars (Super Nintendo)']);
+      // a console game: strict about the name, but not about how its subtitle is written
+      asked.length = 0; assert.equal((await SS.findConsole('Contra III: The Alien Wars', 4, cred)).id, '6'); assert.equal(await SS.findConsole('Contra: Hard Corps', 1, cred), null);
+      // its answers: broken JSON, refusals in words with a 200 on them, and the codes that only mean "not known"
+      const ans = async (b, st) => { special = () => res(b, st); try { const r = await SS.findArcade('mk', cred); return r && r.name; } catch (e) { return `${e.constructor.name} ${e.status}`; } finally { special = null; } };
+      assert.equal(await ans('{"response":{"jeu":{"id":"1","noms":[{"region":"wor","text":"A \\q\nB"},],"medias":[],}}}'), 'A \\q B'); assert.equal(await ans('Erreur : Jeu non trouvée !'), null); assert.equal(await ans('x', 431), null); assert.equal(await ans('Votre quota de scrape est dépassé pour aujourd\'hui !'), 'QuotaError 430');
+      assert.equal(await ans('The maximum threads allowed to leecher users is already used'), 'QuotaError 429'); assert.equal(await ans('Erreur de login : Vérifier vos identifiants développeur !', 403), 'QuotaError 403'); assert.equal(await ans('<html>busy</html>'), 'Error 0'); assert.equal(await ans('API fermé pour les non membres', 401), 'QuotaError 401');
+      special = () => res('Votre quota de scrape est dépassé'); await assert.rejects(SS.download({ url: 'http://m/1' }, path.join(os.tmpdir(), 'dd-x')), /430/); special = () => res('NOMEDIA'); assert.equal(await SS.download({ url: 'http://m/1' }, path.join(os.tmpdir(), 'dd-x')), null); special = null;
+      // and through the Web… windows' own searches
+      const V = require('../src/main/videosearch'), vid = await V.videoSearch('Mortal Kombat arcade gameplay', { con: 'arcade', cred, only: 'screenscraper', game: 'Mortal Kombat', arcade: MK }); assert.deepEqual(vid.results.map(r => r.title), ['Mortal Kombat (Midway Classics)']);
+      const W = require('../src/main/websearch'); await assert.rejects(W.imageSearch('Nothing Like It', { source: 'screenscraper', con: 'arcade', slot: 'flyer', cred, arcade: { ...MK, name: 'nope', parent: '', title: 'Nothing Like It' } }), /nothing for nope\.zip or "Nothing Like It"/);
+    } finally { global.fetch = fetch0; }
+    pass++; console.log('ok   ScreenScraper: arcade games by ROM name or title, on the right systems; sequels and home versions told apart; its answers read with care');
+  } catch (e) { console.error('FAIL ScreenScraper', e.stack); process.exitCode = 1; }
+  // Get art on the console shelves: every kind of picture that's missing, ScreenScraper first, LaunchBox for the rest, and nothing of the
+  // user's touched; stopped and carried on; what nobody had not asked for again for a month
+  try {
+    const { Consoles } = require('../src/main/consoles'), { QuotaError, CONSOLE_KINDS } = require('../src/main/ssart'), { vgm, zipOf } = require('./console-fixtures'), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-cart-')), dir = path.join(ud, 'g', 'Genesis'); fs.mkdirSync(dir, { recursive: true }); for (const g of ['Alisia Dragoon', 'Battle Mania', 'Columns', 'Dynamite Headdy', 'Eternal Champions']) fs.writeFileSync(path.join(dir, g + '.zip'), zipOf([['01.vgm', vgm({ ym2612: 7670453, sn: 3579545, title: 'T', game: g, system: 'Sega Genesis' })]]));
+    const C = new Consoles({ userData: ud, getSettings: () => ({}) }); C.scan([path.join(ud, 'g')]); const by = t => Object.values(C.load().games).find(g => g.title === t), mine = path.join(ud, 'mine.png'); fs.writeFileSync(mine, 'my own'); const own = C.setArt(by('Columns').id, 'front', mine);
+    const asked = []; let bad = null; const pic = async (m, dst) => { if (bad === m.url) throw new Error('HTTP 500'); fs.writeFileSync(dst + '.png', png); return dst + '.png'; }, all = ['box-2D', 'box-2D-back', 'box-2D-side', 'support-2D', 'sstitle', 'ss', 'wheel'];
+    const SS = { QuotaError, CONSOLE_KINDS, SS_SYS: { genesis: 1 }, available: () => true, pick: (g, kinds) => g.medias.find(m => kinds.includes(m.type)) || null, download: pic, findConsole: async (t, sys) => { asked.push(t); assert.equal(sys, 1); return t === 'Battle Mania' || t === 'Eternal Champions' ? null : { id: 7, name: t, medias: (t === 'Dynamite Headdy' ? all.slice(3) : all).map(type => ({ type, url: t + ':' + type })) }; } };
+    C.lb.ready = async () => {}; C.lb.find = t => t === 'Battle Mania' ? { id: 9, name: t, platform: 'Sega Genesis', year: '1991', publisher: 'Vic Tokai', images: { front: 'x/a.png', cart: 'x/c.png' } } : null; C.lb.download = async (u, dst) => { fs.writeFileSync(dst, png); return dst; };
+    const got = [], run = o => C.fetchAllArt({ SS, pace: 0, onProgress: p => p.got && got.push(p.got.kind), ...o }), kinds = t => Object.keys(by(t).art).sort().join();
+    let n = 0, r = await run({ isCancelled: () => n > 0, onProgress: p => { if (p.got && p.got.kind === 'logo') n++; } }); assert.ok(r.stopped); assert.equal(r.done, 0); assert.equal(r.left, 5); assert.equal(kinds('Alisia Dragoon'), 'back,cart,front,logo,shot,spine,title');
+    bad = 'Columns:ss'; r = await run(); assert.ok(r.finished); assert.equal(r.total, 4); assert.deepEqual(asked, ['Alisia Dragoon', 'Battle Mania', 'Columns', 'Dynamite Headdy', 'Eternal Champions'], 'one lookup a game, and none for a game that has everything');
+    assert.equal(by('Columns').art.front, own, 'a picture set by hand stays'); assert.equal(fs.readFileSync(own, 'utf8'), 'my own'); assert.equal(kinds('Columns'), 'back,cart,front,logo,spine,title'); assert.equal(kinds('Battle Mania'), 'cart,front'); assert.equal(by('Battle Mania').src.front, 'lb'); assert.equal(by('Battle Mania').year, '1991'); assert.equal(kinds('Dynamite Headdy'), 'cart,logo,shot,title');
+    assert.deepEqual(r.missing.map(m => m.title + ':' + m.kinds.join()), ['Dynamite Headdy:front', 'Eternal Champions:front,cart,title,shot']); assert.equal(got.length, r.pictures); assert.deepEqual({ ...C.artCounts(), bytes: 0 }, { games: 5, front: 3, media: 4, title: 3, shot: 2, bytes: 0 });
+    // a month's rest for what nobody had; one that wouldn't download is tried again the next time; Look again asks for all of it
+    bad = null; asked.length = 0; r = await run(); assert.equal(r.total, 1); assert.deepEqual(asked, ['Columns']); assert.equal(kinds('Columns'), 'back,cart,front,logo,shot,spine,title'); r = await run(); assert.equal(r.total, 0); asked.length = 0; r = await run({ again: true }); assert.deepEqual(asked, ['Battle Mania', 'Dynamite Headdy', 'Eternal Champions']);
+    // ScreenScraper turns it away: LaunchBox does the rest, and it's said; only that is looked for again tomorrow
+    for (const g of Object.values(C.load().games)) delete g.noArt; const q = new QuotaError('HTTP 430'); q.status = 430; r = await run({ SS: { ...SS, findConsole: async () => { throw q; } } }); assert.match(r.webNote, /ScreenScraper stopped part way: .*used its lookups for today.*LaunchBox did the rest/); assert.equal(r.done, 3); const left = Date.now() - by('Eternal Champions').noArt.front; assert.ok(left > 28 * 864e5 && left < 30 * 864e5);
+    // Find box art on one game's card: all of that game's again, but still not the one set by hand
+    asked.length = 0; const S0 = require('../src/main/ssart'), k0 = { ...S0 }; Object.assign(S0, SS); try { r = await C.fetchArt([by('Columns').id], { force: true }); } finally { Object.assign(S0, k0); } assert.deepEqual([r.found, r.screenscraper, asked.length], [1, 1, 1]); assert.equal(by('Columns').art.front, own); assert.equal(fs.readdirSync(C.artDir()).filter(f => f.startsWith(by('Columns').id + '-back')).length, 1, 'the old picture goes');
+    pass++; console.log('ok   Get art on the console shelves: what\'s missing from ScreenScraper, then LaunchBox; hand-picked pictures left alone; stops and carries on');
+  } catch (e) { console.error('FAIL console art', e.stack); process.exitCode = 1; }
+  // the arcade's pictures and videos: the user's own always first, only what's missing fetched (once for all of a game's versions),
+  // and board photos put back as they were
+  try {
+    const { Arcade } = require('../src/main/arcade'), { QuotaError, ARCADE_KINDS } = require('../src/main/ssart'), V0 = require('../src/main/videosearch');
+    const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-arcm-')), roms = path.join(ud, 'roms'), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); fs.mkdirSync(roms);
+    const st = { arcadeAllGames: true }, A = new Arcade({ userData: ud, appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => st, log: () => {} });
+    const put = (...p) => { const f = path.join(ud, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, png); return f; };
+    const j = A.load(); for (const n of ['tmnt', 'tmntu', 'aliens', 'pacman', 'galaga']) { const f = put('roms', n + '.zip'); j.games[n] = { name: n, path: f, art: {}, added: 1 }; } A.save(j);
+    const show = n => A.list({ all: true }).find(g => g.name === n).art;
+    // his own: a pack of marquees and boards, a title screen in the artwork folder, a video in videosnaps, a label chosen by hand
+    const mq = put('pack', 'marquees', 'aliens.png'), pcb = put('pack', 'boards', 'tmnt.png'); put('pack', 'boards', 'galaga.png'); A.indexBoardPhotos(path.join(ud, 'pack', 'marquees'), 'marquee'); A.indexBoardPhotos(path.join(ud, 'pack', 'boards'), 'pcb');
+    const ti = put('arcade', 'art', 'titles', 'aliens.png'), vi = put('arcade', 'art', 'videosnaps', 'pacman.mp4'); A.update('galaga', { art: { marquee: put('mine.png') } }); const mine = show('galaga').marquee;
+    const asked = [], pics = [], SS = { QuotaError, ARCADE_KINDS, SS_SYS: {}, available: () => true, pick: (g, kinds) => g.medias.find(m => kinds.includes(m.type)) || null, download: async (m, dst) => { pics.push(m.url); fs.writeFileSync(dst + '.png', png); return dst + '.png'; },
+      findArcadeGame: async (g, _c, { ask }) => ask(async () => { const s = g.name; asked.push(s); if (s === 'pacman') return null; return { medias: [['marquee', 'mq'], ['sstitle', 'ti'], ['ss', 'sn'], ...(s === 'aliens' ? [['flyer', 'fl']] : []), ['video', 'big', 900], ['video-normalized', 'small', 300]].map(([type, u, size]) => ({ type, url: u + ':' + s, size })) }; }) };
+    const V = { ...V0, clipGet: async (c, d) => { const f = path.join(d, 'clip.mp4'); fs.writeFileSync(f, c.url.padEnd(3000)); return f; }, clipOk: async () => true, ytTool: async () => null };
+    const none = { media: async () => null, pictureFor: () => '', videoOf: () => ({}), inTurn: f => f() }, got = [], run = o => A.fetchMedia({ SS, V, A: none, web: false, pace: 0, onProgress: p => p.got && got.push(p.got.name + ':' + p.got.kind), ...o });
+    let r = await run(); const shelf = A.list();
+    assert.equal(shelf.length, 4, 'one of each game'); assert.equal(r.total, 4); assert.equal(asked.filter(x => /^tmnt/.test(x)).length, 1, 'one lookup for all of a game\'s versions'); assert.ok(r.finished);
+    assert.equal(show('aliens').marquee, mq); assert.equal(show('aliens').title, ti); assert.equal(show('pacman').video, vi); assert.equal(show('galaga').marquee, mine); assert.ok(!pics.includes('mq:aliens') && !pics.includes('ti:aliens') && !pics.includes('mq:galaga'), 'nothing he has is downloaded');
+    assert.deepEqual(show('aliens').fetched.sort(), ['flyer', 'snap', 'video']); assert.match(fs.readFileSync(show('aliens').video, 'utf8'), /^small:/); assert.equal(show('tmnt').title, show('tmntu').title, 'versions share what was fetched'); assert.equal(show('tmnt').pcb, pcb);
+    assert.deepEqual(r.missing.map(m => m.title + ':' + m.kinds.join()).sort(), ['Aliens:pcb', 'Galaga:flyer', 'Pac-Man:marquee,title,snap,flyer,pcb', 'Teenage Mutant Ninja Turtles:flyer']); assert.ok(asked.includes('pacman'));
+    const n = asked.length; r = await run(); assert.equal(r.total, 0); assert.equal(asked.length, n, 'what nobody had is not asked for again at once'); r = await run({ again: true }); assert.equal(r.total, 4);
+    // a picture added to a folder later beats a fetched one; a clip chosen by hand, and one taken off
+    const sn = put('arcade', 'art', 'snap', 'aliens.png'); A._pix = null; assert.equal(show('aliens').snap, sn); assert.ok(!show('aliens').fetched.includes('snap'));
+    const clip = path.join(ud, 'my.mp4'); fs.writeFileSync(clip, 'my own'); A.update('tmntu', { art: { video: clip } }); assert.equal(fs.readFileSync(show('tmnt').video, 'utf8'), 'my own'); assert.ok(show('tmnt').own.includes('video'));
+    A.update('tmnt', { art: { video: null } }); assert.equal(show('tmnt').video, null); assert.ok(show('tmnt').videoOff); assert.equal((await run({ again: true })).videos, 0, 'a clip taken off by hand stays off');
+    A.update('aliens', { art: { flyer: null } }); assert.equal(show('aliens').flyer, null, 'a fetched picture can be cleared');
+    // ScreenScraper turns it away: stops there, the rest for later, nothing marked as not there
+    { const k = A.load(); for (const x of ['frogger', 'xevious']) { put('roms', x + '.zip'); k.games[x] = { name: x, path: path.join(roms, x + '.zip'), art: {}, added: 1 }; } A.save(k); const e = new QuotaError('HTTP 430'); e.status = 430; r = await run({ SS: { ...SS, findArcadeGame: async () => { throw e; } } }); assert.match(r.note, /used its lookups for today/); assert.equal(r.left, 2); r = await run(); assert.equal(r.done, 2); }
+    // Get art and Get videos are apart: pictures only, then videos only. LaunchBox has what ScreenScraper doesn't, under either of a game's names
+    { const k = A.load(); for (const x of ['bublbobl', '3countb']) { put('roms', x + '.zip'); k.games[x] = { name: x, path: path.join(roms, x + '.zip'), art: {}, added: 1 }; } A.save(k); const looked = [], lbx = { ready: async () => {}, findArcade: (sets, titles) => { looked.push(...sets, ...titles); return { images: { flyer: 'x/f.png', front: 'x/b.png', pcb: 'x/p.png' } }; }, download: async (u, dst) => { fs.writeFileSync(dst, png); return dst; } };
+      const c0 = A.mediaCounts(); r = await run({ videos: false, lb: lbx }); assert.equal(r.total, 2); assert.equal(r.videos, 0); assert.deepEqual(r.missing, []); assert.equal(show('bublbobl').video, null); assert.ok(show('bublbobl').flyer && show('bublbobl').marquee && show('bublbobl').pcb && show('3countb').flyer && show('3countb').cover && !show('3countb').pcb, 'a photo of the board, but not of a cartridge\'s'); for (const x of ['bublbobl', 'Bubble Bobble', '3countb', '3 Count Bout', 'Fire Suplex']) assert.ok(looked.includes(x), x);
+      const m = A.media().games; assert.equal(m.bublbobl.from.flyer, 'lb'); assert.equal(m.bublbobl.from.marquee, 'ss'); const p0 = pics.length; r = await run({ pictures: false }); assert.equal(r.total, 2); assert.equal(r.videos, 2); assert.equal(r.pictures, 0); assert.equal(pics.length, p0); assert.ok(show('bublbobl').video && show('3countb').video);
+      const c1 = A.mediaCounts(); assert.equal(c1.video - c0.video, 2); assert.equal(c1.flyer - c0.flyer, 2); assert.ok(c1.bytes > c0.bytes && c1.videoBytes > c0.videoBytes); }
+    // Arcade Database comes last, by the ROM set's name: what the others didn't have, board photos among it; its short clip, or the video on
+    // YouTube it points to. A picture that comes for two games is neither's. What was marked as not found before it was asked is asked for there
+    { const k = A.load(); for (const x of ['digdug', 'digdug1', 'gyruss', 'raiden']) { put('roms', x + '.zip'); k.games[x] = { name: x, path: path.join(roms, x + '.zip'), art: {}, added: 1 }; } A.save(k); const M = A.media().games; M.raiden = { none: Object.fromEntries(['marquee', 'title', 'snap', 'flyer', 'pcb', 'video'].map(x => [x, Date.now()])) };
+      const to = [], X = require('../src/main/arcadedb'), has = { digdug: ['flyer', 'pcb', 'ingame'], gyruss: ['title', 'marquee'], raiden: ['flyer', 'title'] }, same = new Set(['gyruss:title', 'raiden:title']), adb = { ...X, inTurn: f => f(), media: async s => { to.push(s); return has[s] ? { ...Object.fromEntries(has[s].map(t => ['url_image_' + t, 'https://x/' + s + ':' + t])), ...(s === 'digdug' ? { url_video_shortplay: 'https://x/clip' } : s === 'gyruss' ? { youtube_video_id: 'abcdefghijk' } : {}) } : null; },
+        picture: async (u, dst) => { const w = u.slice(10); fs.writeFileSync(dst + '.png', Buffer.concat([png, Buffer.from(same.has(w) ? 'no picture' : w)])); return dst + '.png'; } };
+      const yt = [], quiet = { ...SS, findArcadeGame: async (_g, _c, { ask }) => ask(async () => null) }, W = { ...V, ytTool: async () => 'yt', ytFind: async () => { yt.push('search'); return []; }, ytPiece: async (_y, v, d) => { yt.push(v.url); const f = path.join(d, 'c.webm'); fs.writeFileSync(f, 'yt'.padEnd(3000)); return f; } }, mine = m => m.filter(x => ['digdug', 'gyruss', 'raiden'].includes(x));
+      r = await run({ SS: quiet, V: W, A: adb, web: true }); assert.deepEqual(mine(to), ['digdug', 'gyruss', 'raiden'], 'once for each game, by its parent set'); assert.ok(show('digdug').flyer && show('digdug1').pcb && show('digdug').snap && show('gyruss').marquee && show('raiden').flyer); assert.equal(show('gyruss').title, null); assert.equal(show('raiden').title, null, 'the same picture for two games');
+      assert.match(fs.readFileSync(show('digdug').video, 'utf8'), /^https:\/\/x\/clip/); assert.ok(yt.includes('https://www.youtube.com/watch?v=abcdefghijk') && show('gyruss').video); assert.deepEqual(['digdug', 'gyruss'].map(x => A.media().games[x].from.video), ['adb', 'yt']); to.length = 0; r = await run({ SS: quiet, V: W, A: adb, web: true }); assert.deepEqual(mine(to), [], 'not asked again at once');
+      // it turns us away: left alone from then on, said at the end, and asked again tomorrow
+      const e = new X.BusyError('it is closed or busy just now (503)'); e.status = 503; for (const x of ['digdug', 'gyruss']) delete A.media().games[x]; let n = 0; r = await run({ SS: quiet, V: W, A: { ...adb, media: async () => { n++; throw e; } } }); assert.equal(n, 1); assert.match(r.webNote, /Arcade Database stopped answering/); assert.ok(!r.note && r.finished); const at = A.media().games.digdug.none.flyer; assert.ok(at < Date.now() - 28 * 864e5 && at > Date.now() - 30 * 864e5); }
+    // board photos: one straightened, one adjusted from a photo chosen by hand, one whose original has gone, one only turned
+    const store = path.join(ud, 'art', 'arcade'), made = x => { const f = path.join(store, `mx1-${x}-pcb-straight.jpg`); fs.writeFileSync(f, png); return f; }, own = path.join(store, 'pacman-pcb-mx0.png'); fs.writeFileSync(own, png);
+    { const k = A.load(), G = k.games; Object.assign(G.tmnt, { pcbOrig: path.join(ud, 'moved', 'tmnt.png'), pcbCorners: [[0, 0]], art: { pcb: made('tmnt') } }); Object.assign(G.pacman, { pcbOrig: own, art: { pcb: made('pacman') } }); Object.assign(G.aliens, { pcbOrig: path.join(ud, 'moved', 'aliens.png'), art: { pcb: made('aliens') } }); G.galaga.art.pcbRot = 90; G.galaga.art.pcbIn = 0.07; k.memory = { bosco: { name: 'bosco', pcbOrig: 'x', art: { pcb: made('bosco') } } }; made('stray'); A.save(k); }
+    assert.deepEqual(A.boardOriginal('tmnt', path.join(ud, 'moved', 'tmnt.png')), { file: pcb, auto: true }); assert.deepEqual(A.boardOriginal('pacman', own), { file: own, auto: false }); assert.equal(A.boardOriginal('aliens', path.join(ud, 'moved', 'aliens.png')), null);
+    assert.equal(show('galaga').pcbIn, 0.07); assert.deepEqual(A.resetBoards(['galaga']), { reset: 1, kept: 0, files: 0 }); assert.equal(show('galaga').pcbRot, 0); assert.equal(show('galaga').pcbIn, 0); r = A.resetBoards(null); assert.equal(r.reset, 2); assert.equal(r.kept, 1);
+    assert.equal(show('tmnt').pcb, pcb, 'the photo from the pack again, though the one it was made from has moved'); assert.equal(show('pacman').pcb, own); assert.match(show('aliens').pcb, /aliens-pcb-straight/, 'kept when there is nothing to go back to'); assert.ok(!A.load().games.tmnt.pcbOrig && !A.load().games.tmnt.pcbCorners);
+    assert.deepEqual(fs.readdirSync(store).filter(f => /straight/.test(f)).sort(), ['mx1-aliens-pcb-straight.jpg', 'mx1-bosco-pcb-straight.jpg'].sort(), 'copies nothing shows are gone'); assert.ok(fs.existsSync(pcb) && fs.existsSync(own));
+    pass++; console.log('ok   arcade pictures and videos: his own first, only what\'s missing fetched, one for all versions; board photos put back');
+  } catch (e) { console.error('FAIL arcade pictures and videos', e.stack); process.exitCode = 1; }
+  // ---- the arcade player's layout and pictures, and the names on its chips
+  try {
+    const R0 = path.join(__dirname, '..', 'src', 'renderer'), S = { el: () => ({}) }; new Function('window', 'getComputedStyle', fs.readFileSync(path.join(R0, 'arcadecab.js'), 'utf8'))({ S }, () => ({})); const Rig = S.ArcadeRig, P = Rig.PARTS, dir = path.join(R0, Rig.DIR);
+    for (const [n, f] of [['play', 'screen-short'], ['spec', 'screen-short'], ['info', 'screen-tall'], ['chips', 'screen-tall'], ['conn', 'connector'], ['cab', 'cabinet']]) { const b = fs.readFileSync(path.join(dir, f + '.png')); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [P[n].w * 2, P[n].h * 2], f + ' is drawn at twice its size'); }
+    for (const f of ['connector-back.png', 'circuit.jpg']) assert.ok(fs.existsSync(path.join(dir, f)), f);
+    const all = Object.entries(P); for (const [n, p] of all) { assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= Rig.W && p.y + p.h <= Rig.H, n + ' is on the stage'); for (const [m, q] of all) assert.ok(n === m || p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, n + ' is clear of ' + m); }
+    const rig = Object.assign(Object.create(Rig.prototype), { k: 1, ox: 0, oy: 0 }), foot = P.conn.y + P.conn.lip;
+    for (const a of [0.33, 0.7, 1, 1.5, 2.4]) for (const d of [0.034, 0.085]) { const r = rig.boardRect(a, d); assert.ok(Math.abs(r.width / r.height - a) < 1e-9 && r.top > P.play.y + P.play.h && r.width <= P.conn.slot[1] - P.conn.slot[0]); assert.ok(Math.abs(r.top + r.height * (1 - d) - foot) < 1e-6, 'only its contacts go in'); }
+    const html = fs.readFileSync(path.join(R0, 'index.html'), 'utf8'); assert.ok(html.indexOf('arcadecab.js') > 0 && html.indexOf('arcadecab.js') < html.indexOf('"arcade.js'));
+    const src = fs.readFileSync(path.join(R0, 'arcade.js'), 'utf8'), { chipOf, soundChips } = new Function(src.slice(src.indexOf('  const FMP = '), src.indexOf('  // ---------------------------------------------------------------- small drawing helpers')) + '; return { chipOf, soundChips };')();
+    const names = (...chips) => soundChips({ chips }).map(c => `${c.label}:${c.ch}:${c.kind}`).join(' ');
+    assert.equal(names('YM2151 OPM', 'NEC uPD7759', 'K007232 PCM Controller'), 'YM2151:8:fm uPD7759:1:pcm K007232:2:pcm'); assert.equal(names('Williams ADPCM Sound Board', 'YM2151 OPM', 'AD7524 DAC', 'OKI MSM6295 ADPCM'), 'YM2151:8:fm DAC:1:pcm OKI M6295:4:pcm'); assert.equal(names('AY-3-8910A PSG', 'RC Filter', 'Volume Filter'), 'AY-3-8910:3:psg');
+    assert.equal(names('Yamaha YMF292-F SCSP', 'Yamaha YMF292-F SCSP'), 'YMF292 SCSP:32:pcm'); assert.equal(names('Namco C140'), 'NAMCO C140:24:pcm'); assert.equal(names('Midway SSIO Sound Board').split(':')[0], 'MIDWAY SSIO SOUND'); assert.equal(names(), 'SOUND:0:psg');
+    // how many of each there are, their voices together and their speed; DCS has four channels however many converters; Sega's MPEG board stays beside the chips
+    const parts = (...l) => soundChips({ hw: { chips: l.map(([name, q, clock]) => ({ name, q, clock })) } }).map(c => `${c.count}${c.label}/${c.voices}/${c.what}/${c.clock}`); assert.deepEqual(parts(['AY-3-8910A PSG', 5, '1.79 MHz'], ['Discrete Sound', 1, '']), ['5 × AY-3-8910/15/PSG/1.79 MHz', 'ANALOG CIRCUITS/0/ANALOG/']);
+    assert.deepEqual(parts(['DMA-driven DAC', 2, '']), ['DCS/4/PCM/']); assert.deepEqual(parts(['Yamaha YMF292-F SCSP', 2, '22.58 MHz'], ['Sega Z80-based Digital Sound Board', 1, '']), ['2 × YMF292 SCSP/64/PCM + FM/22.58 MHz', 'DSB/2/MPEG/']); assert.deepEqual(parts(['YM2610B OPNB2', 1, '8 MHz']), ['YM2610B/16/FM + PSG + ADPCM/8 MHz']);
+    const db = JSON.parse(require('zlib').gunzipSync(fs.readFileSync(path.join(__dirname, '..', 'assets', 'arcade', 'games.json.gz')))); for (const e of Object.values(db)) for (const n of Array.isArray(e) && Array.isArray(e[5]) ? e[5] : []) { const c = chipOf(n); assert.ok(c.label && c.label.length <= 18 && !/\$|undefined|\s$/.test(c.label) && c.ch >= 0 && c.kind, n + ' -> ' + c.label); }
+    pass++; console.log('ok   arcade player: its pictures fit its layout, boards of any shape stand in the connector, chips named with their voices');
+  } catch (e) { console.error('FAIL arcade player', e.stack); process.exitCode = 1; }
+  // ---- what a board is made of: its own name, its processors and chips with their speeds
+  try {
+    const { Arcade } = require('../src/main/arcade'), ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-hw-')), st = {}, A = new Arcade({ userData: ud, appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => st, log: () => {} });
+    const is = n => { const h = A.hardware(n); return `${h.board} | ${h.cpus.map(c => `${c.q > 1 ? c.q + 'x' : ''}${c.n}${c.note ? '(' + c.note + ')' : ''} ${c.clock}${c.snd ? '*' : ''}`.trim()).join(', ')} | ${h.chips.map(c => `${c.q > 1 ? c.q + 'x' : ''}${c.name} ${c.clock}`.trim()).join(', ')}`; };
+    assert.equal(is('mk'), 'Midway T Unit | TMS34010 6.25 MHz, MC6809E 2 MHz* | Williams ADPCM Sound Board, YM2151 OPM 3.58 MHz, AD7524 DAC, OKI MSM6295 ADPCM 1 MHz'); assert.match(is('mkla1'), /^Midway Y Unit/); assert.match(is('mk3'), /^Midway Wolf Unit \| TMS34010 6.25 MHz, ADSP-2105 10 MHz\*/); assert.match(is('narc'), /^Williams Z Unit .*2xMC6809E 2 MHz\*/);
+    assert.equal(is('outrun'), 'Sega OutRun board | 2xMC68000 10 MHz, Z80 4 MHz* | YM2151 OPM 4 MHz, Sega PCM 4 MHz'); assert.match(is('gyruss'), /KONAMI-1 1.54 MHz, Z80 3.58 MHz\*, i8039 8 MHz\* \| 5xAY-3-8910A PSG 1.79 MHz/); assert.match(is('simpsons'), /KONAMI CPU 3 MHz/); assert.match(is('astorm'), /^Sega System 18 \| FD1094\(68000\) 10 MHz, Z80 8 MHz\* \| 2xYM3438 OPN2C 8 MHz, Ricoh RF5C68 10 MHz$/);
+    assert.deepEqual(['daytona', 'vcop2', 'fvipers', 'stcc', 'vf3', 'scud', 'daytona2'].map(n => A.hardware(n).board), ['Sega Model 2', 'Sega Model 2A-CRX', 'Sega Model 2B-CRX', 'Sega Model 2C-CRX', 'Sega Model 3 Step 1.0', 'Sega Model 3 Step 1.5', 'Sega Model 3 Step 2']); assert.deepEqual(['titlef', 'jpark', 'ridgerac', 'timecris', 'dino', 'sf2', 'gdarius', 'rtype'].map(n => A.hardware(n).board), ['Sega System Multi 32', 'Sega System 32', 'Namco System 22', 'Namco Super System 22', 'Capcom CPS-1 with QSound', 'Capcom CPS-1', 'Sony ZN-1', 'Irem M72 series']);
+    assert.match(is('cninja'), /HuC6280 4.03 MHz\* \| YM2203/, 'Data East\'s HuC6280 is a processor there, not a chip that is heard'); assert.match(is('bldwolf'), /HuC6280 PSG/); assert.match(is('vf4'), /^Sega NAOMI 2 \| 2xSH-4 200 MHz, ARM7\(in the AICA\) ?\* \| Yamaha AICA/); assert.match(is('ddp2'), /ARM7\(in the cartridge\)/); assert.match(is('tmnt'), /Title theme sample/); assert.equal(A.hardware('ms4plus').board, 'SNK Neo Geo (bootleg)'); assert.equal(A.hardware('darius').board, 'Taito board');
+    let n = 0; for (const k of Object.keys(A.db())) { const h = A.hardware(k); assert.ok(h.board && !/undefined|NaN/.test(is(k)) && h.cpus.length && h.cpus.every(c => c.n && c.n.length <= 20), k + ': ' + is(k)); n++; } assert.ok(n > 17000);
+    // Arcade Database: how it is asked (one thing at a time, by the set's name), what it says about a board, and what's kept of that
+    const D = require('../src/main/arcadedb'), J = (o, s = 200) => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status: s }), asked = []; let now = 0, most = 0, answer = () => J({ release: 6, result: [] });
+    D._use(async u => { now++; most = Math.max(most, now); asked.push(String(u)); await new Promise(r => setTimeout(r, 15)); now--; return answer(new URL(String(u))); }, 1);
+    answer = u => u.searchParams.get('game_name') === 'mslug' ? J('\uFEFF' + JSON.stringify({ release: 6, result: [{ game_name: 'mslug', url_image_flyer: 'https://x/f.png', url_image_ingame: '', url_image_pcb: 'https://x/p.png', url_video_shortplay: '', url_video_shortplay_hd: 'https://x/hd.mp4', youtube_video_id: 'abcdefghijk' }] })) : J({ release: 6, result: [] });
+    const [m, none] = await Promise.all([D.media('mslug'), D.media('nothere'), D.info('mslug')]); assert.equal(most, 1); assert.equal(none, null); assert.match(asked[0], /^https:\/\/adb\.arcadeitalia\.net\/service_scraper\.php\?ajax=query_mame_media&game_name=mslug/); assert.equal(D.pictureFor(m, 'pcb'), 'https://x/p.png'); assert.equal(D.pictureFor(m, 'snap'), ''); assert.deepEqual(D.pictures(m), { flyer: 'https://x/f.png', pcb: 'https://x/p.png' }); assert.deepEqual(D.videoOf(m), { clip: 'https://x/hd.mp4', small: false, youtube: 'abcdefghijk' });
+    const c0 = asked.length; await D.media('mslug'); assert.equal(asked.length, c0, 'not asked twice'); assert.equal(await D.media('../etc'), null); assert.equal(asked.length, c0); answer = () => J('busy', 503); await assert.rejects(D.media('outrun'), D.BusyError); answer = () => J('<html>'); await assert.rejects(D.media('outrun'), /could not be read/);
+    assert.deepEqual(D.technical('x\n\n- TECHNICAL -\n\nRuns on the SNK "Neo-Geo MVS" hardware.\nGame ID: NGM-201\n\n- TRIVIA -\n\nGame ID: 5'), { board: 'SNK Neo-Geo MVS', ids: ['Game ID NGM-201'] }); assert.deepEqual(D.technical('- TECHNICAL -\r\n\r\nMidway Y Unit hardware\r\n\r\nMain CPU: TMS34010 (@ 6.25 Mhz)\r\n'), { board: 'Midway Y Unit', ids: [] }); assert.deepEqual(D.technical('- TECHNICAL -\nGAME ID: 136066\nPlayers: 2\nRuns on similar hardware to Tetris.'), { board: '', ids: ['Game ID 136066'] }); assert.deepEqual(D.technical('Nothing'), { board: '', ids: [] });
+    answer = u => J({ result: [{ game_name: 'gyruss', history: '- TECHNICAL -\nRuns on the Konami "Gyruss" hardware.\nGame ID : GX347\n' }] }); D._use(async u => { asked.push(String(u)); return answer(new URL(String(u))); }, 0); asked.length = 0; const hw = await A.lookDetails('gyruss'); assert.equal(hw.board, 'Konami Gyruss hardware'); assert.deepEqual(hw.ids, ['Game ID GX347']); assert.equal(await A.lookDetails('gyruss'), null, 'known now'); assert.equal(asked.length, 1);
+    assert.equal(new Arcade({ userData: ud, appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => st, log: () => {} }).hardware('gyruss').board, 'Konami Gyruss hardware', 'kept'); st.arcadeDetails = false; assert.equal(await A.lookDetails('mk'), null); assert.equal(asked.length, 1, 'not looked up when that is switched off'); st.arcadeDetails = true;
+    answer = () => J('x', 503); assert.equal(await A.lookDetails('mk'), null); await A.lookDetails('outrun'); assert.equal(asked.length, 2, 'left alone for a while when it is closed'); assert.match(A.hardware('mk').board, /T Unit/); D._use(null);
+    pass++; console.log('ok   what boards are made of: names, processors, chips and speeds for every game; Arcade Database asked politely, its facts kept');
+  } catch (e) { console.error('FAIL what boards are made of', e.stack); process.exitCode = 1; }
+  // ---- Modland and the other music sites: its list searched, games put together in a zip, the arcade's sets told from the Dreamcast's and put
+  // with the games they belong to
+  try {
+    const { Modland, zipOf } = require('../src/main/modland'), { MusicSites, BROWSE } = require('../src/main/musicsites'), { Arcade } = require('../src/main/arcade'), PSF = require('../src/main/psf'), zlib = require('zlib');
+    const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dd-ml-')), A = new Arcade({ userData: ud, appRoot: path.join(__dirname, '..'), resources: null, getSettings: () => ({ arcadeAllGames: true, dsfDir: path.join(ud, 'dsf') }), log: () => {} });
+    const psf = (tags, prog = Buffer.alloc(0)) => { const z = prog.length ? zlib.deflateSync(prog) : prog, h = Buffer.alloc(16); h.write('PSF', 0, 'latin1'); h[3] = 0x12; h.writeUInt32LE(z.length, 8); return Buffer.concat([h, z, Buffer.from('[TAG]' + Object.entries(tags).map(([k, v]) => `${k}=${v}`).join('\n'))]); };
+    const DC = 'Dreamcast Sound Format/', files = { [DC + '_unknown/The House Of The Dead 2 (Naomi)/hotd2-01.minidsf']: psf({ game: 'The House of the Dead 2', title: 'One', length: '1:30', _lib: 'HOTD2.dsflib' }), [DC + '_unknown/The House Of The Dead 2 (Naomi)/hotd2.dsflib']: psf({}, Buffer.alloc(5000, 3)), [DC + '_unknown/The House Of The Dead 2 (Naomi)/hotd2-02.minidsf']: psf({ title: 'Two', _lib: 'HOTD2.dsflib' }),
+      [DC + '_unknown/Dolphin Blue/a.dsf']: psf({ title: 'A' }, Buffer.alloc(99, 1)), [DC + 'Hiroshi Iuchi/Ikaruga/01 ideal.dsf']: psf({ title: 'Ideal' }, Buffer.alloc(99, 1)), [DC + 'Hideyaki Kobayashi/Initial D - Arcade Stage/a.dsf']: psf({}, Buffer.alloc(99, 1)), [DC + 'Takenobu Mitsuyoshi/Shenmue/a.dsf']: psf({}, Buffer.alloc(99, 1)),
+      'Nintendo SPC/Hidehito Aoki/coop-Misaki Okibe/Majin Tensei 2 - Spiral Nemesis/107 - the place.spc': Buffer.alloc(4000, 7), 'Nintendo SPC/4-Mat/loose tune.spc': Buffer.alloc(10), 'Nintendo Sound Format/Koji Kondo/doki doki panic (fds).nsf': Buffer.from('NESM\x1a', 'latin1'), 'Playstation Sound Format/Nobuo Uematsu/Final Fantasy VII/101 opening.minipsf': psf({}), 'MDX/Hideki Awata/Café/Ｎerual.mdx': Buffer.alloc(5) };
+    for (let i = 0; i < 130; i++) files[`Video Game Music/Sega Megadrive/_unknown/Game ${String(i).padStart(3, '0')}/01 title.vgz`] = Buffer.alloc(20, i);
+    const list = zipOf([{ name: 'allmods.txt', data: Buffer.from(Object.entries(files).map(([k, v]) => `${v.length}\t${k}`).join('\n') + '\n') }]), asked = []; let down = false;
+    const M = new Modland({ dir: path.join(ud, 'modland'), hosts: ['https://one', 'https://two'], fetch: async u => { const x = new URL(u); asked.push(x.host + ' ' + x.pathname); if (down || (x.host === 'one' && /place/.test(x.pathname))) return new Response('', { status: 503 }); const b = x.pathname === '/allmods.zip' ? list : files[decodeURIComponent(x.pathname.replace('/pub/modules/', ''))]; return b ? new Response(b, { headers: { 'content-length': String(b.length) } }) : new Response('', { status: 404 }); } }); M.arcadeSet = t => A.aicaGame(t);
+    let l = await M.list('arcade'); assert.deepEqual(l.games.map(g => `${g.title}:${g.set}:${g.port}`), ['Dolphin Blue:dolphin:false', 'Ikaruga:ikaruga:true', 'Initial D - Arcade Stage:initd:false', 'The House Of The Dead 2 (Naomi):hotd2:false']); assert.deepEqual((await M.list('dreamcast')).games.map(g => g.title), ['Ikaruga', 'Shenmue'], 'the consoles have everything but the arcade\'s');
+    l = await M.list('snes', { q: 'okibe' }); assert.deepEqual(l.games.map(g => [g.title, g.by, g.files]), [['Majin Tensei 2 - Spiral Nemesis', 'Hidehito Aoki, Misaki Okibe', 1]]); assert.equal((await M.list('snes')).total, 1, 'a loose file is not a game'); assert.equal((await M.list('ps1', { q: 'final fantasy 7' })).total, 1); assert.equal((await M.list('nes')).games[0].title, 'Doki Doki Panic (FDS)'); l = await M.list('genesis', { page: 2 }); assert.equal(l.total, 130); assert.equal(l.games.length, 30); assert.equal(l.next, false); assert.equal(asked.filter(a => /allmods/.test(a)).length, 1, 'the list is fetched once');
+    let d = await M.download('snes', (await M.list('snes')).games[0].url, path.join(ud, 'SNES')); assert.equal(path.basename(d.file), 'Majin Tensei 2 - Spiral Nemesis.zip'); assert.ok(asked.some(a => /^two .*place/.test(a)), 'the mirror, when the first does not answer'); { const z = PSF.openZip(d.file); assert.deepEqual(z.names, ['107 - the place.spc']); assert.ok(z.read('107 - the place.spc').equals(Buffer.alloc(4000, 7))); z.close(); } d = await M.download('nes', (await M.list('nes')).games[0].url, path.join(ud, 'NES')); assert.equal(path.basename(d.file), 'Doki Doki Panic (FDS).nsf');
+    delete files[Object.keys(files).find(k => /Game 005/.test(k))]; await assert.rejects(M.download('genesis', 'Video Game Music/Sega Megadrive/_unknown/Game 005', ud), /moved or renamed/); down = true; const N = new Modland({ dir: path.join(ud, 'none'), hosts: ['https://one'], fetch: M._fetch }); N.get = async () => { throw new Error('HTTP 503'); }; await assert.rejects(N.list('snes'), /could not be reached/); fs.utimesSync(M.listFile(), 1, 1); M.get = N.get; assert.equal((await M.list('snes')).total, 1, 'an old list will do when a new one can\'t be had');
+    // whose music a set is, by its name; onto the shelf, and to all the versions there that have none
+    const who = t => { const g = A.aicaGame(t); return g && g.set; }; assert.deepEqual(['Crazy Taxi (Naomi)(1999)(Hitmaker)(Sega)[DC].7z', 'Capcom vs. SNK [Capcom vs. SNK - Millennium Fight 2000 Pro] (Naomi)(2000)(Capcom)[DC].7z', 'Capcom vs. SNK 2 - Millionaire Fighting 2001 (Naomi)[DC].7z', 'Virtua Striker 3 (Naomi 2)', 'Power Stone (Naomi)', 'Power Stone 2 (Naomi)', 'Dead Or Alive 2', 'F355 Challenge - Passione Rossa (Naomi)', 'Salary Man Kintarou (Atomiswave)(2004)(-)(Sammy)[DC].7z', 'Shenmue', 'Gunbird 2', 'Sega GT'].map(who), ['crzytaxi', 'cvsgd', 'cvs2', 'vstrik3', 'pstone', 'pstone2', 'doa2m', 'f355', 'salmankt', null, null, null]);
+    down = false; const hot = zipOf(Object.entries(files).filter(([k]) => /Dead 2/.test(k)).map(([k, data]) => ({ name: k.split('/').pop(), data }))), set = path.join(ud, 'dsf', 'The House Of The Dead 2 (Naomi).zip'); fs.mkdirSync(path.dirname(set)); fs.writeFileSync(set, hot);
+    const j = A.load(); for (const n of ['hotd2', 'hotd2o', 'mvsc2']) j.games[n] = { name: n, path: path.join(ud, n + '.zip'), art: {}, added: 1 }; j.games.hotd2o.sound = { method: 'soundtest', tracks: [{ code: 1, title: 'own', kind: 'music' }] }; A.save(j); assert.deepEqual(A.addMusicSet(set), { set: 'hotd2', added: 0, tracks: 2 }); assert.equal(A.load().games.hotd2.sound.src, set); assert.equal(A.load().games.hotd2o.sound.method, 'soundtest', 'one that has music keeps it');
+    const dol = path.join(ud, 'dsf', 'Dolphin Blue.zip'); fs.writeFileSync(dol, zipOf([{ name: 'a.dsf', data: files[DC + '_unknown/Dolphin Blue/a.dsf'] }])); assert.deepEqual(A.addMusicSet(dol), { set: 'dolphin', added: 1, tracks: 1 }); assert.ok(A.load().games.dolphin.musicOnly); assert.deepEqual(A.addMusicSet(dol, 'mvsc2'), { set: 'mvsc2', added: 0, tracks: 1 }, 'got for one game in particular'); fs.writeFileSync(path.join(ud, 'dsf', 'x.zip'), zipOf([{ name: 'a.txt', data: Buffer.from('hi') }])); assert.throws(() => A.addMusicSet(path.join(ud, 'dsf', 'x.zip')), /not a set/);
+    fs.renameSync(set, path.join(ud, 'dsf', 'House of the Dead 2, The (Naomi)(1998)(-)(Sega)[DC].7z'.replace('7z', 'zip'))); assert.match(A.findDsfSet('hotd2o'), /House of the Dead 2, The/, 'found under the name the archives give it');
+    // which sites each console has: Modland first, GameCube and 3DS elsewhere; the arcade's own
+    const S = new MusicSites({ modland: M }), ids = c => S.sites(c).map(s => s.id).join(' '); assert.equal(ids('genesis'), 'modland vgmrips zophar joshw project2612'); assert.equal(ids('sms'), 'modland zophar joshw smspower'); assert.equal(ids('snes'), 'modland zophar joshw snesmusic'); assert.equal(ids('gamecube'), 'zophar joshw'); assert.equal(ids('3ds'), 'zophar joshw'); assert.equal(ids('arcade'), 'modland zophar joshw'); assert.equal(ids('cdda'), ''); assert.equal(BROWSE.joshw.url('arcade', 'c'), 'https://dsf.joshw.info/c/'); assert.equal(BROWSE.joshw.url('virtualboy'), undefined);
+    pass++; console.log('ok   Modland searched by name and its games zipped; arcade sets told from Dreamcast ones and put with their games; which sites each console has');
+  } catch (e) { console.error('FAIL Modland and the music sites', e.stack); process.exitCode = 1; }
   setTimeout(() => console.log(`\n${pass} passed${process.exitCode ? ' (with failures)' : ''}`), 1500); return;
   console.log(`\n${pass} passed${process.exitCode ? ' (with failures)' : ''}`);
 })();

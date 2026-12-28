@@ -1,8 +1,8 @@
 {
   "name": "digi-deck",
-  "version": "2.1.0",
+  "version": "2.1.7",
   "description": "Digi-Deck - a vinyl / CD / cassette media player with per-format libraries",
-  "main": "src/main/main.js",
+  "main": "src/main/boot.js",
   "author": "Emmanuel Hoachlander",
   "license": "MIT",
   "scripts": {

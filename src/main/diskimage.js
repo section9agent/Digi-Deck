@@ -14,8 +14,17 @@ const DISK_EXT = new Set(['.adf', '.adz', '.dms', '.img', '.ima', '.dsk', '.lha'
 const ARCHIVE_EXT = new Set(['.zip', '.7z', '.rar']);
 const isDiskImage = p => DISK_EXT.has(path.extname(String(p)).toLowerCase());
 const RUNNER = path.join(__dirname.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep), 'sevenzip-run.js');
-let ROOT = null;
+let ROOT = null, STORE = null;
 const setRoot = userData => { ROOT = path.join(userData, 'disk-images'); };
+// the library database: each disk's result is kept there (see expand), so a disk is only searched once
+const setStore = s => { STORE = s; };
+// bump when the search finds more than it used to, so disks that came up empty are looked at again
+const SCAN_VERSION = 2;
+// a disk is known by its contents (renamed or moved copies are the same disk); big archives by name, size and date
+function diskKey(src, st) {
+  if (st.size <= 64 << 20) return crypto.createHash('sha1').update(fs.readFileSync(src)).digest('hex').slice(0, 16);
+  return crypto.createHash('sha1').update(path.resolve(src) + '|' + st.size + '|' + st.mtimeMs).digest('hex').slice(0, 16);
+}
 
 // ---- what a file is, from its first bytes (for names without a known extension)
 function sniff(b) {
@@ -42,9 +51,9 @@ function sniff(b) {
 }
 
 // ---- Amiga disks: the root block in the middle, hash tables of headers, data in OFS (24-byte headers) or FFS (raw) blocks
-function readAdf(buf, out) {
+function readAdf(buf, out, info = {}) {
   const B = 512, blocks = Math.floor(buf.length / B);
-  if (buf.toString('latin1', 0, 3) !== 'DOS') throw new Error('This Amiga disk has no AmigaDOS file system (a game or demo with its own loader)');
+  if (buf.toString('latin1', 0, 3) !== 'DOS') return rawDisk(buf, out, info);
   const ffs = buf[3] & 1, u32 = (blk, off) => buf.readUInt32BE(blk * B + off), i32 = (blk, off) => buf.readInt32BE(blk * B + off);
   const name = blk => { const n = Math.min(30, buf[blk * B + 432]); return buf.toString('latin1', blk * B + 433, blk * B + 433 + n).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') || 'unnamed'; };
   const ok = b => b > 1 && b < blocks;
@@ -74,8 +83,21 @@ function readAdf(buf, out) {
       }
     }
   };
-  const root = Math.floor(blocks / 2); if (u32(root, 0) !== 2 || i32(root, B - 4) !== 1) throw new Error('This Amiga disk\'s root block is damaged');
+  // no root block: a "DOS" boot block over a disk the group's own loader reads track by track (most music disks)
+  const root = Math.floor(blocks / 2); if (u32(root, 0) !== 2 || i32(root, B - 4) !== 1) return rawDisk(buf, out, info);
+  info.method = 'files';
   walk(root, '', 0);
+}
+
+// disks with no file system: the modules (plain or PowerPacked) found on the raw tracks
+function rawDisk(buf, out, info = {}) {
+  const tunes = require('./rawmusic').findMusic(buf, sniff);
+  if (!tunes.length) {
+    const e = new Error('This disk has no files on it: it boots into its own loader, and its music is stored in that program\'s own packed format, which Digi-Deck can\'t read. Look for the same music as separate module files (Modland and The Mod Archive have most music disks).');
+    e.diskResult = 'no-music'; throw e;
+  }
+  info.method = 'raw tracks'; info.tunes = tunes.map(t => ({ name: t.name, packer: t.packer || '' }));
+  for (const t of tunes) out(t.name, t.data);
 }
 
 // ---- 7-Zip (FAT images, LHA): everything out into the folder
@@ -102,22 +124,27 @@ function undms(buf) {
 }
 function cpcDsk(buf) { return /^(MV - CPC|EXTENDED CPC DSK)/.test(buf.toString('latin1', 0, 16)); }
 
-// unpack (once) and list the files: { dir, files: [absolute paths] }
+// unpack (once) and list the files: { dir, files: [absolute paths], method }
 function expand(src, depth = 0) {
   if (!ROOT) throw new Error('disk images: no data folder');
-  const st = fs.statSync(src), key = crypto.createHash('sha1').update(path.resolve(src) + '|' + st.size + '|' + st.mtimeMs).digest('hex').slice(0, 10);
-  const dir = path.join(ROOT, path.basename(src).replace(/[^\w .()-]+/g, '_').slice(0, 60) + '-' + key), meta = path.join(dir, '.digideck.json');
+  const st = fs.statSync(src), key = diskKey(src, st);
+  // the same disk under another name or in another folder: its earlier unpacking is used
+  const prior = safe(() => fs.readdirSync(ROOT).find(n => n.endsWith('-' + key) && fs.existsSync(path.join(ROOT, n, '.digideck.json'))));
+  const dir = path.join(ROOT, prior || path.basename(src).replace(/[^\w .()-]+/g, '_').slice(0, 60) + '-' + key), meta = path.join(dir, '.digideck.json');
+  const known = depth === 0 && STORE ? safe(() => STORE.diskScan(key)) : null;
+  // seen before and nothing could be played: say so at once, rather than searching the whole disk again
+  if (known && known.version === SCAN_VERSION && !known.ok) throw new Error(known.error);
   if (!fs.existsSync(meta)) {
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-    const ext = path.extname(src).toLowerCase();
+    const ext = path.extname(src).toLowerCase(), info = { method: '', tunes: [] };
     try {
       const write = (rel, data) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); };
-      if (ext === '.dms') readAdf(undms(fs.readFileSync(src)), write);
-      else if (ext === '.adf' || ext === '.adz') { let b = fs.readFileSync(src); if (b[0] === 0x1f && b[1] === 0x8b) b = zlib.gunzipSync(b); readAdf(b, write); }
+      if (ext === '.dms') readAdf(undms(fs.readFileSync(src)), write, info);
+      else if (ext === '.adf' || ext === '.adz') { let b = fs.readFileSync(src); if (b[0] === 0x1f && b[1] === 0x8b) b = zlib.gunzipSync(b); readAdf(b, write, info); }
       else {
         const head = Buffer.alloc(16); const fd = fs.openSync(src, 'r'); fs.readSync(fd, head, 0, 16, 0); fs.closeSync(fd);
         if (cpcDsk(head)) throw new Error('This is an Amstrad CPC disk; only PC (FAT) .dsk images can be read');
-        run7z(src, dir);
+        run7z(src, dir); info.method = 'archive';
       }
       // names with no extension the players know: add the one the contents say
       const playable = require('./playlists').isAudio;
@@ -128,14 +155,22 @@ function expand(src, depth = 0) {
       }
       // disks and archives inside: unpacked beside themselves (two levels deep at most)
       if (depth < 2) for (const f of walk(dir)) if (isDiskImage(f)) { try { const inner = expand(f, depth + 1); fs.cpSync(inner.dir, f + '.contents', { recursive: true }); fs.rmSync(inner.dir, { recursive: true, force: true }); } catch {} }
-      fs.writeFileSync(meta, JSON.stringify({ src: path.resolve(src), at: Date.now() }));
-    } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
+      fs.writeFileSync(meta, JSON.stringify({ src: path.resolve(src), at: Date.now(), method: info.method }));
+      if (depth === 0 && STORE) safe(() => STORE.saveDiskScan(key, { version: SCAN_VERSION, ok: true, method: info.method, tunes: info.tunes, name: path.basename(src) }));
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      // only a disk's own contents are remembered as unplayable (not a file that couldn't be read just now)
+      if (depth === 0 && STORE && e.diskResult) safe(() => STORE.saveDiskScan(key, { version: SCAN_VERSION, ok: false, error: e.message, method: e.diskResult, name: path.basename(src) }));
+      throw e;
+    }
   }
-  return { dir, files: walk(dir).filter(f => path.basename(f) !== '.digideck.json' && !isDiskImage(f)) };
+  const m = safe(() => JSON.parse(fs.readFileSync(meta, 'utf8')), {});
+  return { dir, method: m.method || '', files: walk(dir).filter(f => path.basename(f) !== '.digideck.json' && !isDiskImage(f)) };
 }
+const safe = (f, d = null) => { try { return f(); } catch { return d; } };
 function walk(d) { const out = []; for (const it of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, it.name); if (it.isDirectory()) out.push(...walk(f)); else out.push(f); } return out.sort(); }
 
 // in a folder scan, archives are opened only up to this size (a game's whole install can be gigabytes); open one directly for any size
 const FOLDER_LIMIT = 400 << 20;
 const expandForScan = f => { if (ARCHIVE_EXT.has(path.extname(f).toLowerCase()) && fs.statSync(f).size > FOLDER_LIMIT) return { files: [] }; return expand(f); };
-module.exports = { isDiskImage, expand, expandForScan, setRoot, sniff, readAdf, DISK_EXT };
+module.exports = { isDiskImage, expand, expandForScan, setRoot, setStore, sniff, readAdf, DISK_EXT, SCAN_VERSION };

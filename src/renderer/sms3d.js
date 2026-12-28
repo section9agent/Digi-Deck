@@ -31,7 +31,7 @@
       let sum = 0, sq = 0; if (d) { for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += l; sq += l * l; } }
       const n = 64 * 40, mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
       if (d && !(mean < 70 && sd < 18)) { x.drawImage(cart, cw * 0.025, ch * 0.335, cw * 0.95, ch * 0.645, 0, HS, W, HM); haveMain = true; }
-    } else if (cart) { const crop = S.findCartLabel && S.findCartLabel(cart); if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, HS, W, HM); haveMain = true; } }
+    } else if (cart) { const crop = S.findCartLabel && S.findCartLabel(cart, W / HM); if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, HS, W, HM); haveMain = true; } }
     const grid = (y0, h, bg, line, step) => { x.fillStyle = bg; x.fillRect(0, y0, W, h); x.strokeStyle = line; x.lineWidth = Math.max(1, W / 420); for (let X = step / 2; X < W; X += step) { x.beginPath(); x.moveTo(X, y0); x.lineTo(X, y0 + h); x.stroke(); } for (let Y = y0 + step / 2; Y < y0 + h; Y += step) { x.beginPath(); x.moveTo(0, Y); x.lineTo(W, Y); x.stroke(); } };
     if (!haveStrip) {
       grid(0, HS, '#6e1d22', 'rgba(255,255,255,.75)', HS / 3.2);

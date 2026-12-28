@@ -24,6 +24,7 @@ window.S = window.S || {};
   S.fileUrl = p => {
     if (!p) return '';
     if (/^(https?|data|blob|file):/i.test(p)) return p;
+    if (/^\.\.?\//.test(p)) return p;        // (the app's own pictures, relative to the page: '../../assets/...')
     let q = p.replace(/\\/g, '/');
     if (!q.startsWith('/')) q = '/' + q;
     return 'file://' + encodeURI(q).replace(/#/g, '%23').replace(/\?/g, '%3F');
@@ -222,4 +223,8 @@ window.S = window.S || {};
     const ph = S.el('div', { class: 'lazy-ph ' + cls, style: { width: w + 'px', height: h + 'px' } });
     return S.whenSeen(ph, async () => { const c = await make(); c.style.width = w + 'px'; c.style.height = h + 'px'; if (ph.isConnected) ph.replaceWith(c); else ph.append(c); });
   };
+  // "where are the files": a path with a Show in folder button (Edit info, arcade and consoles)
+  S.fileRow = (label, file, note = '') => S.el('div', { class: 'file-row' },
+    S.el('div', { class: 'file-row-h' }, S.el('b', {}, label), file ? S.el('button', { class: 'small', onclick: async () => { if (!(await window.api.showInFolder(file))) S.toast('That file or folder isn\'t there any more'); } }, 'Show in folder') : ''),
+    S.el('div', { class: 'file-row-p' }, file || '—'), note ? S.el('div', { class: 'note' }, note) : '');
 })();

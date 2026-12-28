@@ -1,0 +1,26 @@
+{
+ "type": "obj",
+ "file": "<models>/bs/Television 2/Television02.obj",
+ "mtl": "<models>/bs/Television 2/Television02.mtl",
+ "rot": [
+  0,
+  3.14159,
+  0
+ ],
+ "finish": {
+  "power": [
+   0.79,
+   0.8,
+   0.11,
+   0.12
+  ],
+  "width": 1000,
+  "shape": [
+   0.23,
+   0.155,
+   0.54,
+   0.395,
+   0.09
+  ]
+ }
+}

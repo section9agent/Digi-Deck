@@ -18,28 +18,40 @@
   // the label: the cartridge scan when there is one, else the box front's art with the VIRTUAL BOY band along the bottom
   async function makeLabel(g, img) {
     const L = CART.label, px = 12, W = Math.round((L.x1 - L.x0) * px), H = Math.round((L.y1 - L.y0) * px), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart);
+    const cart = g.art && g.art.cart ? await img(g.art.cart) : null, crop = cart && S.findCartLabel && S.findCartLabel(cart, W / H);
     if (crop) { x.drawImage(cart, crop[0], crop[1], crop[2], crop[3], 0, 0, W, H); return c; }
     const front = g.art && g.art.front ? await img(g.art.front) : null, band = H * 0.16;
     x.fillStyle = '#0b0b0c'; x.fillRect(0, 0, W, H);
     if (front) { const k = Math.max(W / front.width, (H - band) / front.height); x.save(); x.beginPath(); x.rect(0, 0, W, H - band); x.clip(); x.drawImage(front, (W - front.width * k) / 2, (H - band - front.height * k) * 0.3, front.width * k, front.height * k); x.restore(); }
-    else { x.fillStyle = '#e3101a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${H * 0.1}px Arial`; x.fillText(String(g.title).toUpperCase(), W / 2, (H - band) * 0.5, W * 0.9); }
+    else {
+      // the game's own title logo when there is one, else its name
+      const lg = g.art && g.art.logo ? await img(g.art.logo) : null;
+      if (lg && lg.width) { const k = Math.min(W * 0.86 / lg.width, (H - band) * 0.5 / lg.height); x.drawImage(lg, (W - lg.width * k) / 2, (H - band) * 0.5 - lg.height * k / 2, lg.width * k, lg.height * k); }
+      else { x.fillStyle = '#e3101a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${H * 0.1}px Arial`; x.fillText(String(g.title).toUpperCase(), W / 2, (H - band) * 0.5, W * 0.9); }
+    }
     const logo = await img('../../assets/consoles/logos/virtualboy.png');
     if (logo) { const k = Math.min(W * 0.7 / logo.width, band * 0.7 / logo.height); x.drawImage(logo, (W - logo.width * k) / 2, H - band + (band - logo.height * k) / 2, logo.width * k, logo.height * k); }
     else { x.fillStyle = '#e3101a'; x.font = `900 ${band * 0.5}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('VIRTUAL BOY', W / 2, H - band / 2); }
     return c;
   }
-  // a picture as the Virtual Boy shows it: red on black, by its brightness
+  // a picture as the Virtual Boy shows it: red on black in its four shades, by the brightest of each pixel's colours. (Not
+  // by luminance: Virtual Boy captures are already red on black, and red alone counts for only 30% of luminance, so they came
+  // out at a third of their brightness.)
   function redden(c) {
     const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data;
-    for (let i = 0; i < p.length; i += 4) { const l = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / 255, v = Math.round(Math.pow(l, 1.1) * 4) / 4; p[i] = 255 * v; p[i + 1] = 0; p[i + 2] = 0; }
+    for (let i = 0; i < p.length; i += 4) { const l = Math.max(p[i], p[i + 1], p[i + 2]) / 255, v = Math.round(l * 3) / 3; p[i] = 255 * v; p[i + 1] = 0; p[i + 2] = 0; }
     x.putImageData(d, 0, 0); return c;
   }
+  // the boot screen: the VIRTUAL BOY logo over its dotted panel (assets/consoles/vb-boot.png; the area around it is cropped)
+  let bootImg = null; const BOOT_CROP = [107, 91, 378, 266];
+  { const im = new Image(); im.onload = () => { bootImg = im; }; im.src = '../../assets/consoles/vb-boot.png'; }      // (relative to the page, like the CD deck's logo)
 
+  // where the monitor stands (the deck's frame): to the viewer's left of the stand, turned to face them
+  const MON = { x: 190, z: 70, yaw: 2.59, tilt: 0.3 };
   class VbDeck extends Deck3D {
     constructor(o) {
       super(o); this.handheld = true; this.cartIn = false; this.picture = null; this.card = null;
-      this.camView = [300, 470, -440, 0, 280, 0];
+      this.camView = [470, 560, -700, 30, 175, 0];
       this.tips = { power: 'POWER', cart: 'Take the Game Pak out' };
     }
     async load() {
@@ -64,15 +76,22 @@
       [plate, hood].forEach(o => { o.castShadow = o.receiveShadow = true; o.userData.act = 'power'; });
       // the two displays, behind the lenses
       this.screens = EYES.map(x => { const s = new T.Mesh(new T.PlaneGeometry(EYE.w, EYE.h), new T.MeshBasicMaterial({ color: 0xffffff })); s.position.set(x, EYE.y, EYE.z); s.rotation.y = Math.PI; this.g.add(s); return s; });
-      // the little LCD monitor on its pole, beside the stand (lower right): the same picture, for the ones watching
-      { const { rbox } = S.C3D, M = new T.Group(), dark = mat(0x1a1a1d, { roughness: 0.6 });
-        const base = new T.Mesh(new T.CylinderGeometry(46, 52, 10, 40), dark); base.position.y = 5;
-        const pole = new T.Mesh(new T.CylinderGeometry(4.5, 5.5, 262, 20), mat(0x8a8b90, { metalness: 0.6, roughness: 0.35 })); pole.position.y = 131;
-        const bez = new T.Mesh(rbox(138, 98, 16, 5), dark); bez.position.set(0, 112 + 190, 0);
-        const scr = new T.Mesh(new T.PlaneGeometry(124, 82), new T.MeshBasicMaterial({ color: 0xffffff })); scr.position.set(0, 112 + 190 + 2, 8.2);
-        this.monLed = new T.Mesh(new T.SphereGeometry(1.6, 10, 8), new T.MeshBasicMaterial({ color: 0x220806 })); this.monLed.position.set(58, 112 + 190 - 44, 8.3);
-        M.add(base, pole, bez, scr, this.monLed); M.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.act = 'power'; } });
-        M.position.set(-135, 0, -75); M.scale.setScalar(0.55); M.rotation.y = 2.42; this.g.add(M); this.screens.push(scr); }
+      // the LCD monitor beside the stand (to the viewer's left, facing them) on a two-pole stand: the same picture, for the
+      // ones watching. Its screen has the Virtual Boy's own shape (384 x 224).
+      { const { rbox } = S.C3D, M = new T.Group(), dark = mat(0x1a1a1d, { roughness: 0.6 }), metal = mat(0x8a8b90, { metalness: 0.6, roughness: 0.35 });
+        const BW = 196, BH = 122, SW = 182, SH = SW * 224 / 384, CY = 12 + 78 + BH / 2;
+        for (const x of [-52, 52]) {
+          const base = new T.Mesh(new T.CylinderGeometry(26, 30, 8, 36), dark); base.position.set(x, 4, 0);
+          const pole = new T.Mesh(new T.CylinderGeometry(3, 3.6, 92, 18), metal); pole.position.set(x, 8 + 46, 0);
+          M.add(base, pole);
+        }
+        // the panel tilts back on the poles (about its bottom edge), so it looks up at the viewer
+        const head = new T.Group(); head.position.set(0, CY - BH / 2, 0); head.rotation.x = -MON.tilt;
+        const bez = new T.Mesh(rbox(BW, BH, 14, 5), dark); bez.position.set(0, BH / 2, 0);
+        const scr = new T.Mesh(new T.PlaneGeometry(SW, SH), new T.MeshBasicMaterial({ color: 0xffffff })); scr.position.set(0, BH / 2 + 3, 7.2);
+        this.monLed = new T.Mesh(new T.SphereGeometry(1.6, 10, 8), new T.MeshBasicMaterial({ color: 0x220806 })); this.monLed.position.set(-BW / 2 + 10, 6, 7.3);
+        head.add(bez, scr, this.monLed); M.add(head); M.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.act = 'power'; } });
+        M.position.set(MON.x, 0, MON.z); M.rotation.y = MON.yaw; this.g.add(M); this.screens.push(scr); this.monitor = M; }
       this.setScreen(); this.dirty = true;
     }
     setCart(labelCanvas) {
@@ -97,7 +116,7 @@
       const c = this.cart; if (!c || !this.cartIn) return; const y = this.cartY();
       await this.anim(0.5, k => { c.position.y = y - 130 * k * k; }); c.visible = false; this.cartIn = false;
     }
-    async setPower(on) { if (on === this.powerOn) return; this.powerOn = on; if (this.monLed) this.monLed.material.color.setHex(on ? 0x39ff5a : 0x220806); if (on) { this.boot = 1.6; this.bootAt = performance.now(); } this.setScreen(); this.dirty = true; }
+    async setPower(on) { if (on === this.powerOn) return; this.powerOn = on; if (this.monLed) this.monLed.material.color.setHex(on ? 0x39ff5a : 0x220806); if (on) { this.boot = 2.4; this.bootAt = performance.now(); } this.setScreen(); this.dirty = true; }
     async pressReset() {}
     setOverlay(f) { this.overlay = f || null; if (this.powerOn && !(this.boot > 0)) this.setScreen(); }
     setPicture(img, card) { this.picture = img || null; this.card = card || null; this.setScreen(); }
@@ -105,7 +124,10 @@
       const W = 384, H = 224, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
       x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
       if (this.powerOn) {
-        if (this.boot > 0) { x.fillStyle = '#fff'; x.font = `italic 900 ${H * 0.16}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('VIRTUAL BOY', W / 2, H / 2); }
+        if (this.boot > 0) {
+          if (bootImg) { const [sx, sy, sw, sh] = BOOT_CROP, k = H * 0.94 / sh; x.imageSmoothingEnabled = false; x.drawImage(bootImg, sx, sy, sw, sh, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k); }
+          else { x.fillStyle = '#fff'; x.font = `italic 900 ${H * 0.16}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('VIRTUAL BOY', W / 2, H / 2); }
+        }
         else {
           if (this.picture) { const im = this.picture, k = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) / 2, im.width * k, im.height * k); }
           else if (this.card) this.card(x, W, H, S.CRT.drawText);
@@ -117,7 +139,7 @@
       for (const s of this.screens) { const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; if (s.material.map) s.material.map.dispose(); s.material.map = t; s.material.needsUpdate = true; }
       this.dirty = true;
     }
-    tick() { if (this.boot > 0) { const b = 1.6 - (performance.now() - this.bootAt) / 1000; this.boot = b; if (b <= 0) this.setScreen(); } }
+    tick() { if (this.boot > 0) { const b = 2.4 - (performance.now() - this.bootAt) / 1000; this.boot = b; if (b <= 0) this.setScreen(); } }
   }
   S.VbDeck = VbDeck;
   (S.DECKS = S.DECKS || {}).virtualboy = { deck: VbDeck, label: makeLabel };

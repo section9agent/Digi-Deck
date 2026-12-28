@@ -8,6 +8,7 @@
   const DECKS = () => S.$$('.mode-card').map(b => ({ mode: b.dataset.mode, name: (b.querySelector('b, h3, .name, strong') || b).textContent.trim().split('\n')[0] }));
   const isGames = m => m === 'arcade' || m === 'console';
   const artOf = a => a && (a.front || (a.art && a.art.front) || a.cover || null);
+  const gamePic = a => a && (a.front || a.box || a.flyer || a.cover || a.marquee) || null;          // (a console game's box; an arcade game's flyer)
 
   // ---- what the phone shows
   function snapshot() {
@@ -16,9 +17,9 @@
     if (isGames(mode)) {
       const g = a.stage && a.stage.game, tr = a.stage && a.stage.transport ? a.stage.transport() : { time: 0, dur: 0, playing: false };
       const tracks = !g ? [] : mode === 'console' ? g.tracks : (a.stage.tracks ? a.stage.tracks() : []);
-      const f = g && (g.art && (g.art.front || g.art.box || g.art.marquee || g.art.flyer));
+      const f = g && gamePic(g.art);
       if (f) art.push(f);
-      Object.assign(s, { kind: 'games', album: g ? { id: g.id || g.name, title: g.title || g.name, artist: g.publisher || g.manufacturer || '', art: f || null,
+      Object.assign(s, { kind: 'games', album: g ? { id: g.id || g.name, title: g.title || g.name, artist: g.publisher || g.maker || '', art: f || null,
           tracks: tracks.map((t, k) => ({ title: t.title || t.name || `Track ${k + 1}`, dur: t.duration || t.len || t.length || 0 })) } : null,
         cur: g ? (mode === 'console' ? a.stage.idx : a.stage.trackIdx) : -1, playing: !!tr.playing, time: tr.time || 0, dur: tr.dur || 0 });
     } else {
@@ -61,7 +62,7 @@
     library: async ({ mode, q }) => {
       const m = mode || A().mode, art = []; let items;
       if (m === 'console') items = (await window.api.conList()).map(g => ({ id: g.id, title: g.title, artist: (S.consoles && S.consoles.CON[g.console] || {}).label || g.console, art: g.art && g.art.front || null, group: (S.consoles && S.consoles.CON[g.console] || {}).label || '' }));
-      else if (m === 'arcade') items = (await window.api.arcadeList()).map(g => ({ id: g.name, title: g.title || g.name, artist: [g.manufacturer, g.year].filter(Boolean).join(' · '), art: g.art && (g.art.front || g.art.marquee || g.art.flyer) || null, group: g.family || '' }));
+      else if (m === 'arcade') items = (await window.api.arcadeList()).map(g => ({ id: g.name, title: g.title || g.name, artist: [g.maker, g.year].filter(Boolean).join(' · '), art: gamePic(g.art), group: g.family || '' }));
       else items = (await window.api.libraryList(m)).map(x => ({ id: x.id, title: x.title, artist: x.artist, art: x.front || null, group: '' }));
       if (q) { const w = String(q).toLowerCase(); items = items.filter(x => `${x.title} ${x.artist}`.toLowerCase().includes(w)); }
       items.sort((x, y) => String(x.artist || '').localeCompare(String(y.artist || '')) || String(x.title || '').localeCompare(String(y.title || '')));

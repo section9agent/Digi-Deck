@@ -5,13 +5,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
+const { UA } = require('./browserua');
 
 async function get(url, { as = 'text', headers = {}, timeout = 20000 } = {}) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout);
   try {
     const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', ...headers }, signal: ac.signal, redirect: 'follow' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) { let why = ''; try { why = (await r.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200); } catch {} const e = new Error(`HTTP ${r.status}` + (why ? ': ' + why : '')); e.status = r.status; e.body = why; throw e; }
     return as === 'json' ? r.json() : as === 'buffer' ? Buffer.from(await r.arrayBuffer()) : r.text();
   } finally { clearTimeout(t); }
 }
@@ -46,20 +46,28 @@ function ssKey(cred = {}) {
 const NO_KEY = 'This copy of Digi-Deck has no ScreenScraper developer key yet (see the manual: ScreenScraper)';
 // EmuMovies is switched off for now: its FTP needs more than a normal member's login
 const EMUMOVIES = false;
-async function screenscraper(game, con, cred) {
-  const key = ssKey(cred); if (!key) return [];
-  const p = { ...key, output: 'json', recherche: game };
-  if (cred.ssUser) Object.assign(p, { ssid: cred.ssUser, sspassword: cred.ssPassword || '' });
-  if (SS_SYS[con]) p.systemeid = SS_SYS[con];
-  const js = await get('https://api.screenscraper.fr/api2/jeuRecherche.php?' + new URLSearchParams(p), { as: 'json', timeout: 30000 });
-  const games = (js.response && js.response.jeux) || [];
+// (an arcade game's ROM name does as well as its title: both are tried)
+async function screenscraper(game, con, cred, { arcade = null, own = true } = {}) {
+  if (!ssKey(cred)) return [];
+  const SS = require('./ssart'), games = con === 'arcade' ? await SS.arcadeGames(game, arcade, cred, { own, enough: g => g.medias.some(m => /^video/.test(m.type) && m.url) }) : await SS.consoleGames(game, SS_SYS[con], cred);
   const out = [];
   for (const g of games) {
-    if (!g || !g.id) continue;
-    const names = (g.noms || []).map(n => n.text); const title = (names.find(Boolean) || game) + (g.systeme && g.systeme.text ? ` (${g.systeme.text})` : '');
+    const names = g.noms.map(n => n.text), title = (g.name || game) + (g.system ? ` (${g.system})` : '');
     const vids = (g.medias || []).filter(m => /^video/.test(m.type) && m.url).sort((a, b) => (b.type === 'video-normalized') - (a.type === 'video-normalized'));
     const thumb = ((g.medias || []).find(m => m.type === 'ss' && m.url) || {}).url || '';
-    for (const v of vids.slice(0, 2)) out.push({ kind: 'screenscraper', title: title + (v.type === 'video-normalized' ? ' - normalized' : ''), url: hide({ how: 'http', url: v.url, ext: '.' + (v.format || 'mp4') }), page: `https://www.screenscraper.fr/gameinfos.php?gameid=${g.id}`, thumbFetch: thumb, seconds: 0, source: 'ScreenScraper', rank: Math.max(...names.map(n => score(n, game)), 0) + 1 });
+    for (const v of vids.slice(0, 2)) out.push({ kind: 'screenscraper', title: title + (v.type === 'video-normalized' ? ' - normalized' : ''), url: hide({ how: 'http', url: v.url, ext: '.' + (v.format || 'mp4') }), page: `https://www.screenscraper.fr/gameinfos.php?gameid=${g.id}`, thumbFetch: thumb, seconds: 0, size: +v.size || 0, source: 'ScreenScraper', rank: Math.max(...names.map(n => score(n, game)), 0) + 1 + (g.by ? 2 : 0) });          // (by: found by its ROM's name)
+  }
+  return out;
+}
+
+// ---- Arcade Database (arcadedb.js): its own short clip of an arcade game, by the ROM set's name, and the YouTube video it points to
+async function arcadeDb(game, { arcade = null, own = true, setsFor = null } = {}) {
+  const A = require('./arcadedb'), sets = own && arcade ? [[arcade.parent || arcade.name, arcade.title], [arcade.name, arcade.title]] : setsFor ? setsFor(game) : [], out = [], seen = new Set();
+  for (const [set, name] of sets.filter(([s], i, a) => s && a.findIndex(x => x[0] === s) === i).slice(0, 3)) {
+    const r = await A.media(set); if (!r) continue; const v = A.videoOf(r), title = `${String(name || set).replace(/\s*\([^)]*\)/g, '')} (${set})`, thumb = A.pictureFor(r, 'snap'), hd = r.url_video_shortplay_hd;
+    const add = (url, what, x) => { if (!url || seen.has(url)) return; seen.add(url); out.push({ kind: 'arcadedb', title: title + what, page: A.page(set), thumbFetch: thumb, seconds: 0, size: 0, source: 'Arcade Database', rank: 3, ...x }); };
+    add(v.clip, '', { url: hide({ how: 'http', url: v.clip, ext: '.mp4' }) }); if (typeof hd === 'string' && /^https?:/i.test(hd) && hd !== v.clip) add(hd, ' - larger', { url: hide({ how: 'http', url: hd, ext: '.mp4' }), rank: 2.9 });
+    if (v.youtube) add('yt:' + v.youtube, ' - on YouTube', { url: 'https://www.youtube.com/watch?v=' + v.youtube, page: 'https://www.youtube.com/watch?v=' + v.youtube, source: 'YouTube, by way of Arcade Database', rank: 2.8 });
   }
   return out;
 }
@@ -101,16 +109,41 @@ async function emClient(cred, trace) {
   throw new Error(/530|503|login|password/i.test(m) ? `EmuMovies did not accept the login (${m.split('\n')[0]}) - check the user name and password, and that your membership includes FTP` : m.split('\n')[0]);
 }
 // Settings > Test login for ScreenScraper: its ssuserInfos call checks the developer login and (if given) the user's
+// ScreenScraper's refusals, in English (its API answers in French, with these status codes)
+function ssWhy(e) {
+  const b = String(e.body || e.message || ''), st = e.status;
+  if (/d[ée]veloppeur/i.test(b)) return 'it did not accept the developer key (the ID and password Digi-Deck uses for the API). If you typed your own under "Your own developer key", check it, or clear both boxes to use the built-in one. A new developer account can also take a while before ScreenScraper switches its API access on.';
+  if (/identifiant|login|mot de passe|password/i.test(b) || st === 403) return 'it did not accept the user name or password' + (b ? ` (it said: "${b}")` : '');
+  if (st === 401 || /non membre|non-member/i.test(b)) return 'the site is busy and only lets registered members in just now - fill in your account, or try later';
+  if (st === 423 || /ferm[ée]/i.test(b)) return 'ScreenScraper has closed its API for now (maintenance) - try later';
+  if (st === 426 || /blacklist/i.test(b)) return 'ScreenScraper has blocked this app\'s name (softname) - the developer key needs looking at';
+  if (st === 429) return 'too many lookups at once - try again in a minute';
+  if (st === 430 || st === 431) return 'this account has used its lookups for today';
+  return b ? `it said: "${b}"` : String(e.message || e);
+}
 async function screenscraperTest(cred) {
-  const key = ssKey(cred || {}); if (!key) return { ok: false, message: NO_KEY + '.' };
-  const p = { ...key, output: 'json' };
-  if (cred.ssUser) Object.assign(p, { ssid: cred.ssUser, sspassword: cred.ssPassword || '' });
+  cred = cred || {};
+  const key = ssKey(cred); if (!key) return { ok: false, message: NO_KEY + '.' };
+  const own = !!(cred.ssDevId && cred.ssDevPassword), keyName = own ? 'your own developer key' : 'Digi-Deck\'s built-in developer key';
+  // 1. the developer key on its own (the servers' status needs nothing else)
+  let busy = false;
   try {
-    const js = await get('https://api.screenscraper.fr/api2/ssuserInfos.php?' + new URLSearchParams(p), { as: 'json', timeout: 25000 });
-    const u = js.response && js.response.ssuser, srv = js.response && js.response.serveurs;
-    if (!u) return { ok: !cred.ssUser, message: cred.ssUser ? 'ScreenScraper answered, but did not accept your user name and password.' : 'ScreenScraper works. Without your own account you get fewer downloads a day, and none while the site is busy.' };
-    return { ok: true, message: `Logged in as ${u.id}: ${u.requeststoday || 0} of ${u.maxrequestsperday || '?'} requests used today${srv && srv.closefornomember === '1' ? ' (the site is busy: members only just now)' : ''}.` };
-  } catch (e) { const m = String(e.message || e); return { ok: false, message: /403|401|identifiants|login/i.test(m) ? 'ScreenScraper did not accept the login: ' + m : 'Could not reach ScreenScraper: ' + m }; }
+    const js = await get('https://api.screenscraper.fr/api2/ssinfraInfos.php?' + new URLSearchParams({ ...key, output: 'json' }), { as: 'json', timeout: 25000 });
+    const srv = js.response && js.response.serveurs; busy = !!(srv && srv.closefornomember === '1');
+  } catch (e) {
+    if (e.name === 'AbortError' || /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT/i.test(e.message)) return { ok: false, message: 'Could not reach ScreenScraper - is this computer online? (' + e.message + ')' };
+    return { ok: false, message: `ScreenScraper refused ${keyName}: ${ssWhy(e)}` };
+  }
+  if (!cred.ssUser) return { ok: true, message: `${keyName[0].toUpperCase() + keyName.slice(1)} works. Without your own account you get fewer lookups a day${busy ? ', and the site is busy (members only just now)' : ', and none while the site is busy'}.` };
+  // 2. the user's account
+  try {
+    const js = await get('https://api.screenscraper.fr/api2/ssuserInfos.php?' + new URLSearchParams({ ...key, output: 'json', ssid: cred.ssUser, sspassword: cred.ssPassword || '' }), { as: 'json', timeout: 25000 });
+    const u = js.response && js.response.ssuser;
+    if (!u || !u.id) return { ok: false, message: `The developer key works, but ScreenScraper did not accept "${cred.ssUser}" with that password. Use your screenscraper.fr user name (not your email address), and the password you log in to the website with.` };
+    return { ok: true, message: `Logged in as ${u.id}: ${u.requeststoday || 0} of ${u.maxrequestsperday || '?'} lookups used today${busy ? ' (the site is busy: members only just now)' : ''}.` };
+  } catch (e) {
+    return { ok: false, message: `The developer key works, but ScreenScraper refused your account: ${ssWhy(e)}. Use your screenscraper.fr user name (not your email address), and the password you log in to the website with.` };
+  }
 }
 // Settings > Test login: tries the ways above and says what happened with each, and what it can see once in
 async function emumoviesTest(cred) {
@@ -173,18 +206,18 @@ async function duckVideos(q) {
 // the search: the game sites first (ScreenScraper and EmuMovies, when their logins are set in Settings > Consoles), then the
 // Internet Archive and YouTube & co. `game` and `con` (the console's key) are for the game sites; `q` for the web.
 // `only`: just one source - 'screenscraper', 'emumovies', 'youtube' or 'archive' (else all of them)
-async function videoSearch(q, { log = () => {}, ytdlpPath, game = '', con = '', cred = {}, only = '' } = {}) {
+async function videoSearch(q, { log = () => {}, ytdlpPath, game = '', con = '', cred = {}, only = '', arcade = null, own = true, setsFor = null } = {}) {
   const errors = [];
   const safe = (name, p) => p.catch(e => { log('video search', name, e.message); errors.push(`${name}: ${e.message}`); return []; });
-  const g = game || q.replace(/\bgameplay\b/i, '').trim();
+  const g = game || q.replace(/\b(arcade\s+)?gameplay\b/i, '').trim();
   const want = k => !only || only === 'all' || only === k, none = Promise.resolve([]);
   if (only === 'screenscraper' && !ssKey(cred)) throw new Error(NO_KEY);
   if (!EMUMOVIES && only === 'emumovies') only = 'all';
-  const [ss, em, a, w0] = await Promise.all([want('screenscraper') ? safe('ScreenScraper', screenscraper(g, con, cred)) : none, EMUMOVIES && want('emumovies') ? safe('EmuMovies', emumovies(g, con, cred, log)) : none,
+  const [adb, ss, em, a, w0] = await Promise.all([con === 'arcade' && want('arcadedb') ? safe('Arcade Database', arcadeDb(g, { arcade, own, setsFor })) : none, want('screenscraper') ? safe('ScreenScraper', screenscraper(g, con, cred, { arcade, own }).catch(e => { throw e.status ? new Error(ssWhy(e)) : e; })) : none, EMUMOVIES && want('emumovies') ? safe('EmuMovies', emumovies(g, con, cred, log)) : none,
     want('archive') ? safe('Internet Archive', archive(q)) : none, want('youtube') ? safe(only === 'youtube' ? 'YouTube' : 'web', duckVideos(only === 'youtube' ? q + ' youtube' : q)) : none]);
   const w = only === 'youtube' ? w0.filter(r => /youtube\.com|youtu\.be/i.test(r.url || '')) : w0;
   const yt = await ytdlp(ytdlpPath);
-  const sites = [...ss, ...em].sort((x, y) => y.rank - x.rank);
+  const sites = [...ss, ...adb, ...em].sort((x, y) => y.rank - x.rank);
   const all = [...sites, ...w, ...a];
   // the thumbnails come back as pictures the page can show
   await Promise.all(all.map(async r => { const u = r.thumbFetch || r.thumb; delete r.thumbFetch; if (!u) return; try { const b = await get(u, { as: 'buffer', timeout: 10000 }); r.thumb = 'data:image/jpeg;base64,' + b.toString('base64'); } catch { r.thumb = ''; } }));
@@ -222,8 +255,8 @@ function toMp4(file, ffmpeg, onProgress = () => {}) {
     let err = ''; const kill = setTimeout(() => p.kill(), 600000); p.stderr.on('data', d => { err = (err + d).slice(-2000); meter(d); });
     p.on('error', rej); p.on('close', c => { clearTimeout(kill); c === 0 ? res(out) : rej(new Error('Could not convert the clip: ' + (err.trim().split('\n').pop() || 'ffmpeg failed'))); }); });
 }
-async function httpTo(url, f, onProgress) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA }, redirect: 'follow' }); if (!r.ok) throw new Error(`The download failed (${r.status})`);
+async function httpTo(url, f, onProgress, signal) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA }, redirect: 'follow', signal }); if (!r.ok) { const e = new Error(`The download failed (${r.status})`); e.status = r.status; try { e.body = (await r.text()).trim().slice(0, 200); } catch {} throw e; }
   const type = r.headers.get('content-type') || ''; if (/text|json/.test(type)) throw new Error('the site sent a message instead of a video: ' + (await r.text()).slice(0, 120));
   const total = +r.headers.get('content-length') || 0, out = fs.createWriteStream(f);
   let got = 0; const rd = r.body.getReader(), tick = ticker(onProgress), t0 = Date.now();
@@ -271,4 +304,97 @@ async function videoGet(url, { ytdlpPath, ffmpeg, max = 600, onProgress = () => 
   const got = fs.readdirSync(dir).find(n => /^clip\./.test(n)); if (!got) throw new Error('yt-dlp made no file');
   return path.join(dir, got);
 }
-module.exports = { videoSearch, videoGet, emumoviesTest, screenscraperTest, ssBuiltIn: () => !!ssBuiltIn(), SS_SYS, EM_SYS, _score: score, _toMp4: toMp4 };
+// ---- clips for a whole shelf of games (Console shelves > Get gameplay videos…): small ones, chosen without anyone looking, so only
+// what is surely the game is taken - a game with no clip is better than one with another game's.
+// ScreenScraper's copies of a game's clip, the smallest file first (it keeps most twice: as it was sent in, and "normalized")
+const ssClips = hit => ((hit && hit.medias) || []).filter(m => /^video(-normalized)?$/.test(m.type) && m.url).map(m => ({ url: m.url, size: +m.size || 0, ext: '.' + String(m.format || 'mp4').toLowerCase(), normalized: m.type === 'video-normalized' }))
+  .sort((a, b) => (a.size || 1e12) - (b.size || 1e12) || b.normalized - a.normalized);
+
+// how each console is written in the title of a video, and what to call it in a search
+const CON_IS = {
+  nes: ['NES', /\bnes\b|famicom|nintendo entertainment/], snes: ['SNES', /\bsnes\b|super nintendo|super famicom|\bsfc\b/], n64: ['N64', /\bn ?64\b|nintendo 64/], gb: ['Game Boy', /game ?boy(?! (advance|colou?r))|\bgb\b/], gbc: ['Game Boy Color', /game ?boy colou?r|\bgbc\b/],
+  gba: ['GBA', /game ?boy advance|\bgba\b/], ds: ['Nintendo DS', /\bn?ds\b/], '3ds': ['3DS', /\b3 ?ds\b/], gamecube: ['GameCube', /game ?cube|\bgcn?\b|\bngc\b/], virtualboy: ['Virtual Boy', /virtual ?boy|\bvb\b/],
+  sms: ['Master System', /master ?system|\bsms\b/], gamegear: ['Game Gear', /game ?gear|\bgg\b/], genesis: ['Genesis', /genesis|mega ?drive|\bs?md\b/], '32x': ['32X', /\b32x\b/], segacd: ['Sega CD', /sega ?cd|mega ?cd/],
+  arcade: ['arcade', /\barcade\b|\bmame\b|coin ?op|\bneo ?geo\b|\bmvs\b|\bcps ?(1|2|3|i+)?\b|\bnaomi\b|atomiswave|\b(sega )?model ?[123]\b/],
+  saturn: ['Saturn', /saturn/], dreamcast: ['Dreamcast', /dreamcast|\bdc\b/], ps1: ['PS1', /\bps ?1\b|\bpsx\b|\bpsone\b|\bps one\b|playstation(?! ?[2-5]\b| portable| vita| network)/], ps2: ['PS2', /\bps ?2\b|playstation ?2/],
+};
+const NUM = { ii: '2', iii: '3', iv: '4', vi: '6', vii: '7', viii: '8', ix: '9' };
+const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/['’‘`´.]/g, '').replace(/\b(ii|iii|iv|vi|vii|viii|ix)\b/g, r => NUM[r]);
+// words that say something about a video, not about which game it is: these may stand right beside the game's name
+const ABOUT = new Set(('gameplay longplay longplays playthrough walkthrough lets let play playing plays full complete entire whole game video videos no commentary hd uhd 4k fps part pt ep episode stage level attract mode intro opening title screen ending all boss bosses speedrun tas ' +
+  'run any by on for from of real hardware original rgb emulator usa us eu europe japan japanese jp ntsc pal version retro classic old school sega nintendo sony console first minutes minute mins min hour hours with sound live quick look raw footage recording capcom capcoms konami konamis disney disneys namco taito 16 bit 8bit 16bit 32bit 64bit').split(' '));
+const BAD = /\b(review|reviews|reviewed|trailer|commercial|advert|unboxing|reaction|reacts?|ost|soundtrack|music|theme|remix|cover|top \d+|ranking|ranked|tutorial|cheats?|cheat codes|how to|retrospective|history|documentary|analysis|versus|vs|comparison|hack|romhack|rom hack|remake|remaster|remastered|fan ?game|homebrew|beta|prototype|proto|unreleased|podcast|every game|all games|collection|mod|mods|glitch|glitches|port to|for pc|quiz|facts|secrets)\b/;
+// the names a game goes by in the library: "Streets of Rage (W) / Bare Knuckle (J)" is either
+const clipNames = title => [...new Set(String(title || '').split(/\s\/\s/).map(n => n.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 3);
+// how surely a video, going by its title, is someone playing this game on this console: 0 = not (or can't tell)
+function clipRank(video, name, con) {
+  const t = plain(video), flat = t.replace(/[^a-z0-9]+/g, ' ').trim(), g = plain(name).replace(/[^a-z0-9]+/g, ' ').trim(), is = CON_IS[con]; if (!g || !is) return 0;
+  if (!is[1].test(flat)) return 0;                                          // (the console has to be named: most games came out on several)
+  const own = ' ' + g + ' ', rest = (' ' + flat + ' ').replace(own, ' ').trim();                 // (what the title says besides the game's name)
+  const bad = rest.match(BAD); if (bad && !own.includes(' ' + bad[1] + ' ')) return 0;
+  // the game's name, word for word (a "the" or "a" more or less, and the punctuation, don't matter)
+  const tok = t.match(/[a-z0-9]+|[^a-z0-9\s]+/g) || [], small = w => w === 'the' || w === 'a' || w === 'an', joined = g.split(' ').filter(w => !small(w)).join(''); if (!joined) return 0;
+  // the console's name starting at a word (dir 1) or ending at it (dir -1), up to three words long
+  const conRe = new RegExp('^(?:' + is[1].source + ')$'), isCon = (i, dir) => { for (let n = 1; n <= 3; n++) if (conRe.test((dir > 0 ? tok.slice(i, i + n) : tok.slice(Math.max(0, i - n + 1), i + 1)).join(' '))) return true; return /^(famicom|genesis|megadrive|nintendo|sega|sony|playstation|console|snes|nes)$/.test(tok[i]) && con !== 'arcade'; };
+  const word = w => /^[a-z0-9]/.test(w || ''), about = (i, dir) => ABOUT.has(tok[i]) || /^\d{3,4}[pi]$|^\d+fps$|^(19|20)\d\d$/.test(tok[i]) || isCon(i, dir);
+  let best = 0;
+  for (let i = 0; i < tok.length; i++) {
+    // (compared without spaces, so "OutRun" is "Out Run" and "Pac-Man" is "Pacman")
+    let run = '', e = i; if (!word(tok[i]) || small(tok[i])) continue; for (; e < tok.length && run.length < joined.length; e++) if (word(tok[e]) && !small(tok[e])) { run += tok[e]; if (!joined.startsWith(run)) break; }
+    if (run !== joined) continue;
+    // what stands right before and after it: another word there makes it a longer name - another game (Super Castlevania, Sonic the Hedgehog 2)
+    let r = 1, b = i - 1; while (b >= 0 && small(tok[b])) b--;
+    if (b >= 0 && word(tok[b]) && !about(b, -1) && !/^\d+$/.test(tok[b])) continue;
+    if (e < tok.length && word(tok[e])) { if (!about(e, 1)) continue; }
+    else if (e < tok.length && /^[:\-–—~]/.test(tok[e]) && word(tok[e + 1]) && !about(e + 1, 1)) r -= 0.8;          // (": Bloodlines" - most likely a subtitle)
+    best = Math.max(best, r);
+  }
+  if (!best) return 0;
+  if (/longplay|play ?through|gameplay|walkthrough|lets play|full game/.test(flat)) best += 0.3;
+  if (/no commentary|without commentary/.test(flat)) best += 0.2;
+  if (/speed ?run|\btas\b|world record|\bwr\b/.test(flat)) best -= 0.2;
+  if (/\b(intro|opening|ending|endings|boss|bosses|game over|title screen|credits)\b/.test(flat)) best -= 0.3;
+  return best;
+}
+// a program and whatever it started, ended (on Windows yt-dlp runs as a second process)
+function endAll(p) { if (!p || p.exitCode !== null) return; if (process.platform === 'win32' && p.pid) execFile('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }, () => {}); else try { p.kill('SIGKILL'); } catch {} }
+// runs yt-dlp, ended if the user stops the job or it takes too long: its output
+function ytRun(yt, args, { isCancelled = () => false, timeout = 180000, onLine } = {}) {
+  return new Promise((res, rej) => {
+    const p = spawn(yt, args, { windowsHide: true }); let out = '', err = '', why = ''; const t0 = Date.now();
+    const watch = setInterval(() => { if (isCancelled()) why = 'stopped'; else if (Date.now() - t0 > timeout) why = 'yt-dlp took too long'; if (why) { clearInterval(watch); endAll(p); } }, 250);
+    p.stdout.on('data', d => { out += d; if (onLine) onLine(String(d)); }); p.stderr.on('data', d => { err = (err + d).slice(-6000); if (onLine) onLine(String(d)); });
+    p.on('error', e => { clearInterval(watch); rej(e); });
+    p.on('close', c => { clearInterval(watch); if (why) return rej(new Error(why)); if (c === 0) return res(out); const last = err.trim().split('\n').filter(l => /ERROR/i.test(l)).pop() || err.trim().split('\n').pop() || 'yt-dlp failed'; rej(new Error(last.replace(/^ERROR:\s*/, '').slice(0, 300))); });
+  });
+}
+// YouTube, searched by yt-dlp itself (its own search has no limit on how many follow each other): the videos that are surely this game being played, best first
+async function ytFind(yt, name, con, { isCancelled } = {}) {
+  const out = await ytRun(yt, ['--flat-playlist', '--dump-single-json', '--no-warnings', '--ignore-config', `ytsearch12:${name} ${(CON_IS[con] || [''])[0]} gameplay`], { isCancelled, timeout: 60000 });
+  let j; try { j = JSON.parse(out); } catch { throw new Error('YouTube\'s answer could not be read'); }
+  return (j.entries || []).filter(v => v && v.id && !/is_live|is_upcoming/.test(v.live_status || '') && !(v.duration && v.duration < 40)).map((v, i) => ({ url: 'https://www.youtube.com/watch?v=' + v.id, title: v.title || '', seconds: +v.duration || 0, rank: clipRank(v.title || '', name, con) - (v.duration > 4 * 3600 ? 0.2 : 0) - i * 0.01 }))
+    .filter(v => v.rank >= 0.7).sort((a, b) => b.rank - a.rank);
+}
+// one minute of a video, from past its beginning (logos, menus), in its smallest version that still has 240 lines - about what the
+// consoles themselves drew - and without its sound, which the TV never plays
+async function ytPiece(yt, v, dir, { ffmpeg, onProgress = () => {}, isCancelled } = {}) {
+  const from = !v.seconds ? 60 : v.seconds > 240 ? 75 : v.seconds > 100 ? 20 : 0, to = v.seconds ? Math.min(from + 60, v.seconds) : from + 60;
+  const tick = ticker(onProgress), meter = ffmpegMeter(tick, 'Downloading', to - from); tick(-1, { stage: 'Downloading' }, true);
+  await ytRun(yt, ['-f', 'bv[ext=mp4]/bv/wv*/w', '-S', 'res:240,+size,+br', '--no-playlist', '--ignore-config', '--download-sections', `*${from}-${to}`, '-o', path.join(dir, 'clip.%(ext)s'), '--newline', ...(ffmpeg ? ['--ffmpeg-location', ffmpeg] : []), v.url], { isCancelled, timeout: 180000, onLine: meter });
+  const got = fs.readdirSync(dir).find(n => /^clip\.(mp4|webm|mkv|m4v)$/.test(n)); if (!got) throw new Error('yt-dlp made no file');
+  return path.join(dir, got);
+}
+// a clip from a plain address (ScreenScraper's), stopped as soon as the user says so
+async function clipGet(c, dir, { ffmpeg, onProgress = () => {}, isCancelled = () => false } = {}) {
+  const ac = new AbortController(), watch = setInterval(() => { if (isCancelled()) ac.abort(); }, 250);
+  try { return await toMp4(await httpTo(c.url, path.join(dir, 'clip' + (/^\.\w{2,4}$/.test(c.ext) ? c.ext : '.mp4')), onProgress, ac.signal), ffmpeg, onProgress); }
+  catch (e) { if (isCancelled()) throw new Error('stopped'); throw e; }
+  finally { clearInterval(watch); }
+}
+// whether a file really is a picture that moves: ffmpeg can read it, and it has a few seconds of video in it
+const clipOk = (file, ffmpeg) => new Promise(res => {
+  let n = 0; try { n = fs.statSync(file).size; } catch {} if (n < 2000) return res(false); if (!ffmpeg) return res(true);
+  execFile(ffmpeg, ['-hide_banner', '-i', file], { timeout: 20000, windowsHide: true }, (e, _o, err) => { const t = String(err || ''), d = /Duration:\s*(\d+:\d+:\d+(?:\.\d+)?)/.exec(t); if (e && e.code === 'ENOENT') return res(true); res(/Stream #.*Video:/.test(t) && (!d || hms(d[1]) >= 2)); });
+});
+const clipDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'digideck-video-'));
+module.exports = { videoSearch, videoGet, ssClips, clipNames, clipRank, ytFind, ytPiece, clipGet, clipOk, clipDir, ytTool: ytdlp, CON_IS, emumoviesTest, screenscraperTest, ssKey, ssWhy, ssBuiltIn: () => !!ssBuiltIn(), SS_SYS, EM_SYS, _score: score, _toMp4: toMp4 };

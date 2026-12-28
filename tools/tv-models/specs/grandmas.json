@@ -1,0 +1,17 @@
+{
+ "type": "glb",
+ "file": "<models>/15afeec7-grandmas_tv.glb",
+ "glass": [
+  "goonies",
+  "screen"
+ ],
+ "finish": {
+  "power": [
+   0.31,
+   0.905,
+   0.035,
+   0.045
+  ],
+  "width": 1000
+ }
+}
